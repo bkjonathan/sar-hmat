@@ -1,9 +1,12 @@
 import {
   collection,
   type DocumentData,
+  deleteDoc,
   doc,
   type Firestore,
+  getDocFromServer,
   type QueryDocumentSnapshot,
+  serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
 import {
@@ -19,11 +22,24 @@ export const journalCollection = (database: Firestore, uid: string) =>
 export const recordKey = (mutation: Pick<Mutation, "collection" | "id">) =>
   `${mutation.collection}~${mutation.id}`;
 
+function receipt(database: Firestore, uid: string, id: string) {
+  return doc(database, "users", uid, "journalReceipts", id);
+}
+
+export async function hasReceipt(database: Firestore, uid: string, id: string) {
+  return (await getDocFromServer(receipt(database, uid, id))).exists();
+}
+
+export function consumeReceipt(database: Firestore, uid: string, id: string) {
+  return deleteDoc(receipt(database, uid, id));
+}
+
 export function writeJournal(
   database: Firestore,
   uid: string,
   mutations: Mutation[],
   writeId: string,
+  recordReceipt: boolean,
 ) {
   const batch = writeBatch(database);
   for (const mutation of mutations) {
@@ -40,6 +56,10 @@ export function writeJournal(
         : { kind, id, deleted: true, writeId },
     );
   }
+  if (recordReceipt)
+    batch.set(receipt(database, uid, writeId), {
+      committedAt: serverTimestamp(),
+    });
   return batch.commit();
 }
 

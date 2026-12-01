@@ -29,6 +29,7 @@ export type LogDraft = {
   date: string;
   meal: Meal;
   entry?: DiaryEntry;
+  recoveryId?: string;
   food?: Food;
 };
 

@@ -7,7 +7,14 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, setDoc, writeBatch } from "firebase/firestore";
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  writeBatch,
+} from "firebase/firestore";
 import { starterFoods } from "../src/domain/catalogue.ts";
 import { entryFor } from "../src/domain/journal.ts";
 import type { Food } from "../src/domain/nutrition.ts";
@@ -184,4 +191,42 @@ test("all supported household equivalents remain writable and can be captured in
       kind,
     );
   }
+});
+
+test("write receipts are private, immutable and atomic with journal changes", async () => {
+  const uid = crypto.randomUUID();
+  const owner = environment.authenticatedContext(uid).firestore();
+  const visitor = environment.authenticatedContext("visitor").firestore();
+  const id = crypto.randomUUID();
+  const path = `users/${uid}/journalReceipts/${id}`;
+  const receipt = doc(owner, path);
+  const goalDay = "2026-12-01";
+  const goal = doc(owner, "users", uid, "journal", `goals~${goalDay}`);
+  const baseline = {
+    kind: "goals",
+    id: goalDay,
+    deleted: false,
+    value: { id: goalDay, protein: 130, kcal: null },
+  };
+  const badWrite = writeBatch(owner);
+  badWrite.set(goal, {
+    ...baseline,
+    value: { ...baseline.value, protein: -1 },
+  });
+  badWrite.set(receipt, { committedAt: serverTimestamp() });
+  await assertFails(badWrite.commit());
+  assert.equal((await getDoc(receipt)).exists(), false);
+  assert.equal((await getDoc(goal)).exists(), false);
+
+  const goodWrite = writeBatch(owner);
+  goodWrite.set(goal, baseline);
+  goodWrite.set(receipt, { committedAt: serverTimestamp() });
+  await assertSucceeds(goodWrite.commit());
+  assert.equal((await getDoc(receipt)).exists(), true);
+  assert.equal((await getDoc(goal)).exists(), true);
+  await assertFails(getDoc(doc(visitor, path)));
+  await assertFails(deleteDoc(doc(visitor, path)));
+  await assertFails(setDoc(receipt, { committedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(receipt));
+  assert.equal((await getDoc(goal)).exists(), true);
 });

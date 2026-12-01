@@ -340,3 +340,48 @@ test("Burmese text and the logger fit mobile and desktop, with a recoverable inc
     await expect(dialog(page)).toBeHidden();
   }
 });
+
+test("an offline write rejected after reopening can be corrected without losing the entry", async ({
+  browserName,
+  context,
+  page,
+}) => {
+  const email = `${browserName}-recovery-${crypto.randomUUID()}@example.test`;
+  await authenticate(page, email, true);
+  await readyForOffline(page);
+  await navigate(page, "today");
+  await context.setOffline(true);
+
+  // This value exceeds the Firestore quantity limit and is rejected on reconnect.
+  await logFood(page, foodNames.rice, "rice", "100000001", "g");
+  await assertPending(page);
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto("/#today");
+  await assertPending(reopened);
+  await context.setOffline(false);
+  const recover = button(reopened, "ထည့်ထားတာ ပြန်ပြင်မယ်");
+  await expect(recover).toBeVisible();
+  await expect(entry(reopened, foodNames.rice)).toHaveCount(0);
+  await recover.click();
+  await expect(
+    dialog(reopened).getByLabel("ပမာဏ", { exact: true }),
+  ).toHaveValue("100000001");
+  await context.setOffline(true);
+  await reopened.reload();
+  await navigate(reopened, "settings");
+  await expect(button(reopened, "အကောင့် ထွက်မယ်")).toBeDisabled();
+  await context.setOffline(false);
+  await navigate(reopened, "today");
+  await recover.click();
+  await dialog(reopened).getByLabel("ပမာဏ", { exact: true }).fill("100");
+  await dialogButton(reopened, "မှတ်တမ်း သိမ်းမယ်").click();
+  await expect(reopened.locator(".sync-status")).toHaveText(synced);
+  await expect(entry(reopened, foodNames.rice)).toHaveCount(1);
+  await expect(entry(reopened, foodNames.rice)).toContainText("130 kcal");
+  await reopened.reload();
+  await expect(reopened.locator(".sync-status")).toHaveText(synced);
+  await expect(recover).toHaveCount(0);
+  await expect(entry(reopened, foodNames.rice)).toHaveCount(1);
+});

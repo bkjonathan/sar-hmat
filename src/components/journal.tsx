@@ -53,7 +53,7 @@ export function Journal({
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
-  const store = useJournalStore(database, user.uid);
+  const store = useJournalStore(database, user.uid, persistent);
   const shell = useOfflineShell();
   const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
@@ -140,7 +140,7 @@ export function Journal({
   }
 
   async function exit() {
-    if (store.pending || store.failed) return;
+    if (store.pending || store.failed || store.checkingRecovery) return;
     setSigningOut(true);
     try {
       await store.finishPending();
@@ -189,7 +189,9 @@ export function Journal({
                     ? "အော့ဖ်လိုင်း · ဒီစက်က မှတ်တမ်း"
                     : store.failed
                       ? "Sync မပြီးသေးပါ"
-                      : "Sync ပြီး"}
+                      : store.checkingRecovery
+                        ? "Sync စစ်နေပါတယ်…"
+                        : "Sync ပြီး"}
             </output>
           </div>
           {diaryView && (
@@ -230,15 +232,27 @@ export function Journal({
             </button>
           </div>
         )}
+        {store.recoveryWarning && (
+          <p className="callout">
+            ပြန်ယူဖို့ သိမ်းထားတဲ့ ပြောင်းလဲမှုတွေကို ဒီစက်မှာ သိမ်းတာ၊ ဖွင့်တာ အဆင်မပြေပါ။ ဒီစာမျက်နှာကို
+            ဖွင့်ထားပြီး Sync ပြီးအောင် စောင့်ပါ။
+          </p>
+        )}
         {store.failed && (
           <div className="callout stack">
             <p role="alert" className="error">
               သိမ်းထားတာ Sync မဖြစ်ပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်စမ်းပါ။
             </p>
             <div className="actions">
-              <button type="button" className="secondary" onClick={store.retry}>
-                ထပ်စမ်းမယ်
-              </button>
+              {store.canRetry && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={store.retry}
+                >
+                  ထပ်စမ်းမယ်
+                </button>
+              )}
               <button
                 type="button"
                 className="link-button"
@@ -251,11 +265,16 @@ export function Journal({
                   type="button"
                   className="secondary"
                   onClick={() => {
-                    const entry = store.recoverableEntry;
-                    if (!entry) return;
-                    store.dismiss();
+                    const recovery = store.recoverableEntry;
+                    if (!recovery) return;
+                    const { entry, id } = recovery;
                     setPaused(undefined);
-                    setDraft({ date: entry.date, meal: entry.meal, entry });
+                    setDraft({
+                      date: entry.date,
+                      meal: entry.meal,
+                      entry,
+                      recoveryId: id,
+                    });
                   }}
                 >
                   ထည့်ထားတာ ပြန်ပြင်မယ်
@@ -353,7 +372,7 @@ export function Journal({
             <p className="muted">
               မှတ်တမ်းတစ်ခုကို စက်နှစ်လုံးက ပြင်ရင် ဆာဗာဆီ နောက်ဆုံးရောက်တဲ့ ပြောင်းလဲမှုကို သုံးပါတယ်။
             </p>
-            {(store.pending || store.failed) && (
+            {(store.pending || store.failed || store.checkingRecovery) && (
               <p>အကောင့်မထွက်ခင် Sync လုပ်တာ ပြီးအောင် စောင့်ပါ။</p>
             )}
             {signOutError && (
@@ -364,7 +383,12 @@ export function Journal({
             <button
               type="button"
               className="secondary"
-              disabled={store.pending || store.failed || signingOut}
+              disabled={
+                store.pending ||
+                store.failed ||
+                store.checkingRecovery ||
+                signingOut
+              }
               onClick={() => void exit()}
             >
               အကောင့် ထွက်မယ်
@@ -464,11 +488,14 @@ export function Journal({
           visible={!paused}
           onClose={clearDraft}
           onSave={(value) => {
-            save([{ collection: "entries", id: value.id, value }]);
+            save(
+              [{ collection: "entries", id: value.id, value }],
+              draft.recoveryId,
+            );
             clearDraft();
           }}
           onDelete={(item) => {
-            save([{ collection: "entries", id: item.id }]);
+            save([{ collection: "entries", id: item.id }], draft.recoveryId);
             clearDraft();
           }}
           onFood={(value) =>

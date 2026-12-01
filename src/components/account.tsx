@@ -19,6 +19,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { firebaseAuth, journalDatabase } from "@/data/firebase";
 import { preparationKey, probePersistentStorage } from "@/data/offline";
+import { clearWriteRecovery } from "@/data/write-recovery";
 import { Journal } from "./journal";
 import { Brand } from "./ui";
 
@@ -80,7 +81,10 @@ export function Account() {
     }
     try {
       localStorage.removeItem(trustKey);
-      if (user) localStorage.removeItem(preparationKey(user.uid));
+      if (user) {
+        localStorage.removeItem(preparationKey(user.uid));
+        clearWriteRecovery(user.uid);
+      }
       if (database) {
         await terminate(database);
         if (trusted) await clearIndexedDbPersistence(database);
