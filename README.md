@@ -49,12 +49,12 @@ Firestore stores each independently editable record beneath its account UID. A b
 
 ## Build for Firebase Hosting
 
-Create or select a Firebase web app, enable Email/Password Authentication and create a Cloud Firestore database. Copy `.env.example` to `.env.local` and fill in the web API key, project ID and app ID. Set `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` only when it differs from the project's default. Keep the emulator flag set to `false` in the production build. Next.js embeds these public web config values at build time.
+The Firebase CLI alias `production` points to `sarhmat-623c8`. Copy `.env.example` to `.env.local` on each build machine and fill in the web API key, project ID and app ID from the project's Firebase web app. The auth domain defaults to `sarhmat-623c8.firebaseapp.com` for this project. Keep the emulator flag set to `false` in the production build. Next.js embeds these public web config values at build time. The app requires Email/Password Authentication and the default Cloud Firestore database.
 
-Build with `npm run build`. After the owner explicitly authorizes the named project and live release, an authorized operator can run the following command with the approved project ID. Firebase Hosting provides HTTPS.
+Build with `npm run build`. After the owner authorizes the live release, deploy the repository's Firestore rules and Hosting export to the named project. Firebase Hosting provides HTTPS.
 
 ```sh
-npx firebase deploy --only firestore:rules,hosting --project APPROVED_PROJECT_ID
+npx firebase deploy --only firestore:rules,hosting --project production
 ```
 
 ## Future food suggestions
