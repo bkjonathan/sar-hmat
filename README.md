@@ -57,6 +57,12 @@ After signing in with `npx firebase login`, run the production deployment comman
 npm run deploy
 ```
 
+The Gemini callables run in Singapore (`asia-southeast1`). If Firebase reports that the functions deployed and Artifact Registry needs a cleanup policy, set that policy in Singapore and rerun the deploy.
+
+```sh
+npx firebase functions:artifacts:setpolicy --location asia-southeast1 --days 30 --project production
+```
+
 ## AI food suggestions
 
 In **Log food → Add a new food**, enter a food name in Burmese or English and choose **Fill with AI**. Review the estimated values and edit the fields before saving. Only the typed food name goes to Gemini. Foods can still be entered manually offline.

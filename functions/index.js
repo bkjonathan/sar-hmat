@@ -1,8 +1,11 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { warn } from "firebase-functions/logger";
 import { defineSecret } from "firebase-functions/params";
+import { setGlobalOptions } from "firebase-functions/v2";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
+
+setGlobalOptions({ region: "asia-southeast1" });
 
 const apiKey = defineSecret("GEMINI_API_KEY");
 const foodName = z.string().trim().min(1).max(160);

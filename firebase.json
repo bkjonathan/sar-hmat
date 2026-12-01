@@ -4,6 +4,7 @@
   },
   "functions": {
     "source": "functions",
+    "codebase": "singapore",
     "ignore": ["node_modules", ".git", ".secret.local", "firebase-debug.log"]
   },
   "emulators": {

@@ -19,7 +19,7 @@ async function requestSuggestion<Input, Result>(
   const { connectFunctionsEmulator, getFunctions, httpsCallable } =
     await import("firebase/functions");
   if (!functions) {
-    const instance = getFunctions();
+    const instance = getFunctions(undefined, "asia-southeast1");
     if (process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true") {
       connectFunctionsEmulator(instance, window.location.hostname, 5001);
     }
