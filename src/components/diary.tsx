@@ -1,13 +1,17 @@
 "use client";
 
-import type { DatedGoal, DiaryEntry, Meal } from "@/domain/journal";
-import { mealLabels } from "@/domain/journal";
+import {
+  type DatedGoal,
+  type DiaryEntry,
+  type Meal,
+  meals,
+} from "@/domain/journal";
 import {
   type Display,
   displayNumber,
   totalNutrients,
-  unitLabels,
 } from "@/domain/nutrition";
+import { useLanguage } from "@/i18n/language";
 import { Macro } from "./food-fields";
 import { Icon, type IconName } from "./ui";
 
@@ -27,13 +31,14 @@ export function Totals({
   goal: DatedGoal;
   display: Display;
 }) {
+  const { t } = useLanguage();
   const totals = totalNutrients(
     entries.map((item) => item.calculation.nutrients),
   );
   const delta = goal.protein - totals.protein;
   return (
     <section className="totals" aria-labelledby="protein-heading">
-      <h2 id="protein-heading">ပရိုတင်း</h2>
+      <h2 id="protein-heading">{t("protein")}</h2>
       <p className="protein-number">
         <strong>{displayNumber(totals.protein, display.protein)}</strong>{" "}
         <span>/ {displayNumber(goal.protein, display.protein)} g</span>
@@ -41,25 +46,17 @@ export function Totals({
       <progress
         value={Math.min(totals.protein, goal.protein)}
         max={goal.protein}
-        aria-label="ပရိုတင်း ပန်းတိုင်"
+        aria-label={t("proteinGoal")}
       />
       <p className="remaining">
-        {delta > 0 ? (
-          <>
-            ပန်းတိုင်ရောက်ဖို့{" "}
-            <strong>{displayNumber(delta, display.protein)} g</strong> လိုသေးတယ်
-          </>
-        ) : delta < 0 ? (
-          <>
-            ပန်းတိုင်ထက် <strong>{displayNumber(-delta, display.protein)} g</strong>{" "}
-            ကျော်တယ်
-          </>
-        ) : (
-          "ပရိုတင်း ပန်းတိုင် ပြည့်ပြီ"
-        )}
+        {delta === 0
+          ? t("proteinGoalReached")
+          : t(delta > 0 ? "proteinRemaining" : "proteinOver", {
+              amount: displayNumber(Math.abs(delta), display.protein),
+            })}
       </p>
       <div className="energy">
-        <span>စားထားတဲ့ ကယ်လိုရီ</span>
+        <span>{t("caloriesLogged")}</span>
         <strong>
           {displayNumber(totals.kcal, display.kcal)}{" "}
           <small>
@@ -71,7 +68,7 @@ export function Totals({
         </strong>
       </div>
       {(totals.unknownKcal > 0 || totals.unknownProtein > 0) && (
-        <p className="remaining">မသိတဲ့ အာဟာရတန်ဖိုးတွေကို စုစုပေါင်းမှာ ချန်ထားပါတယ်။</p>
+        <p className="remaining">{t("unknownNutrients")}</p>
       )}
     </section>
   );
@@ -88,10 +85,15 @@ export function Diary({
   onAdd: (meal: Meal) => void;
   onEdit: (entry: DiaryEntry) => void;
 }) {
+  const {
+    foodName,
+    labels: { meals: mealLabels, units: unitLabels },
+    t,
+  } = useLanguage();
   return (
     <section className="diary" aria-labelledby="diary-heading">
-      <h2 id="diary-heading">စားသောက်မှတ်တမ်း</h2>
-      {(Object.keys(mealLabels) as Meal[]).map((meal) => {
+      <h2 id="diary-heading">{t("foodDiary")}</h2>
+      {meals.map((meal) => {
         const items = entries
           .filter((item) => item.meal === meal)
           .sort(
@@ -108,7 +110,7 @@ export function Diary({
               <h3>{mealLabels[meal]}</h3>
               <button
                 className="icon-button"
-                aria-label={`${mealLabels[meal]} ထည့်မယ်`}
+                aria-label={t("addToMeal", { meal: mealLabels[meal] })}
                 type="button"
                 onClick={() => onAdd(meal)}
               >
@@ -116,7 +118,7 @@ export function Diary({
               </button>
             </header>
             {items.length === 0 ? (
-              <p className="empty-meal">စားထားတာ မထည့်ရသေးပါ</p>
+              <p className="empty-meal">{t("emptyMeal")}</p>
             ) : (
               <ul className="entry-list">
                 {items.map((item) => (
@@ -124,11 +126,13 @@ export function Diary({
                     <button
                       type="button"
                       className="entry-button"
-                      aria-label={`${item.food.name} ပြင်မယ်`}
+                      aria-label={t("editEntryFor", {
+                        food: foodName(item.food),
+                      })}
                       onClick={() => onEdit(item)}
                     >
                       <span>
-                        <strong>{item.food.name}</strong>
+                        <strong>{foodName(item.food)}</strong>
                         <small>
                           {item.calculation.portion.amount}{" "}
                           {unitLabels[item.calculation.portion.unit]}

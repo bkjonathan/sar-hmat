@@ -16,6 +16,7 @@ const fixed = [
   "/apple-touch-icon.png",
   "/favicon.ico",
   "/manifest.webmanifest",
+  "/manifest-en.webmanifest",
   "/fonts/noto-sans-myanmar-myanmar-400-normal.woff2",
   "/fonts/noto-sans-myanmar-myanmar-700-normal.woff2",
 ];

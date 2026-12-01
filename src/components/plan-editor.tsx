@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { entryFor, type Meal, mealLabels } from "@/domain/journal";
+import { entryFor, type Meal, meals } from "@/domain/journal";
 import {
   type Display,
   type Food,
@@ -17,14 +17,9 @@ import {
   resolvePlan,
   type SavedMeal,
 } from "@/domain/plans";
-import {
-  amountError,
-  conversionError,
-  FoodSearch,
-  Macro,
-  QuantityFields,
-  quantity,
-} from "./food-fields";
+import { useLanguage } from "@/i18n/language";
+import type { Message } from "@/i18n/messages";
+import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
 import { Icon, Panel } from "./ui";
 
 type DraftRow = { key: string; id: string; amount: string; unit: Unit };
@@ -53,6 +48,11 @@ export function PlanEditor({
   ) => void;
   onRemove: () => void;
 }) {
+  const {
+    foodName,
+    labels: { meals: mealLabels },
+    t,
+  } = useLanguage();
   const isRecipe = view.kind === "recipe";
   const logging = view.kind === "log";
   const initialYield = isRecipe ? view.record?.yield : undefined;
@@ -76,7 +76,7 @@ export function PlanEditor({
     String(initialYield?.amount ?? ""),
   );
   const [meal, setMeal] = useState<Meal>("breakfast");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message>();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const items: PlanItem[] = rows.flatMap((row) => {
     const portion = quantity(row.amount, row.unit);
@@ -129,7 +129,7 @@ export function PlanEditor({
       items.length !== rows.length ||
       resolved.some((item) => !item.calculation)
     ) {
-      setError("အမည်၊ အစားအစာနဲ့ ပမာဏတွေကို ပြန်စစ်ပါ။");
+      setError("planItemsError");
       return;
     }
     const id = view.record?.id ?? crypto.randomUUID();
@@ -146,7 +146,7 @@ export function PlanEditor({
       return;
     }
     if (!basis) {
-      setError("ချက်ပြီး ရရှိတဲ့ ဂရမ် သို့မဟုတ် သုညထက်ကြီးတဲ့ အပိုင်း အရေအတွက် အပြည့် ထည့်ပါ။");
+      setError("recipeYieldError");
       return;
     }
     onSave({
@@ -163,7 +163,9 @@ export function PlanEditor({
 
   return (
     <Panel
-      title={isRecipe ? "အိမ်ချက်နည်း" : logging ? view.record.name : "သိမ်းထားတဲ့ အတွဲ"}
+      title={
+        isRecipe ? t("recipe") : logging ? view.record.name : t("savedMeal")
+      }
       onClose={onClose}
     >
       <form
@@ -176,7 +178,7 @@ export function PlanEditor({
         <div className="panel-body stack">
           {!logging && (
             <label className="field">
-              အမည်
+              {t("name")}
               <input
                 value={name}
                 maxLength={160}
@@ -186,25 +188,21 @@ export function PlanEditor({
           )}
           {logging && (
             <label className="field">
-              အစားအစာ အချိန်
+              {t("meal")}
               <select
                 value={meal}
                 onChange={(event) => setMeal(event.target.value as Meal)}
               >
-                {Object.entries(mealLabels).map(([id, label]) => (
-                  <option value={id} key={id}>
-                    {label}
+                {meals.map((option) => (
+                  <option value={option} key={option}>
+                    {mealLabels[option]}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <h3>{isRecipe ? "ပါဝင်ပစ္စည်းများ" : "အစားအစာများ"}</h3>
-          {isRecipe && (
-            <p className="muted">
-              ဆီအပါအဝင် ပါဝင်ပစ္စည်း ပမာဏကို ထည့်ပါ။ အစိမ်းကို ချိန်ထားရင် အစိမ်းအမျိုးအစား ရွေးပါ။
-            </p>
-          )}
+          <h3>{isRecipe ? t("ingredients") : t("planFoods")}</h3>
+          {isRecipe && <p className="muted">{t("ingredientInstructions")}</p>}
           {rows.map((row) => {
             const food = available.find((item) => item.id === row.id);
             const portion = quantity(row.amount, row.unit);
@@ -216,18 +214,22 @@ export function PlanEditor({
             return (
               <section className="subsection stack" key={row.key}>
                 <div className="actions">
-                  <strong>{food?.name ?? "စာရင်းမှာ မရှိတော့တဲ့ အစားအစာ"}</strong>
+                  <strong>
+                    {food ? foodName(food) : t("unavailableFood")}
+                  </strong>
                   <button
                     type="button"
                     className="link-button"
                     onClick={() => setChoosing(row.key)}
                   >
-                    ပြန်ရွေးမယ်
+                    {t("chooseAgain")}
                   </button>
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={`${food?.name ?? "အစားအစာ"} ဖယ်မယ်`}
+                    aria-label={t("removeFood", {
+                      food: food ? foodName(food) : t("food"),
+                    })}
                     onClick={() => {
                       setRows(rows.filter((item) => item.key !== row.key));
                       if (choosing === row.key) setChoosing(undefined);
@@ -246,11 +248,13 @@ export function PlanEditor({
                   <Macro value={result.nutrients} display={display} />
                 ) : (
                   <p className="error">
-                    {!food
-                      ? "အစားအစာ ပြန်ရွေးပါ။"
-                      : portion
-                        ? conversionError
-                        : amountError}
+                    {t(
+                      !food
+                        ? "reselectFood"
+                        : portion
+                          ? "conversionError"
+                          : "amountError",
+                    )}
                   </p>
                 )}
                 {choosing === row.key && (
@@ -269,28 +273,28 @@ export function PlanEditor({
               onClick={() => setChoosing("new")}
             >
               <Icon name="plus" />
-              {isRecipe ? "ပါဝင်ပစ္စည်း ထည့်မယ်" : "အစားအစာ ထည့်မယ်"}
+              {isRecipe ? t("addIngredient") : t("addFood")}
             </button>
           )}
           {isRecipe && (
             <section className="subsection stack">
-              <h3>ချက်ပြီး ရရှိတဲ့ ပမာဏ</h3>
+              <h3>{t("recipeYield")}</h3>
               <label className="field">
-                တွက်မယ့်ပုံစံ
+                {t("yieldMethod")}
                 <select
                   value={method}
                   onChange={(event) =>
                     setMethod(event.target.value as RecipeYield["method"])
                   }
                 >
-                  <option value="servings">ညီမျှတဲ့ အပိုင်းများ</option>
-                  <option value="weight">ချက်ပြီး အလေးချိန်</option>
+                  <option value="servings">{t("equalServings")}</option>
+                  <option value="weight">{t("cookedWeight")}</option>
                 </select>
               </label>
               <label className="field">
                 {method === "weight"
-                  ? "ချက်ပြီး စုစုပေါင်း အလေးချိန် (g)"
-                  : "စုစုပေါင်း အပိုင်း အရေအတွက်"}
+                  ? t("totalCookedWeight")
+                  : t("totalServings")}
                 <input
                   inputMode="decimal"
                   value={yieldAmount}
@@ -299,28 +303,29 @@ export function PlanEditor({
               </label>
               {basis && (
                 <p className="callout">
-                  တစ်အိုးလုံး · <Macro value={basis.nutrients} display={display} />
+                  {t("wholeRecipe")}{" "}
+                  <Macro value={basis.nutrients} display={display} />
                 </p>
               )}
             </section>
           )}
           {error && (
             <p className="error" role="alert">
-              {error}
+              {t(error)}
             </p>
           )}
           {confirmRemove && (
             <div className="callout stack">
-              <p>သိမ်းထားတာ ဖျက်မလား။ စားသောက်မှတ်တမ်းတွေ ဆက်ရှိပါမယ်။</p>
+              <p>{t("deletePlanPrompt")}</p>
               <button className="danger" type="button" onClick={onRemove}>
-                အတည်ပြု ဖျက်မယ်
+                {t("confirmDelete")}
               </button>
             </div>
           )}
         </div>
         <footer className="panel-footer actions">
           <button className="primary" type="submit">
-            {logging ? "မှတ်တမ်း သိမ်းမယ်" : "သိမ်းမယ်"}
+            {logging ? t("saveEntry") : t("save")}
           </button>
           {view.record && !logging && (
             <button
@@ -328,7 +333,7 @@ export function PlanEditor({
               type="button"
               onClick={() => setConfirmRemove(!confirmRemove)}
             >
-              ဖျက်မယ်
+              {t("delete")}
             </button>
           )}
         </footer>

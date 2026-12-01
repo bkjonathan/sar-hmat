@@ -12,6 +12,7 @@ import {
   localDate,
   preferences,
 } from "@/domain/journal";
+import { useLanguage } from "@/i18n/language";
 import { Diary, Totals } from "./diary";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro } from "./food-fields";
@@ -20,13 +21,8 @@ import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
 
-const navigation = {
-  today: "ယနေ့",
-  foods: "အစားအစာ",
-  history: "မှတ်တမ်း",
-  settings: "သတ်မှတ်ချက်များ",
-};
-type View = keyof typeof navigation;
+const navigation = ["today", "foods", "history", "settings"] as const;
+type View = (typeof navigation)[number];
 
 export function Journal({
   database,
@@ -41,6 +37,7 @@ export function Journal({
   persistent: boolean;
   onSignOut: () => Promise<void>;
 }) {
+  const { foodName, language, t } = useLanguage();
   const [view, setView] = useState<View>("today");
   const [draft, setDraft] = useState<LogDraft>();
   const [paused, setPaused] = useState<View>();
@@ -57,7 +54,7 @@ export function Journal({
   const shell = useOfflineShell();
   const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
-  const [signOutError, setSignOutError] = useState("");
+  const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const date = view === "history" ? history || today : today;
   const diaryView = view === "today" || view === "history";
@@ -99,9 +96,7 @@ export function Journal({
       setView(
         name === "calculations"
           ? "settings"
-          : Object.hasOwn(navigation, name)
-            ? (name as View)
-            : "today",
+          : (navigation.find((item) => item === name) ?? "today"),
       );
     };
     const readDate = () => setToday(localDate());
@@ -141,32 +136,33 @@ export function Journal({
 
   async function exit() {
     if (store.pending || store.failed || store.checkingRecovery) return;
+    setSignOutError(false);
     setSigningOut(true);
     try {
       await store.finishPending();
       await onSignOut();
     } catch {
       setSigningOut(false);
-      setSignOutError("အကောင့်ထွက်မရသေးပါ။ ထပ်စမ်းပါ။");
+      setSignOutError(true);
     }
   }
 
   return (
     <div className="app-frame">
       <a className="skip-link" href="#main-content">
-        အဓိက အကြောင်းအရာသို့
+        {t("skipToContent")}
       </a>
       <aside className="rail">
         <Brand />
-        <nav aria-label="အဓိက မီနူး">
-          {(Object.keys(navigation) as View[]).map((name) => (
+        <nav aria-label={t("navigation")}>
+          {navigation.map((name) => (
             <a
               key={name}
               href={`#${name}`}
               aria-current={view === name ? "page" : undefined}
             >
               <Icon name={name} />
-              <span>{navigation[name]}</span>
+              <span>{t(name)}</span>
             </a>
           ))}
         </nav>
@@ -174,26 +170,28 @@ export function Journal({
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-heading">
           <div>
-            <p className="page-date">{diaryView ? diaryDateLabel(date) : ""}</p>
-            <h1>{navigation[view]}</h1>
+            <p className="page-date">
+              {diaryView ? diaryDateLabel(date, language) : ""}
+            </p>
+            <h1>{t(view)}</h1>
             <output className="sync-status">
               {store.pending
                 ? persistent && store.savedLocally
-                  ? "ဒီစက်မှာ သိမ်းပြီး · Sync စောင့်နေတယ်"
+                  ? t("savedLocally")
                   : persistent
-                    ? "ဒီစက်မှာ သိမ်းနေပါတယ်…"
-                    : "Sync စောင့်နေတယ်"
+                    ? t("savingLocally")
+                    : t("syncPending")
                 : error
-                  ? "မှတ်တမ်း ဖွင့်မရပါ"
+                  ? t("diaryUnavailable")
                   : !store.loaded
-                    ? "မှတ်တမ်း ဖွင့်နေပါတယ်…"
+                    ? t("diaryLoading")
                     : store.fromCache || offline
-                      ? "အော့ဖ်လိုင်း · ဒီစက်က မှတ်တမ်း"
+                      ? t("offlineDiary")
                       : store.failed
-                        ? "Sync မပြီးသေးပါ"
+                        ? t("syncFailed")
                         : store.checkingRecovery
-                          ? "Sync စစ်နေပါတယ်…"
-                          : "Sync ပြီး"}
+                          ? t("checkingSync")
+                          : t("synced")}
             </output>
           </div>
           {diaryView && (
@@ -206,7 +204,7 @@ export function Journal({
               }}
             >
               <Icon name="plus" />
-              စားထားတာ ထည့်မယ်
+              {t("logFood")}
             </button>
           )}
           {view === "foods" && (
@@ -216,38 +214,33 @@ export function Journal({
               onClick={() => setAddingFood(true)}
             >
               <Icon name="plus" />
-              အသစ် ထည့်မယ်
+              {t("addNew")}
             </button>
           )}
         </header>
         {error && (
           <div className="callout stack">
             <p role="alert" className="error">
-              {error === "denied"
-                ? "Firestore စည်းမျဉ်းအရ ဒီမှတ်တမ်းကို ဖွင့်ခွင့် မရသေးပါ။ ခွင့်ပြုချက် ရလာရင် ပြန်ဖွင့်ပါ။"
-                : "မှတ်တမ်း ဖွင့်မရသေးပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်ဖွင့်ပါ။"}
+              {error === "denied" ? t("readDenied") : t("readFailed")}
             </p>
             <button
               className="secondary"
               type="button"
               onClick={store.retryRead}
             >
-              ပြန်ဖွင့်မယ်
+              {t("reopen")}
             </button>
           </div>
         )}
         {store.recoveryWarning && (
-          <p className="callout">
-            ပြန်ယူဖို့ သိမ်းထားတဲ့ ပြောင်းလဲမှုတွေကို ဒီစက်မှာ သိမ်းတာ၊ ဖွင့်တာ အဆင်မပြေပါ။ ဒီစာမျက်နှာကို
-            ဖွင့်ထားပြီး Sync ပြီးအောင် စောင့်ပါ။
-          </p>
+          <p className="callout">{t("recoveryWarning")}</p>
         )}
         {store.failed && (
           <div className="callout stack">
             <p role="alert" className="error">
               {store.writeDenied || error === "denied"
-                ? "Firestore က ဒီပြောင်းလဲမှုကို လက်မခံပါ။ ပြန်စမ်းနိုင်သလို ထည့်ထားတာကိုလည်း ပြန်ပြင်နိုင်ပါတယ်။"
-                : "သိမ်းထားတာ Sync မဖြစ်ပါ။ ပြန်စမ်းပါ သို့မဟုတ် ထည့်ထားတာကို ပြန်ပြင်ပါ။"}
+                ? t("writeDenied")
+                : t("writeFailed")}
             </p>
             <div className="actions">
               {store.canRetry && (
@@ -256,7 +249,7 @@ export function Journal({
                   className="secondary"
                   onClick={store.retry}
                 >
-                  ထပ်စမ်းမယ်
+                  {t("retry")}
                 </button>
               )}
               <button
@@ -264,7 +257,7 @@ export function Journal({
                 className="link-button"
                 onClick={store.dismiss}
               >
-                ပယ်မယ်
+                {t("dismiss")}
               </button>
               {store.recoverableEntry && (
                 <button
@@ -283,18 +276,13 @@ export function Journal({
                     });
                   }}
                 >
-                  ထည့်ထားတာ ပြန်ပြင်မယ်
+                  {t("editUnsyncedEntry")}
                 </button>
               )}
             </div>
           </div>
         )}
-        {shell.update && (
-          <p className="callout">
-            ဗားရှင်းအသစ် ရပါပြီ။ ထည့်လက်စ မှတ်တမ်းကို သိမ်းပြီး စားမှတ်ဖွင့်ထားတဲ့ စာမျက်နှာတွေကို ပိတ်ပါ။
-            ပြီးရင် ပြန်ဖွင့်ပါ။
-          </p>
-        )}
+        {shell.update && <p className="callout">{t("updateAvailable")}</p>}
         {paused && (
           <div className="draft-bar actions">
             <button
@@ -305,16 +293,16 @@ export function Journal({
                 setPaused(undefined);
               }}
             >
-              မှတ်တမ်း ဆက်ထည့်မယ်
+              {t("resumeEntry")}
             </button>
             <button className="link-button" type="button" onClick={clearDraft}>
-              မလုပ်တော့ဘူး
+              {t("cancel")}
             </button>
           </div>
         )}
         {view === "history" && (
           <label className="field history-date">
-            နေ့ရက် ရွေးမယ်
+            {t("chooseDate")}
             <input
               type="date"
               value={date}
@@ -342,48 +330,41 @@ export function Journal({
         )}
         {view === "settings" && !calculation && (
           <section className="settings subsection stack">
-            <h2>အော့ဖ်လိုင်း သုံးမယ်</h2>
+            <h2>{t("offlineUse")}</h2>
             <output>
               {shell.status === "ready"
-                ? "အက်ပ်နဲ့ အစားအစာစာရင်း အဆင်သင့်"
+                ? t("offlineAppReady")
                 : shell.status === "waiting"
-                  ? "အက်ပ် ဖိုင်တွေ ပြင်ဆင်နေပါတယ်…"
-                  : "အက်ပ် ဖိုင်တွေ သိမ်းမရသေးပါ"}
+                  ? t("preparingAppFiles")
+                  : t("offlineAppError")}
             </output>
             {shell.status === "error" && (
               <button className="secondary" type="button" onClick={shell.retry}>
-                အက်ပ် ဖိုင်တွေ ပြန်သိမ်းမယ်
+                {t("retryAppFiles")}
               </button>
             )}
             <output>
               {prepared
-                ? "ဒီအကောင့်ရဲ့ မှတ်တမ်းတွေ အော့ဖ်လိုင်း ဖွင့်လို့ရပါပြီ"
+                ? t("offlineDiaryReady")
                 : trusted && !persistent
-                  ? "ဒီဘရောက်ဇာမှာ အော့ဖ်လိုင်း မှတ်တမ်း သိမ်းမရပါ။ နေရာလွတ်နဲ့ ဘရောက်ဇာ သတ်မှတ်ချက်ကို စစ်ပါ။"
+                  ? t("offlineStorageError")
                   : persistent
-                    ? "မှတ်တမ်းတွေ ပြင်ဆင်ဖို့ အင်တာနက် ချိတ်ပါ"
-                    : "ဒီစက်မှာ မှတ်တမ်းကို အော့ဖ်လိုင်း သိမ်းထားခြင်း မရှိပါ"}
+                    ? t("offlineConnect")
+                    : t("offlineDiaryNotSaved")}
             </output>
-            <p className="muted">
-              iPhone မှာ Safari ရဲ့ Share မီနူးက Add to Home Screen ကို ရွေးပါ။ Mac ရဲ့
-              Safari မှာ File မီနူးက Add to Dock ကို ရွေးပါ။
-            </p>
-            <h2>အကောင့်</h2>
+            <p className="muted">{t("installInstructions")}</p>
+            <h2>{t("account")}</h2>
             <p>{user.email}</p>
             <p className="muted">
-              {trusted
-                ? "ဒီစက်မှာ အော့ဖ်လိုင်း သုံးဖို့ ခွင့်ပြုထားပါတယ်။"
-                : "မျှဝေသုံးတဲ့ စက်အတွက် အော့ဖ်လိုင်း သိမ်းဆည်းမှု ပိတ်ထားပါတယ်။"}
+              {trusted ? t("trustedDevice") : t("sharedDevice")}
             </p>
-            <p className="muted">
-              မှတ်တမ်းတစ်ခုကို စက်နှစ်လုံးက ပြင်ရင် ဆာဗာဆီ နောက်ဆုံးရောက်တဲ့ ပြောင်းလဲမှုကို သုံးပါတယ်။
-            </p>
+            <p className="muted">{t("syncConflict")}</p>
             {(store.pending || store.failed || store.checkingRecovery) && (
-              <p>အကောင့်မထွက်ခင် Sync လုပ်တာ ပြီးအောင် စောင့်ပါ။</p>
+              <p>{t("signOutWait")}</p>
             )}
             {signOutError && (
               <p role="alert" className="error">
-                {signOutError}
+                {t("signOutError")}
               </p>
             )}
             <button
@@ -397,7 +378,7 @@ export function Journal({
               }
               onClick={() => void exit()}
             >
-              အကောင့် ထွက်မယ်
+              {t("signOut")}
             </button>
           </section>
         )}
@@ -409,7 +390,7 @@ export function Journal({
               onClick={() => setPlan({ kind: "recipe" })}
             >
               <Icon name="plus" />
-              အိမ်ချက်နည်း အသစ်
+              {t("newRecipe")}
             </button>
             <FoodSearch
               foods={foods}
@@ -443,9 +424,9 @@ export function Journal({
             <section className="saved" aria-labelledby="saved-heading">
               <div className="section-title">
                 <Icon name="bookmark" />
-                <h2 id="saved-heading">သိမ်းထားတဲ့ အတွဲများ</h2>
+                <h2 id="saved-heading">{t("savedMeals")}</h2>
               </div>
-              {data.meals.length === 0 && <p>သိမ်းထားတဲ့ အတွဲ မရှိသေးပါ</p>}
+              {data.meals.length === 0 && <p>{t("emptySavedMeals")}</p>}
               <ul className="item-list">
                 {[...data.meals]
                   .sort((left, right) => left.name.localeCompare(right.name))
@@ -459,12 +440,12 @@ export function Journal({
                         }
                       >
                         <strong>{item.name}</strong>
-                        <span>မှတ်တမ်း ထည့်မယ်</span>
+                        <span>{t("logSavedMeal")}</span>
                       </button>
                       <button
                         className="icon-button"
                         type="button"
-                        aria-label={`${item.name} အတွဲ ပြင်မယ်`}
+                        aria-label={t("editSavedMeal", { name: item.name })}
                         onClick={() => setPlan({ kind: "meal", record: item })}
                       >
                         <Icon name="more" />
@@ -477,7 +458,7 @@ export function Journal({
                 className="link-button"
                 onClick={() => setPlan({ kind: "meal" })}
               >
-                အတွဲ အသစ် သိမ်းမယ်
+                {t("newSavedMeal")}
               </button>
             </section>
           </div>
@@ -552,7 +533,7 @@ export function Journal({
         />
       )}
       {addingFood && (
-        <Panel title="အစားအစာ အသစ်" onClose={() => setAddingFood(false)}>
+        <Panel title={t("newFood")} onClose={() => setAddingFood(false)}>
           <div className="panel-body">
             <FoodEditor
               display={display}
@@ -566,7 +547,10 @@ export function Journal({
         </Panel>
       )}
       {details && (
-        <Panel title={details.name} onClose={() => setFoodDetails(undefined)}>
+        <Panel
+          title={foodName(details)}
+          onClose={() => setFoodDetails(undefined)}
+        >
           <div className="panel-body stack">
             <p>
               <Macro value={details.nutrients} display={display} />
@@ -575,7 +559,7 @@ export function Journal({
               href={`#calculations/${encodeURIComponent(details.id)}`}
               onClick={() => setFoodDetails(undefined)}
             >
-              တွက်နည်းနှင့် ယူနစ်များ
+              {t("calculations")}
             </a>
             <button
               type="button"
@@ -585,7 +569,7 @@ export function Journal({
                 setDraft({ date: today, meal: "breakfast", food: details });
               }}
             >
-              စားထားတာ ထည့်မယ်
+              {t("logFood")}
             </button>
             {recipeDetails && (
               <button
@@ -596,7 +580,7 @@ export function Journal({
                   setPlan({ kind: "recipe", record: recipeDetails });
                 }}
               >
-                အိမ်ချက်နည်း ပြင်မယ်
+                {t("editRecipe")}
               </button>
             )}
             {personalDetails && !archive && (
@@ -605,12 +589,12 @@ export function Journal({
                 type="button"
                 onClick={() => setArchive(true)}
               >
-                စာရင်းထဲက ဖယ်မယ်
+                {t("archiveFood")}
               </button>
             )}
             {personalDetails && archive && (
               <div className="callout stack">
-                <p>အစားအစာစာရင်းက ဖယ်မလား။ အရင် စားသောက်မှတ်တမ်းတွေကို ဆက်ကြည့်လို့ရပါတယ်။</p>
+                <p>{t("archiveFoodPrompt")}</p>
                 <button
                   className="danger"
                   type="button"
@@ -625,7 +609,7 @@ export function Journal({
                     setFoodDetails(undefined);
                   }}
                 >
-                  အတည်ပြု ဖယ်မယ်
+                  {t("confirmRemove")}
                 </button>
               </div>
             )}

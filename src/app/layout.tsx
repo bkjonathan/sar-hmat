@@ -1,11 +1,19 @@
 import type { Metadata, Viewport } from "next";
+import { LanguageProvider } from "@/i18n/language";
+import { appMetadata, defaultLanguage } from "@/i18n/messages";
 import "./globals.css";
 
+const app = appMetadata[defaultLanguage];
+
 export const metadata: Metadata = {
-  title: "စားမှတ် · SarHmat",
-  description: "နေ့စဉ် စားသောက်မှတ်တမ်း",
+  title: app.title,
+  description: app.description,
   icons: { apple: "/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "စားမှတ်", statusBarStyle: "default" },
+  appleWebApp: {
+    capable: true,
+    title: app.shortTitle,
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
@@ -16,8 +24,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="my">
-      <body>{children}</body>
+    <html lang={defaultLanguage}>
+      <body>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   );
 }

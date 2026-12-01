@@ -14,18 +14,13 @@ import {
   type Food,
   type Precision,
   parseAmount,
-  preparationLabels,
   type Unit,
-  unitLabels,
 } from "@/domain/nutrition";
-import { FoodEditor, sourceLabels } from "./food-editor";
-import {
-  conversionError,
-  FoodSearch,
-  Macro,
-  QuantityFields,
-  quantity,
-} from "./food-fields";
+import { recipeSourceDetail } from "@/domain/plans";
+import { labels } from "@/i18n/labels";
+import { LanguageSelect, useLanguage } from "@/i18n/language";
+import { FoodEditor } from "./food-editor";
+import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
 
 export function Settings({
   data,
@@ -40,6 +35,10 @@ export function Settings({
   calculation: boolean;
   initialFood?: string;
 }) {
+  const {
+    labels: { preparations, sources },
+    t,
+  } = useLanguage();
   const foods = currentFoods(data.foods, data.recipes);
   const [foodId, setFoodId] = useState(initialFood ?? foods[0]?.id);
   const [editing, setEditing] = useState(false);
@@ -50,25 +49,23 @@ export function Settings({
     <div className="settings stack">
       {!calculation ? (
         <>
+          <section className="subsection">
+            <LanguageSelect />
+          </section>
           <a className="secondary" href="#calculations">
-            တွက်နည်းနှင့် ယူနစ်များ
+            {t("calculations")}
           </a>
           <Goals data={data} save={save} today={today} />
         </>
       ) : (
         <>
-          <a href="#settings">သတ်မှတ်ချက်များ</a>
+          <a href="#settings">{t("settings")}</a>
           <section className="subsection stack">
-            <h2>တွက်နည်းနှင့် ယူနစ်များ</h2>
-            <p>
-              အညွှန်းပေါ်က အာဟာရတန်ဖိုး × (တူညီတဲ့ ယူနစ်ကို ပြောင်းထားတဲ့ စားသုံးပမာဏ ÷ အညွှန်းပမာဏ)
-            </p>
-            <p className="muted">
-              ကယ်လိုရီနဲ့ ပရိုတင်းကို သီးခြား တွက်ပါတယ်။ မှတ်တမ်းမှာ တန်ဖိုးအပြည့် သိမ်းပြီး ပြတဲ့အခါမှ ဒဿမကို
-              ဝိုင်းပါတယ်။
-            </p>
+            <h2>{t("calculations")}</h2>
+            <p>{t("formulaDescription")}</p>
+            <p className="muted">{t("roundingDescription")}</p>
             <details>
-              <summary>စမ်းတွက်မယ့် အစားအစာ ရွေးမယ်</summary>
+              <summary>{t("chooseTestFood")}</summary>
               <FoodSearch
                 foods={foods}
                 onSelect={(selected) => {
@@ -81,15 +78,26 @@ export function Settings({
             {food && (
               <div className="stack">
                 <p>
-                  {preparationLabels[food.preparation]} ·{" "}
-                  {sourceLabels[food.source.kind]} · {food.source.detail}
+                  {preparations[food.preparation]} · {sources[food.source.kind]}
+                  {food.source.detail !==
+                    labels.my.sources[food.source.kind] && (
+                    <>
+                      {" · "}
+                      {food.source.kind === "recipe" &&
+                      food.source.detail === recipeSourceDetail
+                        ? t("recipeSourceDetail")
+                        : food.source.detail}
+                    </>
+                  )}
                 </p>
                 {food.source.url && (
                   <a href={food.source.url} target="_blank" rel="noreferrer">
-                    အချက်အလက် ရင်းမြစ် ကြည့်မယ်
+                    {t("viewSource")}
                   </a>
                 )}
-                <p className="muted">တန်ဖိုးပြင်ဆင်ချက် · {food.revision}</p>
+                <p className="muted">
+                  {t("revision")} {food.revision}
+                </p>
                 {food.source.kind !== "recipe" &&
                   (editing ? (
                     <FoodEditor
@@ -113,18 +121,18 @@ export function Settings({
                       className="secondary"
                       onClick={() => setEditing(true)}
                     >
-                      အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်
+                      {t("editReference")}
                     </button>
                   ))}
               </div>
             )}
           </section>
           <section className="subsection stack">
-            <h2>ဒဿမ ပြသပုံ</h2>
+            <h2>{t("decimalDisplay")}</h2>
             <div className="fields">
               {(["kcal", "protein"] as const).map((key) => (
                 <label className="field" key={key}>
-                  {key === "kcal" ? "ကယ်လိုရီ ဒဿမ" : "ပရိုတင်း ဒဿမ"}
+                  {key === "kcal" ? t("calorieDecimals") : t("proteinDecimals")}
                   <select
                     value={display[key]}
                     onChange={(event) =>
@@ -151,7 +159,7 @@ export function Settings({
               ))}
             </div>
             <p>
-              ပြမယ့်ပုံစံ ·{" "}
+              {t("displayExample")}{" "}
               <Macro
                 value={{ kcal: 213.5, protein: 8.123 }}
                 display={display}
@@ -173,14 +181,15 @@ function Goals({
   save: Save;
   today: string;
 }) {
+  const { t } = useLanguage();
   const [date, setDate] = useState("");
   const effective = date || today;
   const goal = goalOn(data.goals, effective);
   return (
     <section className="subsection stack">
-      <h2>နေ့စဉ် ပန်းတိုင်</h2>
+      <h2>{t("dailyGoals")}</h2>
       <label className="field">
-        စသတ်မှတ်မယ့် နေ့
+        {t("effectiveDate")}
         <input
           type="date"
           value={effective}
@@ -215,6 +224,7 @@ function GoalForm({
   kcal: number | null;
   onSave: (protein: number, kcal: number | null) => void;
 }) {
+  const { t } = useLanguage();
   const [p, setP] = useState(String(protein));
   const [k, setK] = useState(kcal?.toString() ?? "");
   const [error, setError] = useState(false);
@@ -235,7 +245,7 @@ function GoalForm({
     >
       <div className="fields">
         <label className="field">
-          တစ်နေ့ ပရိုတင်း (g)
+          {t("dailyProtein")}
           <input
             inputMode="decimal"
             value={p}
@@ -243,22 +253,22 @@ function GoalForm({
           />
         </label>
         <label className="field">
-          တစ်နေ့ ကယ်လိုရီ (kcal)
+          {t("dailyCalories")}
           <input
             inputMode="decimal"
             value={k}
             onChange={(event) => setK(event.target.value)}
-            placeholder="မသတ်မှတ်ရင် ကွက်လပ်ထားပါ"
+            placeholder={t("leaveGoalBlank")}
           />
         </label>
       </div>
       {error && (
         <p role="alert" className="error">
-          ပန်းတိုင်အတွက် သုညထက်ကြီးတဲ့ တန်ဖိုး ထည့်ပါ။
+          {t("goalError")}
         </p>
       )}
       <button className="primary" type="submit">
-        ပန်းတိုင် သိမ်းမယ်
+        {t("saveGoals")}
       </button>
     </form>
   );
@@ -271,13 +281,18 @@ function Trial({
   food: Food;
   display: ReturnType<typeof preferences>;
 }) {
+  const {
+    foodName,
+    labels: { units: unitLabels },
+    t,
+  } = useLanguage();
   const [unit, setUnit] = useState<Unit>(food.reference.unit);
   const [amount, setAmount] = useState(String(food.reference.amount));
   const portion = quantity(amount, unit);
   const result = portion && calculate(food, portion);
   return (
     <div className="callout stack">
-      <h3>{food.name}</h3>
+      <h3>{foodName(food)}</h3>
       <QuantityFields
         value={amount}
         unit={unit}
@@ -287,17 +302,19 @@ function Trial({
       {result ? (
         (["kcal", "protein"] as const).map((key) => (
           <p key={key} className="formula">
-            {food.nutrients[key] ?? "—"} {key === "kcal" ? "kcal" : "g ပရိုတင်း"} ×
-            ({result.normalized.amount} {unitLabels[result.normalized.unit]} ÷{" "}
+            {food.nutrients[key] ?? "—"}{" "}
+            {key === "kcal" ? "kcal" : t("gramsProtein")} × (
+            {result.normalized.amount} {unitLabels[result.normalized.unit]} ÷{" "}
             {food.reference.amount} {unitLabels[food.reference.unit]}) ={" "}
             {result.nutrients[key] ?? "—"}
-            {" · ပြမယ့်တန်ဖိုး "}
+            {" · "}
+            {t("displayedValue")}{" "}
             {displayNumber(result.nutrients[key], display[key])}
           </p>
         ))
       ) : (
         <p className="error">
-          {portion ? conversionError : "မှန်ကန်တဲ့ ပမာဏ ထည့်ပါ။"}
+          {t(portion ? "conversionError" : "invalidAmount")}
         </p>
       )}
     </div>

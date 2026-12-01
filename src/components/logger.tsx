@@ -5,7 +5,7 @@ import {
   type DiaryEntry,
   entryFor,
   type Meal,
-  mealLabels,
+  meals,
   type PersonalFood,
 } from "@/domain/journal";
 import {
@@ -14,15 +14,9 @@ import {
   type Food,
   type Unit,
 } from "@/domain/nutrition";
+import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
-import {
-  amountError,
-  conversionError,
-  FoodSearch,
-  Macro,
-  QuantityFields,
-  quantity,
-} from "./food-fields";
+import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
 import { Panel } from "./ui";
 
 export type LogDraft = {
@@ -58,6 +52,11 @@ export function Logger({
   onCalculations: (foodId: string) => void;
   offline: boolean;
 }) {
+  const {
+    foodName,
+    labels: { meals: mealLabels },
+    t,
+  } = useLanguage();
   const previous = draft.entry;
   const [meal, setMeal] = useState(draft.meal);
   const [food, setFood] = useState(previous?.food ?? draft.food);
@@ -94,12 +93,12 @@ export function Logger({
   return (
     <Panel
       open={visible}
-      title={previous ? "စားထားတာ ပြင်မယ်" : "စားထားတာ ထည့်မယ်"}
+      title={previous ? t("editFoodEntry") : t("logFood")}
       onClose={onClose}
     >
       {addingFood ? (
         <div className="panel-body">
-          <h3>အစားအစာ အသစ်</h3>
+          <h3>{t("newFood")}</h3>
           <FoodEditor
             display={display}
             onCancel={() => setAddingFood(false)}
@@ -122,14 +121,14 @@ export function Logger({
         >
           <div className="panel-body stack">
             <label className="field">
-              အစားအစာ အချိန်
+              {t("meal")}
               <select
                 value={meal}
                 onChange={(event) => setMeal(event.target.value as Meal)}
               >
-                {Object.entries(mealLabels).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
+                {meals.map((option) => (
+                  <option key={option} value={option}>
+                    {mealLabels[option]}
                   </option>
                 ))}
               </select>
@@ -137,14 +136,14 @@ export function Logger({
             {food ? (
               <>
                 <div className="actions">
-                  <h3>{food.name}</h3>
+                  <h3>{foodName(food)}</h3>
                   {!previous && (
                     <button
                       className="secondary"
                       type="button"
                       onClick={() => setFood(undefined)}
                     >
-                      ပြန်ရွေးမယ်
+                      {t("chooseAgain")}
                     </button>
                   )}
                 </div>
@@ -161,7 +160,7 @@ export function Logger({
                 ) : (
                   (tried || amount) && (
                     <p role="alert" className="error">
-                      {portion ? conversionError : amountError}
+                      {t(portion ? "conversionError" : "amountError")}
                     </p>
                   )
                 )}
@@ -171,32 +170,34 @@ export function Logger({
                     className="link-button"
                     onClick={() => onCalculations(food.id)}
                   >
-                    တွက်နည်းနှင့် ယူနစ်များ ကြည့်မယ်
+                    {t("viewCalculations")}
                   </button>
                 )}
                 {current && (
                   <div className="callout stack">
-                    <p>လက်ရှိ အညွှန်းနဲ့ ပြန်တွက်လို့ရပါတယ်။</p>
+                    <p>{t("updatedValuesPrompt")}</p>
                     {result && (
                       <p>
-                        အရင် ·{" "}
+                        {t("previous")}{" "}
                         <Macro value={result.nutrients} display={display} />
                       </p>
                     )}
                     {updated && (
                       <p>
-                        လက်ရှိ ·{" "}
+                        {t("current")}{" "}
                         <Macro value={updated.nutrients} display={display} />
                       </p>
                     )}
-                    {!updated && <p className="error">{conversionError}</p>}
+                    {!updated && (
+                      <p className="error">{t("conversionError")}</p>
+                    )}
                     <button
                       className="secondary"
                       type="button"
                       disabled={!updated}
                       onClick={() => setFood(current)}
                     >
-                      လက်ရှိတန်ဖိုး သုံးမယ်
+                      {t("useCurrentValues")}
                     </button>
                   </div>
                 )}
@@ -214,27 +215,27 @@ export function Logger({
                   type="button"
                   onClick={() => setAddingFood(true)}
                 >
-                  အစားအစာ အသစ် ထည့်မယ်
+                  {t("addNewFood")}
                 </button>
               </>
             )}
             {confirmDelete && previous && (
               <div className="callout stack">
-                <p>ဒီမှတ်တမ်းကို ဖျက်မလား။</p>
+                <p>{t("deleteEntryPrompt")}</p>
                 <div className="actions">
                   <button
                     className="danger"
                     type="button"
                     onClick={() => onDelete(previous)}
                   >
-                    အတည်ပြု ဖျက်မယ်
+                    {t("confirmDelete")}
                   </button>
                   <button
                     className="secondary"
                     type="button"
                     onClick={() => setConfirmDelete(false)}
                   >
-                    မဖျက်တော့ဘူး
+                    {t("keepEntry")}
                   </button>
                 </div>
               </div>
@@ -243,7 +244,7 @@ export function Logger({
           {food && (
             <footer className="panel-footer actions">
               <button className="primary" type="submit">
-                မှတ်တမ်း သိမ်းမယ်
+                {t("saveEntry")}
               </button>
               {previous && (
                 <button
@@ -251,7 +252,7 @@ export function Logger({
                   type="button"
                   onClick={() => setConfirmDelete(true)}
                 >
-                  ဖျက်မယ်
+                  {t("delete")}
                 </button>
               )}
             </footer>

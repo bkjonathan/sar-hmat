@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { type ReactNode, useEffect, useRef } from "react";
+import { useLanguage } from "@/i18n/language";
 
 const paths = {
   today: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M9 20v-6h6v6",
@@ -36,12 +37,13 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 export function Brand() {
+  const { language, t } = useLanguage();
   return (
-    <a className="brand" href="#today" aria-label="စားမှတ် · ယနေ့">
+    <a className="brand" href="#today" aria-label={t("brandHome")}>
       <Image src="/Logo.png" width={56} height={56} alt="" unoptimized />
       <span>
-        <strong>စားမှတ်</strong>
-        <small lang="en">SarHmat</small>
+        <strong>{t("brand")}</strong>
+        {language === "my" && <small lang="en">SarHmat</small>}
       </span>
     </a>
   );
@@ -58,6 +60,7 @@ export function Panel({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -96,7 +99,7 @@ export function Panel({
         <button
           type="button"
           className="icon-button"
-          aria-label="ပိတ်မယ်"
+          aria-label={t("close")}
           onClick={onClose}
         >
           <Icon name="close" />

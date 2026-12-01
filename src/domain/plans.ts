@@ -6,6 +6,7 @@ import {
 } from "./nutrition.ts";
 
 export const maxPlanItems = 6;
+export const recipeSourceDetail = "ပါဝင်ပစ္စည်းများနှင့် ချက်ပြီးရရှိသည့် ပမာဏ";
 export type PlanItem = { foodId: string; portion: Quantity };
 export type SavedMeal = { id: string; name: string; items: PlanItem[] };
 export type RecipeYield = { method: "servings" | "weight"; amount: number };
@@ -65,6 +66,6 @@ export function recipeBasis(
       kcal: total.unknownKcal ? null : total.kcal,
       protein: total.unknownProtein ? null : total.protein,
     },
-    source: { kind: "recipe", detail: "ပါဝင်ပစ္စည်းများနှင့် ချက်ပြီးရရှိသည့် ပမာဏ" },
+    source: { kind: "recipe", detail: recipeSourceDetail },
   };
 }

@@ -10,13 +10,8 @@ import {
 
 import type { Recipe, SavedMeal } from "./plans.ts";
 
-export const mealLabels = {
-  breakfast: "မနက်စာ",
-  lunch: "နေ့လယ်စာ",
-  dinner: "ညစာ",
-  snack: "သရေစာ",
-};
-export type Meal = keyof typeof mealLabels;
+export const meals = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type Meal = (typeof meals)[number];
 export type DatedGoal = { id: string; protein: number; kcal: number | null };
 export type Preference = { id: "display" } & Display;
 export type PersonalFood = Food & { archived?: boolean };
@@ -99,9 +94,18 @@ const weekdays = [
   "စနေ",
 ];
 
-export function diaryDateLabel(value: string): string {
+const englishDate = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+export function diaryDateLabel(value: string, language: "my" | "en"): string {
   if (!value) return "";
   const date = new Date(`${value}T12:00:00`);
+  if (!Number.isFinite(date.getTime())) return "";
+  if (language === "en") return englishDate.format(date);
   return `${weekdays[date.getDay()]}၊ ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 

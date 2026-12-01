@@ -42,19 +42,6 @@ export type Calculation = {
   nutrients: Nutrients;
 };
 
-export const unitLabels: Record<Unit, string> = {
-  g: "ဂရမ် (g)",
-  kg: "ကီလိုဂရမ် (kg)",
-  ml: "မီလီလီတာ (ml)",
-  l: "လီတာ (L)",
-  piece: "ခု",
-  slice: "ချပ်",
-  bottle: "ဘူး",
-  tsp: "လက်ဖက်ရည်ဇွန်း",
-  tbsp: "စားပွဲတင်ဇွန်း",
-  cup: "ခွက်",
-};
-
 export const householdUnits = [
   "piece",
   "slice",
@@ -63,12 +50,6 @@ export const householdUnits = [
   "tbsp",
   "cup",
 ] as const;
-export const preparationLabels: Record<Preparation, string> = {
-  raw: "အစိမ်း",
-  cooked: "ချက်ပြီး",
-  packaged: "အသင့်ထုပ်ပိုး",
-};
-
 const fractions: Record<string, string> = {
   "¼": "1/4",
   "½": "1/2",

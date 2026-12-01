@@ -675,10 +675,19 @@ summary {
   border: 1px solid var(--line);
   border-radius: 1rem;
 }
-.account-card .brand {
-  margin: 0 0 0.45rem;
+.account-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.account-header .brand {
+  margin: 0;
   padding: 0;
-  justify-self: start;
+}
+.language-select {
+  width: fit-content;
 }
 .account-card h1 {
   font-size: 1.55rem;

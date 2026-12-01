@@ -8,16 +8,11 @@ import {
   type Food,
   type Nutrients,
   parseAmount,
-  preparationLabels,
   type Quantity,
   type Unit,
-  unitLabels,
   units,
 } from "@/domain/nutrition";
-
-export const amountError = "သုညထက်ကြီးတဲ့ ပမာဏ ထည့်ပါ။ ဥပမာ ၀.၅၊ ½၊ 100";
-export const conversionError =
-  "ဒီယူနစ်ကို ပြောင်းတွက်လို့မရသေးပါ။ ကိုက်ညီတဲ့ ယူနစ်ရွေးပါ၊ သို့မဟုတ် တွက်နည်းမှာ အချိုး သတ်မှတ်ပါ။";
+import { useLanguage } from "@/i18n/language";
 
 export function FoodSearch({
   foods,
@@ -30,28 +25,32 @@ export function FoodSearch({
   recent?: readonly Food[];
   offline?: boolean;
 }) {
+  const {
+    foodName,
+    language,
+    labels: { preparations },
+    t,
+  } = useLanguage();
   const [query, setQuery] = useState("");
   const matches =
     query.trim() || !recent.length ? searchFoods(foods, query) : recent;
   return (
     <div className="stack">
       <label className="field">
-        အစားအစာ ရှာမယ်
+        {t("searchFoods")}
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="ထမင်း၊ peanut butter…"
+          placeholder={t("searchExample")}
         />
       </label>
       {!query && recent.length > 0 && (
-        <p className="muted">မကြာခင်က ထည့်ခဲ့တာများ</p>
+        <p className="muted">{t("recentFoods")}</p>
       )}
       {matches.length === 0 && (
         <output className="muted">
-          {offline
-            ? "အော့ဖ်လိုင်းဖြစ်နေပါတယ်။ ဒီစက်မှာ ရှိတဲ့ အစားအစာတွေထဲမှာ မတွေ့ပါ။"
-            : "ရှာတာ မတွေ့ပါ။"}
+          {offline ? t("noFoodOffline") : t("noFoodMatches")}
         </output>
       )}
       <ul className="item-list">
@@ -62,10 +61,10 @@ export function FoodSearch({
               type="button"
               onClick={() => onSelect(food)}
             >
-              <strong>{food.name}</strong>
+              <strong>{foodName(food)}</strong>
               <span>
-                {preparationLabels[food.preparation]}
-                {food.english && (
+                {preparations[food.preparation]}
+                {language === "my" && food.english && (
                   <>
                     {" "}
                     · <span lang="en">{food.english}</span>
@@ -86,7 +85,7 @@ export function QuantityFields({
   onChange,
   onUnit,
   choices = units,
-  label = "ပမာဏ",
+  label,
 }: {
   value: string;
   unit: Unit;
@@ -95,10 +94,14 @@ export function QuantityFields({
   choices?: readonly Unit[];
   label?: string;
 }) {
+  const {
+    labels: { units: unitLabels },
+    t,
+  } = useLanguage();
   return (
     <div className="fields">
       <label className="field">
-        {label}
+        {label ?? t("amount")}
         <input
           inputMode="decimal"
           value={value}
@@ -106,9 +109,9 @@ export function QuantityFields({
         />
       </label>
       <label className="field">
-        ယူနစ်
+        {t("unit")}
         <select
-          aria-label="ယူနစ်"
+          aria-label={t("unit")}
           value={unit}
           onChange={(event) => onUnit(event.target.value as Unit)}
         >
@@ -135,10 +138,11 @@ export function Macro({
   value: Nutrients;
   display: Display;
 }) {
+  const { t } = useLanguage();
   return (
     <span className="macro">
       {displayNumber(value.kcal, display.kcal)} kcal ·{" "}
-      {displayNumber(value.protein, display.protein)} g ပရိုတင်း
+      {displayNumber(value.protein, display.protein)} {t("gramsProtein")}
     </span>
   );
 }

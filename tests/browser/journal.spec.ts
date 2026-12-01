@@ -93,6 +93,114 @@ async function reconnect(context: BrowserContext, page: Page) {
   await expect(page.locator(".sync-status")).toHaveText(synced);
 }
 
+test("English covers the app and persists through an offline launch", async ({
+  context,
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("lang", "my");
+  await page.getByLabel("ဘာသာစကား").selectOption("en");
+  await expect(html).toHaveAttribute("lang", "en");
+  await expect(page).toHaveTitle("SarHmat");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    "href",
+    "/manifest-en.webmanifest",
+  );
+  const manifest = await request.get("/manifest-en.webmanifest");
+  expect(manifest.headers()["content-type"]).toContain(
+    "application/manifest+json",
+  );
+  expect(await manifest.json()).toMatchObject({
+    id: "/",
+    name: "SarHmat",
+    lang: "en",
+  });
+
+  await button(page, "Create a new account").click();
+  await page
+    .getByLabel("Email")
+    .fill(`english-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("checkbox").check();
+  await button(page, "Create account").click();
+  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Breakfast" })).toBeVisible();
+
+  await button(page, "Log food").click();
+  await dialog(page)
+    .getByRole("searchbox", { name: "Search foods" })
+    .fill("ထမင်း");
+  await selectFood(page, "Cooked white rice");
+  await dialog(page).getByLabel("Unit", { exact: true }).selectOption("bottle");
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "This unit can't be converted",
+  );
+  await dialog(page).getByLabel("Unit", { exact: true }).selectOption("g");
+  await dialogButton(page, "Save entry").click();
+  await expect(button(page, "Edit Cooked white rice entry")).toContainText(
+    "130 kcal",
+  );
+
+  await button(page, "Create a saved meal").click();
+  await expect(
+    dialog(page).getByRole("heading", { name: "Saved meal" }),
+  ).toBeVisible();
+  await dialogButton(page, "Close").click();
+  await navigate(page, "foods");
+  await button(page, "New recipe").click();
+  await expect(
+    dialog(page).getByRole("heading", { name: "Recipe yield" }),
+  ).toBeVisible();
+  await dialogButton(page, "Close").click();
+  await button(page, "Add new").click();
+  await expect(dialog(page).getByLabel("Household unit")).toBeVisible();
+  await dialogButton(page, "Close").click();
+
+  await navigate(page, "history/2026-11-30");
+  await expect(page.getByLabel("Choose a date")).toHaveValue("2026-11-30");
+  await expect(page.locator(".page-date")).toHaveText(
+    "Monday, 30 November 2026",
+  );
+  await navigate(page, "calculations/rice-cooked");
+  await expect(
+    page.getByRole("heading", { name: "Calculations and units" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Cooked white rice" }),
+  ).toBeVisible();
+  await navigate(page, "settings");
+  await expect(
+    page.getByRole("heading", { name: "Daily goals" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("The app and food catalogue are ready for offline use"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("This account's diary is ready for offline use"),
+  ).toBeVisible();
+  await expect(page.locator(".sync-status")).toHaveText("Synced");
+
+  await page.close();
+  await context.setOffline(true);
+  const reopened = await context.newPage();
+  await reopened.goto("/#today");
+  await expect(reopened.locator("html")).toHaveAttribute("lang", "en");
+  await expect(button(reopened, "Edit Cooked white rice entry")).toContainText(
+    "130 kcal",
+  );
+  await navigate(reopened, "settings");
+  await reopened.getByLabel("Language").selectOption("my");
+  await expect(reopened.locator("html")).toHaveAttribute("lang", "my");
+  await reopened.reload();
+  await expect(reopened.getByLabel("ဘာသာစကား")).toHaveValue("my");
+  await navigate(reopened, "today");
+  await expect(entry(reopened, foodNames.rice)).toContainText("130 kcal");
+});
+
 test("a cold offline launch preserves settings, recipe, saved meal and nutrient snapshots", async ({
   browser,
   browserName,

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "deploy": "NEXT_PUBLIC_FIREBASE_EMULATORS=false npm run build && firebase deploy --only hosting --project production --non-interactive",
     "start": "firebase emulators:start --only auth,firestore,hosting --project demo-sarhmat",
     "lint": "biome check",
     "format": "biome format --write",

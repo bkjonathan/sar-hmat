@@ -11,22 +11,16 @@ import {
   householdUnits,
   type Preparation,
   parseAmount,
-  preparationLabels,
   type Quantity,
   type Source,
   type Unit,
-  unitLabels,
 } from "@/domain/nutrition";
+import { labels } from "@/i18n/labels";
+import { useLanguage } from "@/i18n/language";
+import type { Message } from "@/i18n/messages";
 import { Macro, QuantityFields, quantity } from "./food-fields";
 
 const metricUnits = ["g", "kg", "ml", "l"] as const;
-export const sourceLabels: Record<Source["kind"], string> = {
-  composition: "အစားအစာ အာဟာရဇယား",
-  label: "ထုတ်ကုန်အညွှန်း",
-  estimate: "ကိုယ်တိုင် ခန့်မှန်းချက်",
-  recipe: "အိမ်ချက်နည်း",
-};
-
 export function FoodEditor({
   food,
   personal,
@@ -42,6 +36,14 @@ export function FoodEditor({
   onRestore?: () => void;
   onCancel: () => void;
 }) {
+  const {
+    labels: {
+      preparations: preparationLabels,
+      sources: sourceLabels,
+      units: unitLabels,
+    },
+    t,
+  } = useLanguage();
   const [name, setName] = useState(food?.name ?? "");
   const [english, setEnglish] = useState(food?.english ?? "");
   const [prep, setPrep] = useState<Preparation>(
@@ -56,7 +58,11 @@ export function FoodEditor({
   const [kind, setKind] = useState<Source["kind"]>(
     food?.source.kind ?? "label",
   );
-  const [detail, setDetail] = useState(food?.source.detail ?? "");
+  const [detail, setDetail] = useState(
+    food && food.source.detail !== labels.my.sources[food.source.kind]
+      ? food.source.detail
+      : "",
+  );
   const [portions, setPortions] = useState<Equivalents>(food?.portions ?? {});
   const [portionUnit, setPortionUnit] =
     useState<(typeof householdUnits)[number]>("cup");
@@ -67,7 +73,7 @@ export function FoodEditor({
     food?.portions.cup?.unit ?? "g",
   );
   const [density, setDensity] = useState(food?.gramsPerMl?.toString() ?? "");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message>();
   const [restore, setRestore] = useState(false);
   const [basisReviewed, setBasisReviewed] = useState(false);
 
@@ -94,6 +100,7 @@ export function FoodEditor({
   const before = food && example ? calculate(food, example) : null;
 
   function makeFood(basis: Quantity): Food {
+    const sourceDetail = detail.trim() || labels.my.sources[kind];
     return {
       id: food?.id ?? "",
       name: name.trim(),
@@ -103,9 +110,9 @@ export function FoodEditor({
       reference: basis,
       nutrients: numbers,
       source:
-        kind === food?.source.kind && detail.trim() === food.source.detail
+        kind === food?.source.kind && sourceDetail === food.source.detail
           ? food.source
-          : { kind, detail: detail.trim() || sourceLabels[kind] },
+          : { kind, detail: sourceDetail },
       portions,
       revision: food?.revision ?? "",
       ...(gramsPerMl === null ? {} : { gramsPerMl }),
@@ -121,11 +128,11 @@ export function FoodEditor({
   function updatePortion() {
     const definition = quantity(portionInput, equivalent);
     if (!definition) {
-      setError("ညီမျှတဲ့ ပမာဏကို သုညထက်ကြီးအောင် ထည့်ပါ။");
+      setError("equivalentError");
       return;
     }
     setPortions({ ...portions, [portionUnit]: definition });
-    setError("");
+    setError(undefined);
   }
 
   function save() {
@@ -136,21 +143,15 @@ export function FoodEditor({
       (protein.trim() && numbers.protein === null) ||
       (density.trim() && gramsPerMl === null)
     ) {
-      setError(
-        "အမည်နဲ့ ပမာဏ စစ်ပါ။ အာဟာရတန်ဖိုးအတွက် သုည သို့မဟုတ် အပေါင်းကိန်း ထည့်ပါ။ မသိရင် ကွက်လပ်ထားပါ။",
-      );
+      setError("foodValuesError");
       return;
     }
     if (changedBasis && !basisReviewed) {
-      setError(
-        "ယူနစ် ဒါမှမဟုတ် အခြေခံပမာဏ ပြောင်းထားပါတယ်။ အချိုးနဲ့ ပြောင်းတွက်ပါ သို့မဟုတ် အညွှန်းအသစ်ရဲ့ တန်ဖိုးတွေ ထည့်ပါ။",
-      );
+      setError("changedBasisError");
       return;
     }
     if (kind === "composition" && food && prep !== food.preparation) {
-      setError(
-        "အစိမ်း၊ ချက်ပြီး အခြေအနေ ပြောင်းထားရင် ကိုက်ညီတဲ့ အညွှန်း သို့မဟုတ် ခန့်မှန်းချက် ထည့်ပါ။",
-      );
+      setError("preparationError");
       return;
     }
     if (
@@ -160,7 +161,7 @@ export function FoodEditor({
         converted.nutrients.kcal !== numbers.kcal ||
         converted.nutrients.protein !== numbers.protein)
     ) {
-      setError("အာဟာရတန်ဖိုး ပြင်ထားရင် ထုတ်ကုန်အညွှန်း သို့မဟုတ် ကိုယ်တိုင် ခန့်မှန်းချက်ကို ရွေးပါ။");
+      setError("sourceError");
       return;
     }
     onSave({
@@ -174,7 +175,7 @@ export function FoodEditor({
     <div className="stack">
       <div className="fields">
         <label className="field">
-          အစားအစာ အမည်
+          {t("foodName")}
           <input
             value={name}
             maxLength={160}
@@ -182,7 +183,7 @@ export function FoodEditor({
           />
         </label>
         <label className="field">
-          အင်္ဂလိပ် အမည်
+          {t("englishName")}
           <input
             value={english}
             maxLength={160}
@@ -191,7 +192,7 @@ export function FoodEditor({
         </label>
       </div>
       <label className="field">
-        အခြေအနေ
+        {t("preparation")}
         <select
           value={prep}
           onChange={(event) => setPrep(event.target.value as Preparation)}
@@ -214,7 +215,7 @@ export function FoodEditor({
           setUnit(value);
           setBasisReviewed(false);
         }}
-        label="အခြေခံပမာဏ"
+        label={t("referenceAmount")}
       />
       {changedBasis && (
         <div className="actions">
@@ -226,10 +227,10 @@ export function FoodEditor({
               setKcal(converted?.nutrients.kcal?.toString() ?? "");
               setProtein(converted?.nutrients.protein?.toString() ?? "");
               setBasisReviewed(true);
-              setError("");
+              setError(undefined);
             }}
           >
-            အချိုးနဲ့ ပြောင်းတွက်မယ်
+            {t("convertValues")}
           </button>
           <button
             type="button"
@@ -240,28 +241,28 @@ export function FoodEditor({
               setKind(kind === "estimate" ? "estimate" : "label");
               setDetail("");
               setBasisReviewed(true);
-              setError("");
+              setError(undefined);
             }}
           >
-            အညွှန်းအသစ်ရဲ့ တန်ဖိုး ထည့်မယ်
+            {t("enterNewLabelValues")}
           </button>
         </div>
       )}
       <div className="fields">
         <label className="field">
-          ကယ်လိုရီ (kcal)
+          {t("caloriesInput")}
           <input
             inputMode="decimal"
-            placeholder="မသိ"
+            placeholder={t("unknown")}
             value={kcal}
             onChange={(event) => setKcal(event.target.value)}
           />
         </label>
         <label className="field">
-          ပရိုတင်း (g)
+          {t("proteinInput")}
           <input
             inputMode="decimal"
-            placeholder="မသိ"
+            placeholder={t("unknown")}
             value={protein}
             onChange={(event) => setProtein(event.target.value)}
           />
@@ -269,7 +270,7 @@ export function FoodEditor({
       </div>
       <div className="fields">
         <label className="field">
-          အချက်အလက် ရင်းမြစ်
+          {t("source")}
           <select
             value={kind}
             onChange={(event) => {
@@ -292,7 +293,7 @@ export function FoodEditor({
           </select>
         </label>
         <label className="field">
-          ရင်းမြစ် အသေးစိတ်
+          {t("sourceDetails")}
           <input
             value={detail}
             maxLength={240}
@@ -301,10 +302,10 @@ export function FoodEditor({
         </label>
       </div>
       <div className="subsection stack">
-        <h3>အိမ်သုံး အတိုင်းအတာ</h3>
-        <p className="muted">သတ်မှတ်ပြီးသား ယူနစ် · 1 kg = 1,000 g၊ 1 L = 1,000 ml</p>
+        <h3>{t("householdMeasurements")}</h3>
+        <p className="muted">{t("standardConversions")}</p>
         <label className="field">
-          အိမ်သုံးယူနစ်
+          {t("householdUnit")}
           <select
             value={portionUnit}
             onChange={(event) =>
@@ -319,7 +320,7 @@ export function FoodEditor({
           </select>
         </label>
         <QuantityFields
-          label={`1 ${unitLabels[portionUnit]} နဲ့ ညီမျှတဲ့ ပမာဏ`}
+          label={t("equivalentAmount", { unit: unitLabels[portionUnit] })}
           value={portionInput}
           unit={equivalent}
           choices={metricUnits}
@@ -328,7 +329,7 @@ export function FoodEditor({
         />
         <div className="actions">
           <button className="secondary" type="button" onClick={updatePortion}>
-            အချိုး ထည့်မယ်
+            {t("addConversion")}
           </button>
           {portions[portionUnit] && (
             <button
@@ -341,7 +342,7 @@ export function FoodEditor({
                 setPortionInput("");
               }}
             >
-              အချိုး ဖယ်မယ်
+              {t("removeConversion")}
             </button>
           )}
         </div>
@@ -352,10 +353,10 @@ export function FoodEditor({
           </p>
         ))}
         <label className="field">
-          1 ml နဲ့ ညီမျှတဲ့ ဂရမ်
+          {t("gramsPerMl")}
           <input
             inputMode="decimal"
-            placeholder="သိရင် ထည့်ပါ"
+            placeholder={t("ifKnown")}
             value={density}
             onChange={(event) => setDensity(event.target.value)}
           />
@@ -363,7 +364,8 @@ export function FoodEditor({
       </div>
       {builtIn && (
         <p className="muted">
-          မူလ · {builtIn.reference.amount} {unitLabels[builtIn.reference.unit]} ·{" "}
+          {t("original")} {builtIn.reference.amount}{" "}
+          {unitLabels[builtIn.reference.unit]} ·{" "}
           <Macro value={builtIn.nutrients} display={display} />
         </p>
       )}
@@ -374,45 +376,44 @@ export function FoodEditor({
           </strong>
           {before && (
             <p>
-              အရင် · <Macro value={before.nutrients} display={display} />
+              {t("previous")}{" "}
+              <Macro value={before.nutrients} display={display} />
             </p>
           )}
           {after && (
             <p>
-              ပြင်ပြီး · <Macro value={after.nutrients} display={display} />
+              {t("edited")} <Macro value={after.nutrients} display={display} />
             </p>
           )}
         </div>
       )}
       {error && (
         <p className="error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
-      {restore && (
-        <output>ကိုယ်ပိုင်ပြင်ဆင်ချက်ကို ဖျက်ပြီး နောင်ထည့်မယ့် မှတ်တမ်းတွေအတွက် မူလတန်ဖိုး သုံးမလား။</output>
-      )}
+      {restore && <output>{t("restoreFoodPrompt")}</output>}
       <div className="actions">
         {restore ? (
           <>
             <button className="primary" type="button" onClick={onRestore}>
-              မူလတန်ဖိုး ပြန်သုံးမယ်
+              {t("useOriginalValues")}
             </button>
             <button
               type="button"
               className="secondary"
               onClick={() => setRestore(false)}
             >
-              မလုပ်တော့ဘူး
+              {t("cancel")}
             </button>
           </>
         ) : (
           <>
             <button className="primary" type="button" onClick={save}>
-              သိမ်းမယ်
+              {t("save")}
             </button>
             <button className="secondary" type="button" onClick={onCancel}>
-              မလုပ်တော့ဘူး
+              {t("cancel")}
             </button>
             {builtIn && personal && onRestore && (
               <button
@@ -420,7 +421,7 @@ export function FoodEditor({
                 type="button"
                 onClick={() => setRestore(true)}
               >
-                မူလအတိုင်း ပြန်ထားမယ်
+                {t("restoreDefaults")}
               </button>
             )}
           </>

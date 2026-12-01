@@ -20,12 +20,15 @@ import { useEffect, useRef, useState } from "react";
 import { firebaseAuth, journalDatabase } from "@/data/firebase";
 import { preparationKey, probePersistentStorage } from "@/data/offline";
 import { clearWriteRecovery } from "@/data/write-recovery";
+import { LanguageSelect, useLanguage } from "@/i18n/language";
+import type { Message } from "@/i18n/messages";
 import { Journal } from "./journal";
 import { Brand } from "./ui";
 
 const trustKey = "sarhmat-trusted-account";
 
 export function Account() {
+  const { t } = useLanguage();
   const [auth, setAuth] = useState<Auth>();
   const [user, setUser] = useState<User | null>();
   const [trusted, setTrusted] = useState(false);
@@ -75,9 +78,9 @@ export function Account() {
     setClosing(true);
     try {
       await signOut(auth);
-    } catch {
+    } catch (error) {
       setClosing(false);
-      throw Error("အကောင့်ထွက်မရသေးပါ။ ထပ်စမ်းပါ။");
+      throw error;
     }
     try {
       localStorage.removeItem(trustKey);
@@ -99,14 +102,14 @@ export function Account() {
   if (available === false)
     return (
       <AccountFrame>
-        <h1>စားမှတ်</h1>
-        <p>အကောင့်ချိတ်ဆက်ဖို့ Firebase ကို သတ်မှတ်ပေးဖို့ လိုပါတယ်။</p>
+        <h1>{t("brand")}</h1>
+        <p>{t("firebaseRequired")}</p>
       </AccountFrame>
     );
   if (closing || !auth || user === undefined || (user && !database))
     return (
       <AccountFrame>
-        <output>စားမှတ် ဖွင့်နေပါတယ်…</output>
+        <output>{t("appLoading")}</output>
       </AccountFrame>
     );
   if (user && database)
@@ -140,7 +143,10 @@ function AccountFrame({ children }: { children: React.ReactNode }) {
   return (
     <main className="account-frame">
       <section className="account-card stack">
-        <Brand />
+        <header className="account-header">
+          <Brand />
+          <LanguageSelect />
+        </header>
         {children}
       </section>
     </main>
@@ -156,21 +162,22 @@ function SignIn({
   onWorking: (value: boolean) => void;
   onSignedIn: (account: User, trusted: boolean) => void;
 }) {
+  const { t } = useLanguage();
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [trust, setTrust] = useState(false);
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message>();
 
   async function submit() {
     if (!navigator.onLine) {
-      setError("အကောင့်ဖွင့်ဖို့ ဒါမှမဟုတ် အကောင့်ဝင်ဖို့ အင်တာနက် ချိတ်ပါ။");
+      setError("authOffline");
       return;
     }
     setWorking(true);
     onWorking(true);
-    setError("");
+    setError(undefined);
     try {
       await setPersistence(
         auth,
@@ -194,12 +201,12 @@ function SignIn({
           : "";
       setError(
         code === "auth/email-already-in-use"
-          ? "ဒီအီးမေးလ်နဲ့ အကောင့် ရှိပြီးသားပါ။"
+          ? "emailInUse"
           : code === "auth/network-request-failed"
-            ? "အကောင့်ချိတ်မရပါ။ အင်တာနက် စစ်ပြီး ထပ်စမ်းပါ။"
+            ? "authNetworkError"
             : creating
-              ? "အီးမေးလ် စစ်ပါ။ စကားဝှက် အနည်းဆုံး ၆ လုံး ထည့်ပါ။"
-              : "အကောင့်ဝင်မရပါ။ အီးမေးလ်နဲ့ စကားဝှက် ပြန်စစ်ပါ။",
+              ? "createAccountError"
+              : "signInError",
       );
     } finally {
       onWorking(false);
@@ -215,9 +222,9 @@ function SignIn({
         void submit();
       }}
     >
-      <h1>{creating ? "အကောင့် ဖွင့်မယ်" : "အကောင့် ဝင်မယ်"}</h1>
+      <h1>{creating ? t("createAccount") : t("signIn")}</h1>
       <label className="field">
-        အီးမေးလ်
+        {t("email")}
         <input
           type="email"
           autoComplete="email"
@@ -227,7 +234,7 @@ function SignIn({
         />
       </label>
       <label className="field">
-        စကားဝှက်
+        {t("password")}
         <input
           type="password"
           autoComplete={creating ? "new-password" : "current-password"}
@@ -243,15 +250,19 @@ function SignIn({
           checked={trust}
           onChange={(event) => setTrust(event.target.checked)}
         />
-        ကိုယ်ပိုင်စက်ပါ။ အော့ဖ်လိုင်း သုံးဖို့ ဒီစက်မှာ သိမ်းထားမယ်။
+        {t("trustDevice")}
       </label>
       {error && (
         <p className="error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
       <button type="submit" className="primary" disabled={working}>
-        {working ? "ချိတ်နေပါတယ်…" : creating ? "အကောင့် ဖွင့်မယ်" : "အကောင့် ဝင်မယ်"}
+        {working
+          ? t("authWorking")
+          : creating
+            ? t("createAccount")
+            : t("signIn")}
       </button>
       <button
         type="button"
@@ -259,10 +270,10 @@ function SignIn({
         disabled={working}
         onClick={() => {
           setCreating(!creating);
-          setError("");
+          setError(undefined);
         }}
       >
-        {creating ? "အကောင့် ရှိပြီးသားပါ" : "အကောင့် အသစ်ဖွင့်မယ်"}
+        {creating ? t("haveAccount") : t("createNewAccount")}
       </button>
     </form>
   );
