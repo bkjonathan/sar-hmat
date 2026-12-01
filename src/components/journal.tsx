@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useJournalStore } from "@/data/journal-store";
+import { diaryDateLabel, goalOn, localDate } from "@/domain/journal";
+import { Settings } from "./settings";
 import { Brand, Icon, type IconName, Panel } from "./ui";
 
 const navigation = {
@@ -26,21 +29,27 @@ export function Journal() {
   const [view, setView] = useState<View>("today");
   const [meal, setMeal] = useState<string>();
   const [date, setDate] = useState("");
+  const [calculation, setCalculation] = useState(false);
+  const [initialFood, setInitialFood] = useState<string>();
+  const { data, error, save } = useJournalStore();
+  const goal = goalOn(data.goals, date);
 
   useEffect(() => {
     const readLocation = () => {
-      const name = window.location.hash.slice(1);
-      setView(Object.hasOwn(navigation, name) ? (name as View) : "today");
+      const [name, food] = window.location.hash.slice(1).split("/");
+      if (name === "main-content") return;
+      setCalculation(name === "calculations");
+      setInitialFood(food);
+      setView(
+        name === "calculations"
+          ? "settings"
+          : Object.hasOwn(navigation, name)
+            ? (name as View)
+            : "today",
+      );
     };
     readLocation();
-    setDate(
-      new Intl.DateTimeFormat("my-MM", {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      }).format(new Date()),
-    );
+    setDate(localDate());
     window.addEventListener("hashchange", readLocation);
     return () => window.removeEventListener("hashchange", readLocation);
   }, []);
@@ -68,7 +77,7 @@ export function Journal() {
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-heading">
           <div>
-            <p className="page-date">{date}</p>
+            <p className="page-date">{diaryDateLabel(date)}</p>
             <h1>{navigation[view]}</h1>
           </div>
           {view === "today" && (
@@ -82,21 +91,37 @@ export function Journal() {
             </button>
           )}
         </header>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {view === "settings" && (
+          <Settings
+            key={initialFood ?? ""}
+            data={data}
+            save={save}
+            today={date}
+            calculation={calculation}
+            initialFood={initialFood}
+          />
+        )}
         {view === "today" && (
           <div className="today-grid">
             <section className="totals" aria-labelledby="protein-heading">
               <h2 id="protein-heading">ပရိုတင်း</h2>
               <p className="protein-number">
-                <strong>0</strong> <span>/ 130 g</span>
+                <strong>0</strong> <span>/ {goal.protein} g</span>
               </p>
-              <progress value={0} max={130} aria-label="ပရိုတင်း ပန်းတိုင်" />
+              <progress value={0} max={goal.protein} aria-label="ပရိုတင်း ပန်းတိုင်" />
               <p className="remaining">
-                ပန်းတိုင်ရောက်ဖို့ <strong>130 g</strong> လိုသေးတယ်
+                ပန်းတိုင်ရောက်ဖို့ <strong>{goal.protein} g</strong> လိုသေးတယ်
               </p>
               <div className="energy">
                 <span>စားထားတဲ့ ကယ်လိုရီ</span>
                 <strong>
-                  0 <small>kcal</small>
+                  0{" "}
+                  <small>kcal{goal.kcal !== null && <> / {goal.kcal}</>}</small>
                 </strong>
               </div>
             </section>

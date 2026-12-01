@@ -493,3 +493,81 @@ progress::-moz-progress-bar {
     transition-duration: 0.01ms;
   }
 }
+
+.stack {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.stack > button,
+.stack > a {
+  justify-self: start;
+}
+.settings {
+  max-width: 52rem;
+}
+.subsection {
+  border-top: 1px solid var(--line);
+  padding-block: 1rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+.callout {
+  padding: 0.8rem;
+  background: var(--wash);
+  border-radius: 0.65rem;
+  overflow-wrap: anywhere;
+}
+.formula {
+  font-size: 0.9rem;
+}
+.macro {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.item-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.item-list li {
+  border-bottom: 1px solid var(--line);
+}
+.list-button {
+  display: grid;
+  text-align: start;
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.list-button:hover {
+  background: var(--wash);
+}
+.list-button > span {
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}

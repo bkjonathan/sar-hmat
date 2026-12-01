@@ -1,0 +1,131 @@
+import { starterFoods } from "./catalogue.ts";
+import {
+  type Calculation,
+  calculate,
+  type Display,
+  defaultDisplay,
+  type Food,
+  type Quantity,
+} from "./nutrition.ts";
+
+export const mealLabels = {
+  breakfast: "မနက်စာ",
+  lunch: "နေ့လယ်စာ",
+  dinner: "ညစာ",
+  snack: "သရေစာ",
+};
+export type Meal = keyof typeof mealLabels;
+export type DatedGoal = { id: string; protein: number; kcal: number | null };
+export type Preference = { id: "display" } & Display;
+export type PersonalFood = Food & { archived?: boolean };
+export type DiaryEntry = {
+  id: string;
+  date: string;
+  meal: Meal;
+  food: Food;
+  calculation: Calculation;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Collections = {
+  foods: PersonalFood;
+  goals: DatedGoal;
+  preferences: Preference;
+  entries: DiaryEntry;
+};
+export type Collection = keyof Collections;
+export type JournalData = { [K in Collection]: Collections[K][] };
+export const emptyJournal: JournalData = {
+  foods: [],
+  goals: [],
+  preferences: [],
+  entries: [],
+};
+export type Mutation = {
+  [K in Collection]: { collection: K; id: string; value?: Collections[K] };
+}[Collection];
+export type Save = (mutations: Mutation[]) => void;
+
+export function currentFoods(foods: readonly PersonalFood[]): Food[] {
+  const merged = new Map<string, PersonalFood>(
+    starterFoods.map((item) => [item.id, item]),
+  );
+  for (const item of foods) merged.set(item.id, item);
+  return [...merged.values()]
+    .filter((item) => !item.archived)
+    .map(({ archived: _archived, ...food }) => food);
+}
+
+export function localDate(date = new Date()): string {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+const months = [
+  "ဇန်နဝါရီ",
+  "ဖေဖော်ဝါရီ",
+  "မတ်",
+  "ဧပြီ",
+  "မေ",
+  "ဇွန်",
+  "ဇူလိုင်",
+  "ဩဂုတ်",
+  "စက်တင်ဘာ",
+  "အောက်တိုဘာ",
+  "နိုဝင်ဘာ",
+  "ဒီဇင်ဘာ",
+];
+const weekdays = [
+  "တနင်္ဂနွေ",
+  "တနင်္လာ",
+  "အင်္ဂါ",
+  "ဗုဒ္ဓဟူး",
+  "ကြာသပတေး",
+  "သောကြာ",
+  "စနေ",
+];
+
+export function diaryDateLabel(value: string): string {
+  if (!value) return "";
+  const date = new Date(`${value}T12:00:00`);
+  return `${weekdays[date.getDay()]}၊ ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+export function goalOn(goals: readonly DatedGoal[], date: string): DatedGoal {
+  return goals.reduce<DatedGoal>(
+    (previous, goal) =>
+      goal.id <= date && goal.id > previous.id ? goal : previous,
+    { id: "", protein: 130, kcal: null },
+  );
+}
+
+export function preferences(data: JournalData): Display {
+  return (
+    data.preferences.find((item) => item.id === "display") ?? defaultDisplay
+  );
+}
+
+export function entryFor(
+  date: string,
+  meal: Meal,
+  food: Food,
+  quantity: Quantity,
+  previous?: DiaryEntry,
+): DiaryEntry | null {
+  const calculation = calculate(food, quantity);
+  if (!calculation) return null;
+  const now = new Date().toISOString();
+  return {
+    id: previous?.id ?? crypto.randomUUID(),
+    date,
+    meal,
+    food,
+    calculation,
+    createdAt: previous?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
