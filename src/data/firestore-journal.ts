@@ -23,6 +23,7 @@ export function writeJournal(
   database: Firestore,
   uid: string,
   mutations: Mutation[],
+  writeId: string,
 ) {
   const batch = writeBatch(database);
   for (const mutation of mutations) {
@@ -34,7 +35,9 @@ export function writeJournal(
     // Tombstones are observable by the local listener until the server acknowledges the deletion.
     batch.set(
       reference,
-      value ? { kind, id, deleted: false, value } : { kind, id, deleted: true },
+      value
+        ? { kind, id, deleted: false, value, writeId }
+        : { kind, id, deleted: true, writeId },
     );
   }
   return batch.commit();

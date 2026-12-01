@@ -11,7 +11,8 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/nutrition.test.ts tests/revisions.test.ts tests/recipes.test.ts",
     "test:rules": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/firestore-rules.test.ts",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-sarhmat",
-    "postbuild": "node scripts/build-offline.mjs"
+    "postbuild": "node scripts/build-offline.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "firebase": "^13.4.0",

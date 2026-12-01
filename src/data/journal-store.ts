@@ -25,6 +25,9 @@ export function useJournalStore(database: Firestore, uid: string) {
   const [fromCache, setFromCache] = useState(true);
   const [pendingSnapshot, setPendingSnapshot] = useState(false);
   const [inFlight, setInFlight] = useState(0);
+  const [awaitingLocal, setAwaitingLocal] = useState<Map<string, string>>(
+    () => new Map(),
+  );
   const [failures, setFailures] = useState<
     { id: number; mutations: Mutation[] }[]
   >([]);
@@ -42,6 +45,20 @@ export function useJournalStore(database: Firestore, uid: string) {
         setData(readJournal(snapshot.docs));
         setFromCache(snapshot.metadata.fromCache);
         setPendingSnapshot(snapshot.metadata.hasPendingWrites);
+        const visible = new Map(
+          snapshot.docs.map((document) => [
+            document.id,
+            document.get("writeId"),
+          ]),
+        );
+        setAwaitingLocal(
+          (current) =>
+            new Map(
+              [...current].filter(
+                ([key, writeId]) => visible.get(key) !== writeId,
+              ),
+            ),
+        );
         setLoaded(true);
         setError("");
       },
@@ -53,14 +70,26 @@ export function useJournalStore(database: Firestore, uid: string) {
 
   function save(mutations: Mutation[]) {
     const id = ++operation.current;
+    const writeId = crypto.randomUUID();
+    setAwaitingLocal(
+      (current) =>
+        new Map([
+          ...current,
+          ...mutations.map((item) => [recordKey(item), writeId] as const),
+        ]),
+    );
     for (const item of mutations) latest.current.set(recordKey(item), id);
     setInFlight((count) => count + 1);
     void (async () => {
       try {
-        await writeJournal(database, uid, mutations);
+        await writeJournal(database, uid, mutations, writeId);
       } catch {
         setFailures((items) => [...items, { id, mutations }]);
       } finally {
+        setAwaitingLocal(
+          (current) =>
+            new Map([...current].filter(([, value]) => value !== writeId)),
+        );
         setInFlight((count) => count - 1);
       }
     })();
@@ -91,6 +120,7 @@ export function useJournalStore(database: Firestore, uid: string) {
     loaded,
     fromCache,
     pending: pendingSnapshot || inFlight > 0,
+    savedLocally: pendingSnapshot && awaitingLocal.size === 0,
     failed: Boolean(failed),
     retry,
     dismiss,

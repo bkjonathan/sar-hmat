@@ -48,10 +48,15 @@ service cloud.firestore {
         && amount is number && amount > 0 && amount <= 100000000 && unit(value.unit);
     }
 
+    function metricPortion(value) {
+      let amount = value.amount;
+      return value.keys().hasOnly(['amount', 'unit'])
+        && amount is number && amount > 0 && amount <= 100000000
+        && value.unit in ['g', 'kg', 'ml', 'l'];
+    }
+
     function optionalPortion(values, unit) {
-      return !(unit in values) || (
-        quantity(values[unit]) && values[unit].unit in ['g', 'kg', 'ml', 'l']
-      );
+      return !(unit in values) || metricPortion(values[unit]);
     }
 
     function portions(value) {
@@ -69,13 +74,13 @@ service cloud.firestore {
     }
 
     function aliasAt(items, index) {
-      return index >= items.size() || text(items[index], 160);
+      return index >= items.size() || items[index] is string;
     }
 
     function aliases(items) {
       return items is list && items.size() <= 6
         && aliasAt(items, 0) && aliasAt(items, 1) && aliasAt(items, 2) && aliasAt(items, 3)
-        && aliasAt(items, 4) && aliasAt(items, 5) && aliasAt(items, 6) && aliasAt(items, 7);
+        && aliasAt(items, 4) && aliasAt(items, 5);
     }
 
     function food(value) {
@@ -92,9 +97,10 @@ service cloud.firestore {
 
     function calculation(value, basisUnit) {
       let factor = value.factor;
+      let normalized = value.normalized;
       return value.keys().hasOnly(['portion', 'normalized', 'factor', 'nutrients'])
-        && quantity(value.portion) && quantity(value.normalized)
-        && value.normalized.unit == basisUnit
+        && quantity(value.portion) && normalized.keys().hasOnly(['amount', 'unit'])
+        && positive(normalized.amount, 100000000) && normalized.unit == basisUnit
         && factor is number && factor > 0 && factor <= 100000000 && nutrients(value.nutrients);
     }
 
@@ -162,10 +168,10 @@ service cloud.firestore {
     }
 
     function validRecord(record, path) {
-      return record.keys().hasOnly(['kind', 'id', 'deleted', 'value'])
+      return record.keys().hasOnly(['kind', 'id', 'deleted', 'value', 'writeId'])
         && record.kind in ['entries', 'foods', 'goals', 'preferences', 'meals', 'recipes']
         && id(record.id) && path == record.kind + '~' + record.id
-        && record.deleted is bool
+        && record.get('writeId', '') is string && record.deleted is bool
         && (record.deleted ? !('value' in record) : valueMatches(record.kind, record.value, record.id));
     }
 

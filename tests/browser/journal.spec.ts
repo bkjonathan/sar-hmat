@@ -1,0 +1,342 @@
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+
+const password = "sarhmat-emulator-123";
+const checkpoint = "ဒီစက်မှာ သိမ်းပြီး · Sync စောင့်နေတယ်";
+const synced = "Sync ပြီး";
+
+const foodNames = {
+  rice: "ထမင်းဖြူ",
+  egg: "ကြက်ဥပြုတ်",
+  butter: "မြေပဲထောပတ်",
+  wheat: "ဂျုံပေါင်မုန့်",
+};
+
+const dialog = (page: Page) => page.getByRole("dialog");
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const dialogButton = (page: Page, name: string) =>
+  dialog(page).getByRole("button", { name, exact: true });
+const selectFood = (page: Page, name: string) =>
+  dialog(page)
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .click();
+const entry = (page: Page, name: string) =>
+  page.getByRole("button", { name: `${name} ပြင်မယ်`, exact: true });
+
+async function authenticate(
+  page: Page,
+  email: string,
+  create: boolean,
+  trusted = true,
+) {
+  await page.goto("/");
+  if (create) await button(page, "အကောင့် အသစ်ဖွင့်မယ်").click();
+  await page.getByLabel("အီးမေးလ်").fill(email);
+  await page.getByLabel("စကားဝှက်").fill(password);
+  if (trusted) await page.getByRole("checkbox").check();
+  await button(page, create ? "အကောင့် ဖွင့်မယ်" : "အကောင့် ဝင်မယ်").click();
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+}
+
+async function navigate(page: Page, hash: string) {
+  await page.evaluate((target) => {
+    window.location.hash = target;
+  }, hash);
+}
+
+async function readyForOffline(page: Page) {
+  await navigate(page, "settings");
+  await expect(
+    page.getByText("အက်ပ်နဲ့ အစားအစာစာရင်း အဆင်သင့်", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("ဒီအကောင့်ရဲ့ မှတ်တမ်းတွေ အော့ဖ်လိုင်း ဖွင့်လို့ရပါပြီ", { exact: true }),
+  ).toBeVisible();
+}
+
+async function logFood(
+  page: Page,
+  name: string,
+  query: string,
+  amount: string,
+  unit: string,
+) {
+  await button(page, "စားထားတာ ထည့်မယ်").click();
+  await dialog(page).getByRole("searchbox").fill(query);
+  await selectFood(page, name);
+  await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill(amount);
+  await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption(unit);
+  await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+  await expect(dialog(page)).toBeHidden();
+}
+
+async function riceCup(page: Page, grams: string, label?: string) {
+  await navigate(page, "calculations/rice-cooked");
+  await button(page, "အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်").click();
+  if (label) {
+    await page.getByLabel("ကယ်လိုရီ (kcal)", { exact: true }).fill(label);
+    await page.getByLabel(/အချက်အလက် ရင်းမြစ်/).selectOption("label");
+    await page.getByLabel("ရင်းမြစ် အသေးစိတ်").fill("Emulator fixture label");
+  }
+  await page.getByLabel(/1 ခွက် နဲ့ ညီမျှတဲ့ ပမာဏ/).fill(grams);
+  await button(page, "အချိုး ထည့်မယ်").click();
+  await button(page, "သိမ်းမယ်").click();
+  await expect(button(page, "အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်")).toBeVisible();
+}
+
+async function assertPending(page: Page) {
+  await expect(page.locator(".sync-status")).toHaveText(checkpoint);
+}
+
+async function reconnect(context: BrowserContext, page: Page) {
+  await context.setOffline(false);
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+}
+
+test("a cold offline launch preserves settings, recipe, saved meal and nutrient snapshots", async ({
+  browser,
+  browserName,
+}) => {
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 731 },
+    isMobile: true,
+    hasTouch: true,
+    timezoneId: "Asia/Bangkok",
+  });
+  const mac = await browser.newContext({
+    viewport: { width: 1280, height: 850 },
+    timezoneId: "America/Los_Angeles",
+  });
+  try {
+    let page = await phone.newPage();
+    const desktop = await mac.newPage();
+    const email = `${browserName}-offline-${crypto.randomUUID()}@example.test`;
+    await authenticate(page, email, true);
+    await readyForOffline(page);
+    await authenticate(desktop, email, false);
+
+    await riceCup(page, "160");
+    await navigate(page, "history");
+    await page.getByLabel("နေ့ရက် ရွေးမယ်").fill("2026-11-30");
+    await logFood(page, foodNames.rice, "rice", "1", "cup");
+    const oldRice = entry(page, foodNames.rice);
+    await expect(oldRice).toContainText("208 kcal");
+
+    await navigate(page, "today");
+    await button(page, "အတွဲ အသစ် သိမ်းမယ်").click();
+    const template = "ပုံမှန်မနက်စာ";
+    await dialog(page).getByLabel("အမည်", { exact: true }).fill(template);
+    await dialogButton(page, "အစားအစာ ထည့်မယ်").click();
+    await dialog(page).getByRole("searchbox").fill("rice");
+    await selectFood(page, foodNames.rice);
+    await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("1");
+    await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("cup");
+    await dialogButton(page, "သိမ်းမယ်").click();
+    await expect(
+      page.getByRole("button", { name: `${template} မှတ်တမ်း ထည့်မယ်` }),
+    ).toBeVisible();
+    await expect(page.locator(".sync-status")).toHaveText(synced);
+
+    await page.close();
+    await phone.setOffline(true);
+    page = await phone.newPage();
+    await page.goto("/#settings");
+    const goal = page.getByLabel("တစ်နေ့ ပရိုတင်း (g)");
+    await goal.fill("၁၄၅");
+    await button(page, "ပန်းတိုင် သိမ်းမယ်").click();
+    await riceCup(page, "180");
+    await assertPending(page);
+    await navigate(page, "today");
+    await expect(page.locator(".protein-number")).toContainText("/ 145 g");
+
+    await page.getByRole("button", { name: `${template} မှတ်တမ်း ထည့်မယ်` }).click();
+    await expect(dialog(page)).toContainText("234 kcal");
+    await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("2");
+    await expect(dialog(page)).toContainText("468 kcal");
+    await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+    await expect(entry(page, foodNames.rice)).toContainText("468 kcal");
+
+    await logFood(page, foodNames.rice, "ထမင်း", "1", "cup");
+    await expect(
+      entry(page, foodNames.rice).filter({ hasText: "234 kcal" }),
+    ).toHaveCount(1);
+    await riceCup(page, "180", "140");
+    await navigate(page, "history");
+    await page.getByLabel("နေ့ရက် ရွေးမယ်").fill("2026-11-30");
+    await expect(entry(page, foodNames.rice)).toContainText("208 kcal");
+    await entry(page, foodNames.rice).click();
+    await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("2");
+    await expect(dialog(page)).toContainText("416 kcal");
+    await expect(dialog(page)).toContainText("504 kcal");
+    await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+    await expect(entry(page, foodNames.rice)).toContainText("416 kcal");
+
+    await navigate(page, "foods");
+    await button(page, "အိမ်ချက်နည်း အသစ်").click();
+    await dialog(page).getByLabel("အမည်", { exact: true }).fill("ထမင်းနဲ့ သံလွင်ဆီ");
+    for (const [query, name] of [
+      ["rice", foodNames.rice],
+      ["olive oil", "သံလွင်ဆီ"],
+    ]) {
+      await dialogButton(page, "ပါဝင်ပစ္စည်း ထည့်မယ်").click();
+      await dialog(page).getByRole("searchbox").fill(query);
+      await selectFood(page, name);
+    }
+    await dialog(page)
+      .getByLabel(/တွက်မယ့်ပုံစံ/)
+      .selectOption("weight");
+    await dialog(page).getByLabel("ချက်ပြီး စုစုပေါင်း အလေးချိန် (g)").fill("600");
+    await expect(dialog(page)).toContainText("1,024 kcal");
+    await dialogButton(page, "သိမ်းမယ်").click();
+    await expect(dialog(page)).toBeHidden();
+    await assertPending(page);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: /^ထမင်းနဲ့ သံလွင်ဆီ/ }),
+    ).toBeVisible();
+    await assertPending(page);
+    await reconnect(phone, page);
+
+    await navigate(desktop, "history");
+    await desktop.getByLabel("နေ့ရက် ရွေးမယ်").fill("2026-11-30");
+    await expect(entry(desktop, foodNames.rice)).toContainText("416 kcal");
+    await navigate(desktop, "calculations/rice-cooked");
+    await desktop.getByLabel("ပမာဏ", { exact: true }).fill("1");
+    await desktop.getByLabel("ယူနစ်", { exact: true }).selectOption("cup");
+    await expect(desktop.locator(".formula").first()).toContainText("252");
+    await expect(desktop.locator(".formula").first()).toContainText("180");
+    await button(desktop, "အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်").click();
+    await button(desktop, "မူလအတိုင်း ပြန်ထားမယ်").click();
+    await button(desktop, "မူလတန်ဖိုး ပြန်သုံးမယ်").click();
+    await expect(desktop.locator(".formula").first()).toContainText("158");
+    await expect(desktop.locator(".sync-status")).toHaveText(synced);
+  } finally {
+    await phone.close();
+    await mac.close();
+  }
+});
+
+test("two devices reconnect in reverse order, keep distinct entries once and resolve same-item changes", async ({
+  browser,
+  browserName,
+}) => {
+  const first = await browser.newContext();
+  const second = await browser.newContext();
+  try {
+    const a = await first.newPage();
+    const b = await second.newPage();
+    const email = `${browserName}-sync-${crypto.randomUUID()}@example.test`;
+    await authenticate(a, email, true);
+    await authenticate(b, email, false);
+    await readyForOffline(a);
+    await readyForOffline(b);
+
+    for (const page of [a, b]) await navigate(page, "today");
+    await logFood(a, foodNames.rice, "rice", "100", "g");
+    await expect(entry(b, foodNames.rice)).toContainText("130 kcal");
+    await first.setOffline(true);
+    await second.setOffline(true);
+
+    await logFood(a, foodNames.butter, "မြေပဲထောပတ်", "၀.၅", "g");
+    await logFood(b, foodNames.egg, "egg", "1", "piece");
+    for (const [page, amount] of [
+      [a, "160"],
+      [b, "180"],
+    ] as const) {
+      await entry(page, foodNames.rice).click();
+      await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill(amount);
+      await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+      await assertPending(page);
+    }
+    await reconnect(second, b);
+    await expect(entry(b, foodNames.rice)).toContainText("234 kcal");
+    await reconnect(first, a);
+    for (const page of [a, b]) {
+      await expect(entry(page, foodNames.rice)).toContainText("208 kcal");
+      await expect(entry(page, foodNames.egg)).toHaveCount(1);
+      await expect(entry(page, foodNames.butter)).toHaveCount(1);
+    }
+
+    await second.setOffline(true);
+    await entry(b, foodNames.egg).click();
+    await dialogButton(b, "ဖျက်မယ်").click();
+    await dialogButton(b, "အတည်ပြု ဖျက်မယ်").click();
+    await assertPending(b);
+    await b.reload();
+    await expect(entry(b, foodNames.butter)).toHaveCount(1);
+    await expect(entry(b, foodNames.egg)).toHaveCount(0);
+    await assertPending(b);
+    await reconnect(second, b);
+    await expect(entry(a, foodNames.egg)).toHaveCount(0);
+
+    await navigate(b, "settings");
+    await button(b, "အကောင့် ထွက်မယ်").click();
+    await expect(button(b, "အကောင့် ဝင်မယ်")).toBeVisible();
+    await authenticate(
+      b,
+      `${browserName}-private-${crypto.randomUUID()}@example.test`,
+      true,
+      false,
+    );
+    await expect(entry(b, foodNames.rice)).toHaveCount(0);
+    await expect(entry(b, foodNames.butter)).toHaveCount(0);
+    await expect(entry(a, foodNames.rice)).toHaveCount(1);
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
+test("Burmese text and the logger fit mobile and desktop, with a recoverable incompatible unit", async ({
+  page,
+  browserName,
+}) => {
+  const email = `${browserName}-layout-${crypto.randomUUID()}@example.test`;
+  await authenticate(page, email, true, false);
+  const longName = "အိမ်မှာ ချက်ထားတဲ့ ဆီမပါတဲ့ ကြက်ရင်အုံကင်နဲ့ ပဲပင်ပေါက်သုပ် တစ်ပွဲ";
+  await button(page, "စားထားတာ ထည့်မယ်").click();
+  await dialogButton(page, "အစားအစာ အသစ် ထည့်မယ်").click();
+  await dialog(page).getByLabel("အစားအစာ အမည်", { exact: true }).fill(longName);
+  await dialog(page).getByLabel("ကယ်လိုရီ (kcal)", { exact: true }).fill("160");
+  await dialog(page).getByLabel("ပရိုတင်း (g)", { exact: true }).fill("28");
+  await dialogButton(page, "သိမ်းမယ်").click();
+  await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("၀.၅");
+  await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("ml");
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "ဒီယူနစ်ကို ပြောင်းတွက်လို့မရသေးပါ",
+  );
+  await expect(dialog(page).getByLabel("ပမာဏ", { exact: true })).toHaveValue(
+    "၀.၅",
+  );
+  await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("g");
+  await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+  await expect(entry(page, longName)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.fonts.check('16px "SarHmat Myanmar"', "သတ်မှတ်ချက်များ"),
+      ),
+    )
+    .toBe(true);
+  for (const [width, height] of [
+    [375, 480],
+    [390, 640],
+    [1280, 840],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "22px";
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await entry(page, longName).click();
+    await dialog(page).getByLabel("ပမာဏ", { exact: true }).focus();
+    await expect(dialogButton(page, "မှတ်တမ်း သိမ်းမယ်")).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+  }
+});

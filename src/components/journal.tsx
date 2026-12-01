@@ -165,9 +165,11 @@ export function Journal({
             <h1>{navigation[view]}</h1>
             <output className="sync-status">
               {store.pending
-                ? persistent
+                ? persistent && store.savedLocally
                   ? "ဒီစက်မှာ သိမ်းပြီး · Sync စောင့်နေတယ်"
-                  : "Sync စောင့်နေတယ်"
+                  : persistent
+                    ? "ဒီစက်မှာ သိမ်းနေပါတယ်…"
+                    : "Sync စောင့်နေတယ်"
                 : !store.loaded
                   ? "မှတ်တမ်း ဖွင့်နေပါတယ်…"
                   : store.fromCache || offline
