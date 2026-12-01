@@ -85,7 +85,8 @@ a {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -125,6 +126,21 @@ button:disabled {
 .stack > button,
 .stack > a {
   justify-self: start;
+}
+.food-editor-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.recipe-food {
+  max-width: 46rem;
+}
+.recipe-food .callout {
+  overflow-wrap: anywhere;
+}
+.recipe-food textarea {
+  resize: vertical;
 }
 .fields {
   display: grid;
@@ -820,7 +836,8 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-width: 0;
   min-height: 2.95rem;
@@ -836,12 +853,14 @@ progress::-moz-progress-bar {
     box-shadow calc(180ms * var(--motion)) var(--ease);
 }
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   border-color: #508066;
   outline: 2px solid transparent;
   box-shadow: 0 0 0 3px #69957a42;
 }
-.field input::placeholder {
+.field input::placeholder,
+.field textarea::placeholder {
   color: #627368;
 }
 .input-icon {

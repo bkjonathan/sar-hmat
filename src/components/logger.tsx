@@ -101,6 +101,7 @@ export function Logger({
           <h3>{t("newFood")}</h3>
           <FoodEditor
             display={display}
+            suggestions={offline ? "offline" : "online"}
             onCancel={() => setAddingFood(false)}
             onSave={(item) => {
               onFood(item);

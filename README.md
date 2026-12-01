@@ -57,6 +57,22 @@ Build with `npm run build`. After the owner authorizes the live release, deploy 
 npx firebase deploy --only firestore:rules,hosting --project production
 ```
 
-## Future food suggestions
+## AI food suggestions
 
-The food search and logger boundary can later accept proposed food IDs and quantities from an opt-in backend. The user confirms matches and uncertain portions before logging. The manual offline flow and the deterministic nutrition calculation remain the same.
+In **Log food → Add a new food**, enter a food name in Burmese or English and choose **Fill with AI**. Review the estimated values and edit the fields before saving. Only the typed food name goes to Gemini. Foods can still be entered manually offline.
+
+In **Foods → Recipe to food**, paste the recipe with ingredient amounts, including oil and sauces, the preparation method, and the finished weight or volume if available. Gemini receives the recipe text and selected language. Review the estimated calories and protein per 100 g or 100 ml, check the notes about oil and yield, and save the food item to use in the diary.
+
+For local AI testing, create `functions/.secret.local` with `GEMINI_API_KEY` set to a [Google AI Studio key](https://aistudio.google.com/apikey). Stop the existing emulators and start Auth, Firestore, and Functions together. Add `hosting` to the `--only` list to serve the static build on port 5052.
+
+```sh
+npm ci --prefix functions
+npx firebase emulators:start --only auth,firestore,functions --project demo-sarhmat
+```
+
+The callables require Firebase sign-in and use `@google/genai` with Gemini 3.5 Flash-Lite. For a live release, the Firebase project needs the Blaze plan for Cloud Functions. Set the server secret and deploy the callables before releasing the Hosting build. [Firebase callable functions](https://firebase.google.com/docs/functions/callable) [Firebase secret parameters](https://firebase.google.com/docs/functions/config-env#secret_parameters) [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+
+```sh
+npx firebase functions:secrets:set GEMINI_API_KEY --project production
+npx firebase deploy --only functions:suggestFood,functions:suggestRecipeFood --project production
+```

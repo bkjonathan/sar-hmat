@@ -2,6 +2,10 @@
   "firestore": {
     "rules": "firestore.rules"
   },
+  "functions": {
+    "source": "functions",
+    "ignore": ["node_modules", ".git", ".secret.local", "firebase-debug.log"]
+  },
   "emulators": {
     "auth": {
       "host": "127.0.0.1",
@@ -10,6 +14,10 @@
     "firestore": {
       "host": "127.0.0.1",
       "port": 8080
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
     },
     "ui": {
       "enabled": false

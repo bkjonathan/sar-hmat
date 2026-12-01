@@ -123,6 +123,58 @@ export const messages = {
   },
   foodName: { my: "အစားအစာ အမည်", en: "Food name" },
   englishName: { my: "အင်္ဂလိပ် အမည်", en: "English name" },
+  foodAiFill: { my: "AI နဲ့ ဖြည့်မယ်", en: "Fill with AI" },
+  foodAiWorking: { my: "AI နဲ့ ခန့်မှန်းနေပါတယ်…", en: "Estimating with AI…" },
+  foodAiReview: {
+    my: "AI ခန့်မှန်းချက်တွေပါ။ မသိမ်းခင် စစ်ပြီး လိုအပ်တာ ပြင်ပါ။",
+    en: "Review and edit these AI estimates before saving.",
+  },
+  foodAiSource: { my: "Gemini AI ခန့်မှန်းချက်", en: "Gemini AI estimate" },
+  foodAiOffline: {
+    my: "AI နဲ့ ဖြည့်ဖို့ အင်တာနက် ချိတ်ပါ။ ကိုယ်တိုင်လည်း ဖြည့်လို့ရပါတယ်။",
+    en: "Connect to the internet to use AI, or fill in the fields yourself.",
+  },
+  foodAiNotFound: {
+    my: "အစားအစာ အမည်ကို ပိုတိတိကျကျ ရေးပြီး ထပ်စမ်းပါ။",
+    en: "Try a more specific food name.",
+  },
+  foodAiError: {
+    my: "AI နဲ့ ဖြည့်လို့မရသေးပါ။ ထပ်စမ်းပါ သို့မဟုတ် ကိုယ်တိုင် ဖြည့်ပါ။",
+    en: "Couldn't fill with AI. Try again or enter the values yourself.",
+  },
+  recipeToFood: { my: "ချက်နည်းမှ အစားအစာထည့်မယ်", en: "Recipe to food" },
+  backToFoods: { my: "အစားအစာစာရင်းသို့", en: "Back to Foods" },
+  recipeAiInput: { my: "ချက်နည်းအပြည့်အစုံ", en: "Full recipe" },
+  recipeAiExample: {
+    my: "ကြက်သားဟင်း\nကြက်သား ၄၀၀ ဂရမ်၊ ဆီ စားပွဲတင်ဇွန်း ၂ ဇွန်း၊ ကြက်သွန်နီ ၁ လုံး၊ ရေ ၁ ခွက်\nဆီနဲ့ ကြက်သွန်နီ ဆီသတ်ပြီး ကြက်သားနဲ့ ရေထည့်ကာ တည်ပါ။\nချက်ပြီး ၅၀၀ ဂရမ် ရတယ်။",
+    en: "Chicken curry\n400 g chicken, 2 tbsp cooking oil, 1 onion, 1 cup water\nFry the onion in the oil, then add the chicken and water and simmer.\nFinished batch weighs 500 g.",
+  },
+  recipeAiHelp: {
+    my: "ဆီ၊ ဆော့စ် အပါအဝင် ပါဝင်ပစ္စည်းတိုင်းရဲ့ ပမာဏ၊ ချက်ပုံနဲ့ သိရင် ချက်ပြီးရတဲ့ အလေးချိန် သို့မဟုတ် ထုထည်ကို ရေးပါ။ ဆီကျန်ခဲ့ရင်လည်း ထည့်ပြောပါ။",
+    en: "Include the amounts of all ingredients, including oil and sauces, how you prepared them, and the finished weight or volume if you know it. Mention any oil you drained or left in the pan.",
+  },
+  recipeAiSharing: {
+    my: "ကယ်လိုရီနဲ့ ပရိုတင်း ခန့်မှန်းဖို့ ရေးထားတဲ့ ချက်နည်းကို Gemini ဆီ ပို့ပါမယ်။",
+    en: "Your recipe text is sent to Gemini to estimate calories and protein.",
+  },
+  recipeAiGenerate: { my: "အစားအစာ ခန့်မှန်းမယ်", en: "Generate food item" },
+  recipeAiReviewTitle: { my: "အစားအစာ ခန့်မှန်းချက်", en: "Review food estimate" },
+  recipeAiSource: {
+    my: "ချက်နည်းကို အခြေခံတဲ့ Gemini ခန့်မှန်းချက်",
+    en: "Gemini recipe estimate",
+  },
+  recipeAiOffline: {
+    my: "ချက်နည်းကနေ ခန့်မှန်းဖို့ အင်တာနက် ချိတ်ပါ။",
+    en: "Connect to the internet to generate a food item.",
+  },
+  recipeAiIncomplete: {
+    my: "အဓိက ပါဝင်ပစ္စည်းတွေနဲ့ ပမာဏတွေ ထည့်ရေးပြီး ထပ်စမ်းပါ။",
+    en: "Include the main ingredients and their amounts, then try again.",
+  },
+  recipeAiError: {
+    my: "ချက်နည်းကနေ ခန့်မှန်းလို့ မရသေးပါ။ ထပ်စမ်းပါ။",
+    en: "Couldn't estimate this recipe. Try again.",
+  },
   preparation: { my: "အခြေအနေ", en: "Preparation" },
   referenceAmount: { my: "အခြေခံပမာဏ", en: "Reference amount" },
   convertValues: { my: "အချိုးနဲ့ ပြောင်းတွက်မယ်", en: "Convert values" },

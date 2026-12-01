@@ -19,11 +19,13 @@ import { FoodSearch, Macro } from "./food-fields";
 import { type LogDraft, Logger } from "./logger";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { InstallButton, usePwa } from "./pwa";
+import { RecipeFood } from "./recipe-food";
 import { Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
 
 const navigation = ["today", "foods", "history", "settings"] as const;
-type View = (typeof navigation)[number];
+const recipeFoodView = "recipe-to-food";
+type View = (typeof navigation)[number] | typeof recipeFoodView;
 
 export function Journal({
   database,
@@ -97,7 +99,9 @@ export function Journal({
       setView(
         name === "calculations"
           ? "settings"
-          : (navigation.find((item) => item === name) ?? "today"),
+          : name === recipeFoodView
+            ? recipeFoodView
+            : (navigation.find((item) => item === name) ?? "today"),
       );
     };
     const readDate = () => setToday(localDate());
@@ -195,7 +199,7 @@ export function Journal({
                 {diaryDateLabel(date, language)}
               </p>
             )}
-            <h1>{t(view)}</h1>
+            <h1>{t(view === recipeFoodView ? "recipeToFood" : view)}</h1>
             <output
               className="sync-status"
               data-state={
@@ -225,6 +229,10 @@ export function Journal({
           )}
           {view === "foods" && (
             <div className="page-tools actions">
+              <a className="secondary" href={`#${recipeFoodView}`}>
+                <Icon name="bowl" />
+                {t("recipeToFood")}
+              </a>
               <button
                 className="secondary"
                 type="button"
@@ -437,6 +445,18 @@ export function Journal({
               }}
             />
           </section>
+        )}
+        {view === recipeFoodView && (
+          <RecipeFood
+            display={display}
+            offline={offline}
+            onSave={(value) => {
+              save([{ collection: "foods", id: value.id, value }]);
+              setArchive(false);
+              setFoodDetails(value.id);
+              window.location.hash = "foods";
+            }}
+          />
         )}
         {diaryView && (
           <div className="today-grid">

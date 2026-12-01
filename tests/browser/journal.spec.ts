@@ -93,6 +93,170 @@ async function reconnect(context: BrowserContext, page: Page) {
   await expect(page.locator(".sync-status")).toHaveText(synced);
 }
 
+test("the logger prefills an editable food and logs a converted serving", async ({
+  page,
+}) => {
+  await authenticate(page, `food-ai-${crypto.randomUUID()}@example.test`, true);
+  await page.evaluate(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (typeof input !== "string" || !input.endsWith("/suggestFood")) {
+        return fetch(input, init);
+      }
+      const { data } = JSON.parse(String(init?.body));
+      if (
+        data?.name !== "Coconut milk" ||
+        !new Headers(init?.headers).has("authorization")
+      ) {
+        return Response.json(
+          { error: { status: "INVALID_ARGUMENT" } },
+          { status: 400 },
+        );
+      }
+      return Response.json({
+        result: {
+          name: "အုန်းနို့",
+          english: "Coconut milk",
+          preparation: "packaged",
+          reference: { amount: 100, unit: "ml" },
+          nutrients: { kcal: 109, protein: 2 },
+          portions: { cup: { amount: 240, unit: "ml" } },
+          gramsPerMl: 1.01,
+        },
+      });
+    };
+  });
+
+  await button(page, "စားထားတာ ထည့်မယ်").click();
+  await dialogButton(page, "အစားအစာ အသစ် ထည့်မယ်").click();
+  const fill = dialogButton(page, "AI နဲ့ ဖြည့်မယ်");
+  await expect(fill).toBeDisabled();
+  await dialog(page)
+    .getByLabel("အစားအစာ အမည်", { exact: true })
+    .fill("Coconut milk");
+  await fill.click();
+
+  const field = (name: string) =>
+    dialog(page).getByLabel(name, { exact: true });
+  const select = (name: string) =>
+    dialog(page).getByRole("combobox", { name, exact: true });
+  await expect(field("အစားအစာ အမည်")).toHaveValue("အုန်းနို့");
+  await expect(field("အင်္ဂလိပ် အမည်")).toHaveValue("Coconut milk");
+  await expect(select("အခြေအနေ")).toHaveValue("packaged");
+  await expect(field("အခြေခံပမာဏ")).toHaveValue("100");
+  await expect(select("ယူနစ်").first()).toHaveValue("ml");
+  await expect(field("ပရိုတင်း (g)")).toHaveValue("2");
+  await expect(select("အချက်အလက် ရင်းမြစ်")).toHaveValue("estimate");
+  await expect(field("ရင်းမြစ် အသေးစိတ်")).toHaveValue("Gemini AI ခန့်မှန်းချက်");
+  await expect(field("1 ml နဲ့ ညီမျှတဲ့ ဂရမ်")).toHaveValue("1.01");
+  const calories = field("ကယ်လိုရီ (kcal)");
+  await expect(calories).toHaveValue("109");
+  await calories.fill("110");
+  await dialogButton(page, "သိမ်းမယ်").click();
+  await field("ပမာဏ").fill("0.5");
+  await select("ယူနစ်").selectOption("cup");
+  await expect(dialog(page).getByText(/^132 kcal/)).toBeVisible();
+  await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+  await expect(entry(page, "အုန်းနို့")).toBeVisible();
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+});
+
+test("a full recipe generates an editable food item for the diary", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await authenticate(
+    page,
+    `recipe-ai-${crypto.randomUUID()}@example.test`,
+    true,
+  );
+  const recipe =
+    "Chicken curry\n400 g chicken, 2 tbsp oil, 1 onion, 1 cup water.\n" +
+    "Simmer until cooked. 1 tbsp oil was left in the pan. Finished yield: 500 g.";
+  await page.evaluate((expectedRecipe) => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (typeof input !== "string" || !input.endsWith("/suggestRecipeFood")) {
+        return fetch(input, init);
+      }
+      const { data } = JSON.parse(String(init?.body));
+      if (
+        !new Headers(init?.headers).has("authorization") ||
+        data?.language !== "my"
+      ) {
+        return Response.json(
+          { error: { status: "INVALID_ARGUMENT" } },
+          { status: 400 },
+        );
+      }
+      if (data.recipe !== expectedRecipe) {
+        return Response.json(
+          { error: { status: "NOT_FOUND" } },
+          { status: 404 },
+        );
+      }
+      return Response.json({
+        result: {
+          food: {
+            name: "ကြက်သားဟင်း",
+            english: "Chicken curry",
+            preparation: "cooked",
+            reference: { amount: 100, unit: "g" },
+            nutrients: { kcal: 132, protein: 18 },
+            portions: {},
+            gramsPerMl: null,
+          },
+          notes: "ချက်ပြီး ၅၀၀ ဂရမ်အတွက် ကျန်တဲ့ဆီ ၁ ဇွန်း ထည့်တွက်ထားပါတယ်။",
+        },
+      });
+    };
+  }, recipe);
+
+  await navigate(page, "foods");
+  const title = "ချက်နည်းမှ အစားအစာထည့်မယ်";
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(/#recipe-to-food$/);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const input = page.getByLabel("ချက်နည်းအပြည့်အစုံ");
+  const generate = button(page, "အစားအစာ ခန့်မှန်းမယ်");
+  await expect(generate).toBeDisabled();
+  await input.fill("Chicken curry");
+  await generate.click();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "ပါဝင်ပစ္စည်း",
+  );
+  await expect(input).toHaveValue("Chicken curry");
+
+  await input.fill(recipe);
+  await generate.click();
+  const review = page.getByRole("heading", { name: "အစားအစာ ခန့်မှန်းချက်" });
+  await expect(review).toBeFocused();
+  await expect(
+    page.getByText("ချက်ပြီး ၅၀၀ ဂရမ်အတွက် ကျန်တဲ့ဆီ ၁ ဇွန်း ထည့်တွက်ထားပါတယ်။"),
+  ).toBeVisible();
+  await button(page, "အိမ်ချက်နည်း ပြင်မယ်").click();
+  await expect(input).toHaveValue(recipe);
+  await generate.click();
+
+  await expect(page.getByLabel("အင်္ဂလိပ် အမည်")).toHaveValue("Chicken curry");
+  await expect(page.getByLabel("အခြေခံပမာဏ")).toHaveValue("100");
+  const calories = page.getByLabel("ကယ်လိုရီ (kcal)", { exact: true });
+  await expect(calories).toHaveValue("132");
+  await calories.fill("140");
+  await button(page, "သိမ်းမယ်").click();
+  await expect(page).toHaveURL(/#foods$/);
+  await expect(dialog(page)).toHaveAccessibleName("ကြက်သားဟင်း");
+  await expect(dialog(page).getByText(/^140 kcal/)).toBeVisible();
+
+  await dialogButton(page, "စားထားတာ ထည့်မယ်").click();
+  await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("150");
+  await expect(dialog(page).getByText(/^210 kcal/)).toBeVisible();
+  await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+  await navigate(page, "today");
+  await expect(entry(page, "ကြက်သားဟင်း")).toBeVisible();
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+});
+
 test("English covers the app and persists through an offline launch", async ({
   context,
   page,
