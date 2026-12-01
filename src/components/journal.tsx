@@ -183,15 +183,17 @@ export function Journal({
                   : persistent
                     ? "ဒီစက်မှာ သိမ်းနေပါတယ်…"
                     : "Sync စောင့်နေတယ်"
-                : !store.loaded
-                  ? "မှတ်တမ်း ဖွင့်နေပါတယ်…"
-                  : store.fromCache || offline
-                    ? "အော့ဖ်လိုင်း · ဒီစက်က မှတ်တမ်း"
-                    : store.failed
-                      ? "Sync မပြီးသေးပါ"
-                      : store.checkingRecovery
-                        ? "Sync စစ်နေပါတယ်…"
-                        : "Sync ပြီး"}
+                : error
+                  ? "မှတ်တမ်း ဖွင့်မရပါ"
+                  : !store.loaded
+                    ? "မှတ်တမ်း ဖွင့်နေပါတယ်…"
+                    : store.fromCache || offline
+                      ? "အော့ဖ်လိုင်း · ဒီစက်က မှတ်တမ်း"
+                      : store.failed
+                        ? "Sync မပြီးသေးပါ"
+                        : store.checkingRecovery
+                          ? "Sync စစ်နေပါတယ်…"
+                          : "Sync ပြီး"}
             </output>
           </div>
           {diaryView && (
@@ -221,7 +223,9 @@ export function Journal({
         {error && (
           <div className="callout stack">
             <p role="alert" className="error">
-              {error}
+              {error === "denied"
+                ? "Firestore စည်းမျဉ်းအရ ဒီမှတ်တမ်းကို ဖွင့်ခွင့် မရသေးပါ။ ခွင့်ပြုချက် ရလာရင် ပြန်ဖွင့်ပါ။"
+                : "မှတ်တမ်း ဖွင့်မရသေးပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်ဖွင့်ပါ။"}
             </p>
             <button
               className="secondary"
@@ -241,7 +245,9 @@ export function Journal({
         {store.failed && (
           <div className="callout stack">
             <p role="alert" className="error">
-              သိမ်းထားတာ Sync မဖြစ်ပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်စမ်းပါ။
+              {store.writeDenied || error === "denied"
+                ? "Firestore က ဒီပြောင်းလဲမှုကို လက်မခံပါ။ ပြန်စမ်းနိုင်သလို ထည့်ထားတာကိုလည်း ပြန်ပြင်နိုင်ပါတယ်။"
+                : "သိမ်းထားတာ Sync မဖြစ်ပါ။ ပြန်စမ်းပါ သို့မဟုတ် ထည့်ထားတာကို ပြန်ပြင်ပါ။"}
             </p>
             <div className="actions">
               {store.canRetry && (

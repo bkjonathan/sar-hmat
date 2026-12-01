@@ -28,7 +28,16 @@ import {
   withWriteRecovery,
 } from "./write-recovery";
 
-type FailedWrite = JournalAttempt & { durable: boolean };
+type FailedWrite = JournalAttempt & { durable: boolean; denied?: boolean };
+
+function permissionDenied(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "permission-denied"
+  );
+}
 
 export function useJournalStore(
   database: Firestore,
@@ -36,7 +45,7 @@ export function useJournalStore(
   persistent: boolean,
 ) {
   const [data, setData] = useState<JournalData>(emptyJournal);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"denied" | "read" | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [fromCache, setFromCache] = useState(true);
   const [pendingSnapshot, setPendingSnapshot] = useState(false);
@@ -75,10 +84,10 @@ export function useJournalStore(
             ),
         );
         setLoaded(true);
-        setError("");
+        setError(null);
       },
-      () => {
-        setError("မှတ်တမ်း ဖွင့်မရသေးပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်ဖွင့်ပါ။");
+      (cause) => {
+        setError(permissionDenied(cause) ? "denied" : "read");
       },
     );
   }, [database, uid, listenerAttempt]);
@@ -182,11 +191,14 @@ export function useJournalStore(
         if (persistent && navigator.locks)
           await withWriteRecovery(uid, id, commit);
         else await commit();
-      } catch {
+      } catch (cause) {
         setFailures((items) =>
           items.some((item) => item.id === id)
             ? items
-            : [...items, { ...attempt, durable }],
+            : [
+                ...items,
+                { ...attempt, durable, denied: permissionDenied(cause) },
+              ],
         );
       } finally {
         setAwaitingLocal(
@@ -215,6 +227,7 @@ export function useJournalStore(
     checkingRecovery,
     recoveryWarning,
     failed: Boolean(failed),
+    writeDenied: failed?.denied ?? false,
     canRetry: Boolean(canRetry),
     retry: () => {
       if (canRetry) save(failed.mutations, failed.id);
