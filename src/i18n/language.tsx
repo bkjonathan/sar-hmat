@@ -25,6 +25,7 @@ const LanguageContext = createContext<{
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(defaultLanguage);
+  const metadata = appMetadata[language];
 
   useEffect(() => {
     try {
@@ -36,18 +37,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const metadata = appMetadata[language];
     document.documentElement.lang = language;
-    document.title = metadata.title;
-    document
-      .querySelector('meta[name="description"]')
-      ?.setAttribute("content", metadata.description);
-    document
-      .querySelector('meta[name="apple-mobile-web-app-title"]')
-      ?.setAttribute("content", metadata.shortTitle);
-    document
-      .querySelector('link[rel="manifest"]')
-      ?.setAttribute("href", metadata.manifest);
   }, [language]);
 
   function changeLanguage(value: Language) {
@@ -61,6 +51,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   return (
     <LanguageContext value={{ language, setLanguage: changeLanguage }}>
+      <title>{metadata.title}</title>
+      <meta name="description" content={metadata.description} />
+      <meta name="apple-mobile-web-app-title" content={metadata.shortTitle} />
+      <link rel="manifest" href={metadata.manifest} />
       {children}
     </LanguageContext>
   );
@@ -81,26 +75,4 @@ export function useLanguage() {
   }
 
   return { language, setLanguage, t, foodName, labels: labels[language] };
-}
-
-export function LanguageSelect() {
-  const { language, setLanguage, t } = useLanguage();
-  return (
-    <label className="field language-select">
-      {t("language")}
-      <select
-        value={language}
-        onChange={(event) =>
-          setLanguage(event.target.value === "en" ? "en" : "my")
-        }
-      >
-        <option value="my" lang="my">
-          မြန်မာ
-        </option>
-        <option value="en" lang="en">
-          English
-        </option>
-      </select>
-    </label>
-  );
 }

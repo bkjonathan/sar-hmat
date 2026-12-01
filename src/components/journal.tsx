@@ -4,7 +4,7 @@ import type { User } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
-import { preparationKey, useOfflineShell } from "@/data/offline";
+import { preparationKey } from "@/data/offline";
 import {
   currentFoods,
   diaryDateLabel,
@@ -18,6 +18,7 @@ import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro } from "./food-fields";
 import { type LogDraft, Logger } from "./logger";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
+import { InstallButton, usePwa } from "./pwa";
 import { Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
 
@@ -51,7 +52,7 @@ export function Journal({
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
   const store = useJournalStore(database, user.uid, persistent);
-  const shell = useOfflineShell();
+  const { shell } = usePwa();
   const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
   const [signOutError, setSignOutError] = useState(false);
@@ -147,6 +148,24 @@ export function Journal({
     }
   }
 
+  const syncMessage = store.pending
+    ? persistent && store.savedLocally
+      ? "savedLocally"
+      : persistent
+        ? "savingLocally"
+        : "syncPending"
+    : error
+      ? "diaryUnavailable"
+      : !store.loaded
+        ? "diaryLoading"
+        : store.fromCache || offline
+          ? "offlineDiary"
+          : store.failed
+            ? "syncFailed"
+            : store.checkingRecovery
+              ? "checkingSync"
+              : "synced";
+
   return (
     <div className="app-frame">
       <a className="skip-link" href="#main-content">
@@ -168,30 +187,27 @@ export function Journal({
         </nav>
       </aside>
       <main id="main-content" className="main-content" tabIndex={-1}>
-        <header className="page-heading">
-          <div>
-            <p className="page-date">
-              {diaryView ? diaryDateLabel(date, language) : ""}
-            </p>
+        <header className="page-heading" data-view={view}>
+          <div className="page-heading-copy">
+            {diaryView && date && (
+              <p className="page-date">
+                <Icon name="history" />
+                {diaryDateLabel(date, language)}
+              </p>
+            )}
             <h1>{t(view)}</h1>
-            <output className="sync-status">
-              {store.pending
-                ? persistent && store.savedLocally
-                  ? t("savedLocally")
-                  : persistent
-                    ? t("savingLocally")
-                    : t("syncPending")
-                : error
-                  ? t("diaryUnavailable")
-                  : !store.loaded
-                    ? t("diaryLoading")
-                    : store.fromCache || offline
-                      ? t("offlineDiary")
-                      : store.failed
-                        ? t("syncFailed")
-                        : store.checkingRecovery
-                          ? t("checkingSync")
-                          : t("synced")}
+            <output
+              className="sync-status"
+              data-state={
+                syncMessage === "synced"
+                  ? "synced"
+                  : syncMessage === "diaryUnavailable" ||
+                      syncMessage === "syncFailed"
+                    ? "error"
+                    : "waiting"
+              }
+            >
+              {t(syncMessage)}
             </output>
           </div>
           {diaryView && (
@@ -208,14 +224,24 @@ export function Journal({
             </button>
           )}
           {view === "foods" && (
-            <button
-              className="primary page-add"
-              type="button"
-              onClick={() => setAddingFood(true)}
-            >
-              <Icon name="plus" />
-              {t("addNew")}
-            </button>
+            <div className="page-tools actions">
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => setPlan({ kind: "recipe" })}
+              >
+                <Icon name="plus" />
+                {t("newRecipe")}
+              </button>
+              <button
+                className="primary"
+                type="button"
+                onClick={() => setAddingFood(true)}
+              >
+                <Icon name="plus" />
+                {t("addNew")}
+              </button>
+            </div>
           )}
         </header>
         {error && (
@@ -329,69 +355,79 @@ export function Journal({
           />
         )}
         {view === "settings" && !calculation && (
-          <section className="settings subsection stack">
-            <h2>{t("offlineUse")}</h2>
-            <output>
-              {shell.status === "ready"
-                ? t("offlineAppReady")
-                : shell.status === "waiting"
-                  ? t("preparingAppFiles")
-                  : t("offlineAppError")}
-            </output>
-            {shell.status === "error" && (
-              <button className="secondary" type="button" onClick={shell.retry}>
-                {t("retryAppFiles")}
-              </button>
-            )}
-            <output>
-              {prepared
-                ? t("offlineDiaryReady")
-                : trusted && !persistent
-                  ? t("offlineStorageError")
-                  : persistent
-                    ? t("offlineConnect")
-                    : t("offlineDiaryNotSaved")}
-            </output>
-            <p className="muted">{t("installInstructions")}</p>
-            <h2>{t("account")}</h2>
-            <p>{user.email}</p>
-            <p className="muted">
-              {trusted ? t("trustedDevice") : t("sharedDevice")}
-            </p>
-            <p className="muted">{t("syncConflict")}</p>
-            {(store.pending || store.failed || store.checkingRecovery) && (
-              <p>{t("signOutWait")}</p>
-            )}
-            {signOutError && (
-              <p role="alert" className="error">
-                {t("signOutError")}
+          <div className="settings settings-device stack">
+            <section className="settings-card stack">
+              <h2 className="section-title">
+                <span className="section-icon">
+                  <Icon name="cloud" />
+                </span>
+                {t("offlineUse")}
+              </h2>
+              <output>
+                {shell.status === "ready"
+                  ? t("offlineAppReady")
+                  : shell.status === "waiting"
+                    ? t("preparingAppFiles")
+                    : t("offlineAppError")}
+              </output>
+              {shell.status === "error" && (
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={shell.retry}
+                >
+                  {t("retryAppFiles")}
+                </button>
+              )}
+              <output>
+                {prepared
+                  ? t("offlineDiaryReady")
+                  : trusted && !persistent
+                    ? t("offlineStorageError")
+                    : persistent
+                      ? t("offlineConnect")
+                      : t("offlineDiaryNotSaved")}
+              </output>
+              <InstallButton />
+            </section>
+            <section className="settings-card stack">
+              <h2 className="section-title">
+                <span className="section-icon">
+                  <Icon name="person" />
+                </span>
+                {t("account")}
+              </h2>
+              <p className="account-email">{user.email}</p>
+              <p className="muted">
+                {trusted ? t("trustedDevice") : t("sharedDevice")}
               </p>
-            )}
-            <button
-              type="button"
-              className="secondary"
-              disabled={
-                store.pending ||
-                store.failed ||
-                store.checkingRecovery ||
-                signingOut
-              }
-              onClick={() => void exit()}
-            >
-              {t("signOut")}
-            </button>
-          </section>
+              <p className="muted">{t("syncConflict")}</p>
+              {(store.pending || store.failed || store.checkingRecovery) && (
+                <p>{t("signOutWait")}</p>
+              )}
+              {signOutError && (
+                <p role="alert" className="error">
+                  {t("signOutError")}
+                </p>
+              )}
+              <button
+                type="button"
+                className="secondary"
+                disabled={
+                  store.pending ||
+                  store.failed ||
+                  store.checkingRecovery ||
+                  signingOut
+                }
+                onClick={() => void exit()}
+              >
+                {t("signOut")}
+              </button>
+            </section>
+          </div>
         )}
         {view === "foods" && (
-          <section className="settings stack">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setPlan({ kind: "recipe" })}
-            >
-              <Icon name="plus" />
-              {t("newRecipe")}
-            </button>
+          <section className="catalogue">
             <FoodSearch
               foods={foods}
               offline={offline}
@@ -423,7 +459,9 @@ export function Journal({
             />
             <section className="saved" aria-labelledby="saved-heading">
               <div className="section-title">
-                <Icon name="bookmark" />
+                <span className="section-icon">
+                  <Icon name="bookmark" />
+                </span>
                 <h2 id="saved-heading">{t("savedMeals")}</h2>
               </div>
               {data.meals.length === 0 && <p>{t("emptySavedMeals")}</p>}

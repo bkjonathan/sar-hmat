@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { appIconFiles, appleTouchIcons } from "../src/app/pwa-assets.ts";
 
 const output = new URL("../out/", import.meta.url);
 const root = new URL("../", import.meta.url);
@@ -11,9 +12,9 @@ const worker = await readFile(
 const fixed = [
   "/",
   "/Logo.png",
-  "/app-icon-192.png",
-  "/app-icon-512.png",
-  "/apple-touch-icon.png",
+  "/app-icon.svg",
+  ...appIconFiles.map(({ path }) => path),
+  ...appleTouchIcons.map(({ path }) => path),
   "/favicon.ico",
   "/manifest.webmanifest",
   "/manifest-en.webmanifest",

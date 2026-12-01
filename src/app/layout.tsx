@@ -1,23 +1,32 @@
 import type { Metadata, Viewport } from "next";
+import { PwaProvider } from "@/components/pwa";
 import { LanguageProvider } from "@/i18n/language";
-import { appMetadata, defaultLanguage } from "@/i18n/messages";
+import { defaultLanguage } from "@/i18n/messages";
+import {
+  appleStartupImages,
+  appleTouchIcons,
+  pwaThemeColor,
+} from "./pwa-assets";
 import "./globals.css";
 
-const app = appMetadata[defaultLanguage];
-
 export const metadata: Metadata = {
-  title: app.title,
-  description: app.description,
-  icons: { apple: "/apple-touch-icon.png" },
+  icons: {
+    icon: { url: "/app-icon.svg", type: "image/svg+xml", sizes: "any" },
+    apple: appleTouchIcons.map(({ path, size }) => ({
+      url: path,
+      sizes: `${size}x${size}`,
+      type: "image/png",
+    })),
+  },
   appleWebApp: {
     capable: true,
-    title: app.shortTitle,
     statusBarStyle: "default",
+    startupImage: appleStartupImages.map(({ url, media }) => ({ url, media })),
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fdf7eb",
+  themeColor: pwaThemeColor,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
 };
@@ -26,7 +35,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang={defaultLanguage}>
       <body>
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          <PwaProvider>{children}</PwaProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

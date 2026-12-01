@@ -18,9 +18,11 @@ import {
 } from "@/domain/nutrition";
 import { recipeSourceDetail } from "@/domain/plans";
 import { labels } from "@/i18n/labels";
-import { LanguageSelect, useLanguage } from "@/i18n/language";
+import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
+import { LanguageSwitch } from "./language-switch";
+import { Icon } from "./ui";
 
 export function Settings({
   data,
@@ -49,18 +51,30 @@ export function Settings({
     <div className="settings stack">
       {!calculation ? (
         <>
-          <section className="subsection">
-            <LanguageSelect />
+          <section className="settings-card settings-language">
+            <h2 className="section-title">
+              <span className="section-icon">
+                <Icon name="globe" />
+              </span>
+              {t("language")}
+            </h2>
+            <LanguageSwitch />
           </section>
-          <a className="secondary" href="#calculations">
+          <a className="settings-card settings-link" href="#calculations">
+            <span className="section-icon">
+              <Icon name="settings" />
+            </span>
             {t("calculations")}
+            <Icon name="chevron" />
           </a>
           <Goals data={data} save={save} today={today} />
         </>
       ) : (
         <>
-          <a href="#settings">{t("settings")}</a>
-          <section className="subsection stack">
+          <a className="back-link" href="#settings">
+            {t("settings")}
+          </a>
+          <section className="settings-card stack">
             <h2>{t("calculations")}</h2>
             <p>{t("formulaDescription")}</p>
             <p className="muted">{t("roundingDescription")}</p>
@@ -127,7 +141,7 @@ export function Settings({
               </div>
             )}
           </section>
-          <section className="subsection stack">
+          <section className="settings-card stack">
             <h2>{t("decimalDisplay")}</h2>
             <div className="fields">
               {(["kcal", "protein"] as const).map((key) => (
@@ -186,8 +200,13 @@ function Goals({
   const effective = date || today;
   const goal = goalOn(data.goals, effective);
   return (
-    <section className="subsection stack">
-      <h2>{t("dailyGoals")}</h2>
+    <section className="settings-card stack">
+      <h2 className="section-title">
+        <span className="section-icon">
+          <Icon name="seed" />
+        </span>
+        {t("dailyGoals")}
+      </h2>
       <label className="field">
         {t("effectiveDate")}
         <input

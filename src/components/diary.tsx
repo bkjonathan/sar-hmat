@@ -13,6 +13,7 @@ import {
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { Macro } from "./food-fields";
+import { NutritionIllustration } from "./illustrations";
 import { Icon, type IconName } from "./ui";
 
 const mealIcons: Record<Meal, IconName> = {
@@ -38,11 +39,16 @@ export function Totals({
   const delta = goal.protein - totals.protein;
   return (
     <section className="totals" aria-labelledby="protein-heading">
-      <h2 id="protein-heading">{t("protein")}</h2>
-      <p className="protein-number">
-        <strong>{displayNumber(totals.protein, display.protein)}</strong>{" "}
-        <span>/ {displayNumber(goal.protein, display.protein)} g</span>
-      </p>
+      <div className="nutrition-heading">
+        <div>
+          <h2 id="protein-heading">{t("protein")}</h2>
+          <p className="protein-number">
+            <strong>{displayNumber(totals.protein, display.protein)}</strong>{" "}
+            <span>/ {displayNumber(goal.protein, display.protein)} g</span>
+          </p>
+        </div>
+        <NutritionIllustration />
+      </div>
       <progress
         value={Math.min(totals.protein, goal.protein)}
         max={goal.protein}
@@ -56,7 +62,10 @@ export function Totals({
             })}
       </p>
       <div className="energy">
-        <span>{t("caloriesLogged")}</span>
+        <span>
+          <Icon name="flame" />
+          {t("caloriesLogged")}
+        </span>
         <strong>
           {displayNumber(totals.kcal, display.kcal)}{" "}
           <small>
@@ -102,7 +111,7 @@ export function Diary({
               left.id.localeCompare(right.id),
           );
         return (
-          <section className="meal" key={meal}>
+          <section className="meal" key={meal} data-meal={meal}>
             <header>
               <span className="meal-icon">
                 <Icon name={mealIcons[meal]} />

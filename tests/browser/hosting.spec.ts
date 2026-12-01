@@ -1,4 +1,9 @@
 import { expect, test } from "@playwright/test";
+import {
+  appIconFiles,
+  appleStartupImages,
+  appleTouchIcons,
+} from "../../src/app/pwa-assets";
 
 test("Firebase Hosting exposes the static shell, manifest and update worker", async ({
   page,
@@ -11,33 +16,74 @@ test("Firebase Hosting exposes the static shell, manifest and update worker", as
     "href",
     "/manifest.webmanifest",
   );
-  const manifest = await request.get("/manifest.webmanifest");
-  expect(manifest.headers()["content-type"]).toContain(
-    "application/manifest+json",
-  );
-  expect(await manifest.json()).toMatchObject({
-    start_url: "/",
-    display: "standalone",
-    lang: "my",
-    icons: expect.arrayContaining([
-      {
-        src: "/app-icon-512.png",
-        sizes: "512x512",
+  for (const [path, lang] of [
+    ["/manifest.webmanifest", "my"],
+    ["/manifest-en.webmanifest", "en"],
+  ]) {
+    const manifest = await request.get(path);
+    expect(manifest.headers()["content-type"]).toContain(
+      "application/manifest+json",
+    );
+    expect(await manifest.json()).toMatchObject({
+      id: "/",
+      start_url: "/",
+      display: "standalone",
+      lang,
+      icons: appIconFiles.map(({ path, size, purpose }) => ({
+        src: path,
+        sizes: `${size}x${size}`,
         type: "image/png",
-        purpose: "maskable",
-      },
-    ]),
-  });
-  const icons = await Promise.all(
-    ["/app-icon-192.png", "/app-icon-512.png", "/apple-touch-icon.png"].map(
-      (icon) => request.get(icon),
-    ),
+        purpose,
+      })),
+    });
+  }
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(
+    appleTouchIcons.length,
   );
-  for (const icon of icons)
-    expect(icon.headers()["content-type"]).toContain("image/png");
+  await expect(
+    page.locator('link[rel="apple-touch-startup-image"]'),
+  ).toHaveCount(appleStartupImages.length);
+  const appleLinks = await page
+    .locator('link[rel="apple-touch-startup-image"]')
+    .evaluateAll((links) =>
+      links.map((link) => ({
+        url: link.getAttribute("href"),
+        media: link.getAttribute("media"),
+      })),
+    );
+  expect(appleLinks).toEqual(
+    appleStartupImages.map(({ url, media }) => ({ url, media })),
+  );
+  const pngs = [
+    ...[...appIconFiles, ...appleTouchIcons].map(({ path, size }) => ({
+      url: path,
+      width: size,
+      height: size,
+    })),
+    ...appleStartupImages,
+  ];
+  await Promise.all(
+    pngs.map(async ({ url, width, height }) => {
+      const png = await request.get(url);
+      expect(png.ok(), url).toBe(true);
+      expect(png.headers()["content-type"], url).toContain("image/png");
+      const bytes = await png.body();
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], url).toEqual([
+        width,
+        height,
+      ]);
+    }),
+  );
   const worker = await request.get("/sw.js");
   expect(worker.headers()["cache-control"]).toContain("no-cache");
-  expect(await worker.text()).toMatch(
+  await expect
+    .poll(() =>
+      page.evaluate(() => navigator.serviceWorker.controller?.scriptURL),
+    )
+    .toContain("/sw.js");
+  const workerSource = await worker.text();
+  expect(workerSource).toMatch(
     /const SHELL_CACHE = "sarhmat-shell-[a-f0-9]{16}"/,
   );
+  expect(workerSource).toContain('"/app-maskable-512.png"');
 });

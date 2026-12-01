@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { appMetadata, type Language } from "@/i18n/messages";
+import { appIconFiles, pwaThemeColor } from "./pwa-assets";
 
 export function localizedManifest(language: Language): MetadataRoute.Manifest {
   const metadata = appMetadata[language];
@@ -12,27 +13,13 @@ export function localizedManifest(language: Language): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#fdf7eb",
-    theme_color: "#fdf7eb",
-    icons: [
-      {
-        src: "/app-icon-192.png",
-        sizes: "192x192",
-        type: "image/png",
-        purpose: "any",
-      },
-      {
-        src: "/app-icon-512.png",
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "any",
-      },
-      {
-        src: "/app-icon-512.png",
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "maskable",
-      },
-    ],
+    background_color: pwaThemeColor,
+    theme_color: pwaThemeColor,
+    icons: appIconFiles.map(({ path, size, purpose }) => ({
+      src: path,
+      sizes: `${size}x${size}`,
+      type: "image/png",
+      purpose,
+    })),
   };
 }

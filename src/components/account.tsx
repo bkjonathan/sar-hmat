@@ -16,14 +16,18 @@ import {
   type Firestore,
   terminate,
 } from "firebase/firestore";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { firebaseAuth, journalDatabase } from "@/data/firebase";
 import { preparationKey, probePersistentStorage } from "@/data/offline";
 import { clearWriteRecovery } from "@/data/write-recovery";
-import { LanguageSelect, useLanguage } from "@/i18n/language";
+import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
+import { RiceBowlIllustration } from "./illustrations";
 import { Journal } from "./journal";
-import { Brand } from "./ui";
+import { LanguageSwitch } from "./language-switch";
+import { InstallButton } from "./pwa";
+import { Brand, Icon } from "./ui";
 
 const trustKey = "sarhmat-trusted-account";
 
@@ -108,7 +112,7 @@ export function Account() {
     );
   if (closing || !auth || user === undefined || (user && !database))
     return (
-      <AccountFrame>
+      <AccountFrame launching>
         <output>{t("appLoading")}</output>
       </AccountFrame>
     );
@@ -139,16 +143,43 @@ export function Account() {
   );
 }
 
-function AccountFrame({ children }: { children: React.ReactNode }) {
+function AccountFrame({
+  children,
+  launching = false,
+}: {
+  children: React.ReactNode;
+  launching?: boolean;
+}) {
+  const { t } = useLanguage();
   return (
     <main className="account-frame">
-      <section className="account-card stack">
+      {launching && (
+        <div className="launch-splash">
+          <Image
+            src="/app-icon-192.png"
+            alt=""
+            width={128}
+            height={128}
+            unoptimized
+          />
+          <strong>{t("brand")}</strong>
+          <output>{t("appLoading")}</output>
+        </div>
+      )}
+      <div className="account-card">
         <header className="account-header">
           <Brand />
-          <LanguageSelect />
+          <LanguageSwitch />
         </header>
-        {children}
-      </section>
+        <aside className="account-hero">
+          <div className="account-hero-copy">
+            <p className="account-hero-title">{t("accountHeroTitle")}</p>
+            <p className="account-hero-detail">{t("accountHeroDetail")}</p>
+          </div>
+          <RiceBowlIllustration />
+        </aside>
+        <div className="account-content">{children}</div>
+      </div>
     </main>
   );
 }
@@ -216,7 +247,7 @@ function SignIn({
 
   return (
     <form
-      className="stack"
+      className="account-form"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -225,24 +256,30 @@ function SignIn({
       <h1>{creating ? t("createAccount") : t("signIn")}</h1>
       <label className="field">
         {t("email")}
-        <input
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
+        <span className="input-icon">
+          <Icon name="mail" />
+          <input
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </span>
       </label>
       <label className="field">
         {t("password")}
-        <input
-          type="password"
-          autoComplete={creating ? "new-password" : "current-password"}
-          required
-          minLength={creating ? 6 : undefined}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+        <span className="input-icon">
+          <Icon name="lock" />
+          <input
+            type="password"
+            autoComplete={creating ? "new-password" : "current-password"}
+            required
+            minLength={creating ? 6 : undefined}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </span>
       </label>
       <label className="checkbox">
         <input
@@ -263,6 +300,7 @@ function SignIn({
           : creating
             ? t("createAccount")
             : t("signIn")}
+        <Icon name="arrow" />
       </button>
       <button
         type="button"
@@ -275,6 +313,7 @@ function SignIn({
       >
         {creating ? t("haveAccount") : t("createNewAccount")}
       </button>
+      <InstallButton compact suggest={!creating} />
     </form>
   );
 }

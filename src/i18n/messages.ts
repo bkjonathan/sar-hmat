@@ -18,6 +18,11 @@ export const appMetadata = {
 
 export const messages = {
   language: { my: "ဘာသာစကား", en: "Language" },
+  accountHeroTitle: { my: "နေ့စဉ် စားသောက်မှတ်တမ်း", en: "Your daily food diary" },
+  accountHeroDetail: {
+    my: "စားထားတာတွေ မှတ်ပြီး ကယ်လိုရီနဲ့ ပရိုတင်းကို စောင့်ကြည့်ပါ။",
+    en: "Log meals and track your calories and protein.",
+  },
   today: { my: "ယနေ့", en: "Today" },
   foods: { my: "အစားအစာ", en: "Foods" },
   history: { my: "မှတ်တမ်း", en: "History" },
@@ -246,9 +251,70 @@ export const messages = {
     my: "ဒီစက်မှာ မှတ်တမ်းကို အော့ဖ်လိုင်း သိမ်းထားခြင်း မရှိပါ",
     en: "Your diary is not stored offline on this device",
   },
-  installInstructions: {
-    my: "iPhone မှာ Safari ရဲ့ Share မီနူးက Add to Home Screen ကို ရွေးပါ။ Mac ရဲ့ Safari မှာ File မီနူးက Add to Dock ကို ရွေးပါ။",
-    en: "On iPhone, choose Add to Home Screen from Safari’s Share menu. On Mac, choose Add to Dock from Safari’s File menu.",
+  installApp: { my: "အက်ပ် ထည့်သွင်းမယ်", en: "Install app" },
+  installTitle: { my: "စားမှတ် အက်ပ် ထည့်သွင်းမယ်", en: "Install SarHmat" },
+  installBenefit: {
+    my: "ပင်မမျက်နှာပြင် ဒါမှမဟုတ် Dock ကနေ စားမှတ်ကို ဖွင့်နိုင်ပါတယ်။",
+    en: "Open your food diary from your Home Screen or Dock.",
+  },
+  installDevice: { my: "စက်အမျိုးအစား", en: "Device" },
+  installIos: { my: "iPhone / iPad", en: "iPhone / iPad" },
+  installAndroid: { my: "Android", en: "Android" },
+  installMac: { my: "Mac Safari", en: "Mac Safari" },
+  installDesktop: { my: "Chrome / Edge", en: "Chrome / Edge" },
+  installIosShare: {
+    my: "Safari မှာ ဒီစာမျက်နှာကို ဖွင့်ပြီး Share ကို နှိပ်ပါ။ မတွေ့ရင် Page Menu ထဲက Share ကို ရွေးပါ။",
+    en: "In Safari, tap Share. If it’s hidden, open the Page Menu first.",
+  },
+  installIosHome: {
+    my: "Add to Home Screen ကို ရွေးပါ။ မတွေ့ရင် Share မီနူးအောက်က Edit Actions ကို နှိပ်ပါ။",
+    en: "Choose Add to Home Screen. If it’s hidden, look under Edit Actions.",
+  },
+  installIosConfirm: {
+    my: "Open as Web App ပေါ်ရင် ဖွင့်ပြီး Add ကို နှိပ်ပါ။",
+    en: "If you see Open as Web App, turn it on, then tap Add.",
+  },
+  installAndroidMenu: {
+    my: "ဒီစာမျက်နှာကို Chrome မှာ ဖွင့်ပြီး အစက်သုံးစက် မီနူးကို နှိပ်ပါ။",
+    en: "Open this page in Chrome and tap the three-dot menu.",
+  },
+  installAndroidHome: {
+    my: "Install app ဒါမှမဟုတ် Add to Home screen ကို ရွေးပါ။",
+    en: "Choose Install app or Add to Home screen.",
+  },
+  installAndroidConfirm: {
+    my: "Install ကို အတည်ပြုပြီး ပင်မမျက်နှာပြင်က စားမှတ်ကို ဖွင့်ပါ။",
+    en: "Confirm the installation and open SarHmat from your Home Screen.",
+  },
+  installMacSafari: {
+    my: "macOS Sonoma သို့မဟုတ် ပိုသစ်တဲ့ macOS မှာ ဒီစာမျက်နှာကို Safari နဲ့ ဖွင့်ပါ။",
+    en: "Open this page in Safari on macOS Sonoma or later.",
+  },
+  installMacDock: {
+    my: "File မီနူးက Add to Dock ကို ရွေးပါ။ Share မီနူးကနေလည်း ရွေးနိုင်ပါတယ်။",
+    en: "Choose Add to Dock from the File or Share menu.",
+  },
+  installMacConfirm: {
+    my: "Add ကို နှိပ်ပြီး Dock သို့မဟုတ် Applications ကနေ စားမှတ်ကို ဖွင့်ပါ။",
+    en: "Click Add, then open SarHmat from the Dock or Applications.",
+  },
+  installDesktopPage: {
+    my: "ဒီစာမျက်နှာကို Chrome ဒါမှမဟုတ် Edge နဲ့ ဖွင့်ပါ။",
+    en: "Open this page in Chrome or Edge.",
+  },
+  installDesktopMenu: {
+    my: "လိပ်စာဘားက ထည့်သွင်းတဲ့ ပုံသင်္ကေတကို နှိပ်ပါ။ ဘရောက်ဇာ မီနူးထဲမှာလည်း Install ကို ရှာနိုင်ပါတယ်။",
+    en: "Click the install icon in the address bar, or look for Install in the browser menu.",
+  },
+  installDesktopConfirm: {
+    my: "ထည့်သွင်းတာကို အတည်ပြုပြီး အက်ပ်စာရင်းကနေ စားမှတ်ကို ဖွင့်ပါ။",
+    en: "Confirm the installation and open SarHmat from your app list.",
+  },
+  installNow: { my: "အခု ထည့်သွင်းမယ်", en: "Install now" },
+  installLater: { my: "နောက်မှ လုပ်မယ်", en: "Maybe later" },
+  installPromptFailed: {
+    my: "ဘရောက်ဇာက ထည့်သွင်းတာကို မဖွင့်နိုင်ပါ။ အပေါ်က အဆင့်တွေအတိုင်း လုပ်ကြည့်ပါ။",
+    en: "The browser couldn’t start installation. Use the steps above to install it manually.",
   },
   account: { my: "အကောင့်", en: "Account" },
   trustedDevice: {

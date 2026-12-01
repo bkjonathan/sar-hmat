@@ -39,14 +39,19 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches
         .open(SHELL_CACHE)
-        .then(async (cache) => (await cache.match("/")) ?? fetch(request)),
+        .then(
+          async (cache) =>
+            (await cache.match("/", { ignoreVary: true })) ?? fetch(request),
+        ),
     );
   } else if (request.mode !== "navigate" && staticFiles.has(url.pathname)) {
     event.respondWith(
       caches
         .open(SHELL_CACHE)
         .then(
-          async (cache) => (await cache.match(url.pathname)) ?? fetch(request),
+          async (cache) =>
+            (await cache.match(url.pathname, { ignoreVary: true })) ??
+            fetch(request),
         ),
     );
   }

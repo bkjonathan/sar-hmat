@@ -101,8 +101,13 @@ test("English covers the app and persists through an offline launch", async ({
   await page.goto("/");
   const html = page.locator("html");
   await expect(html).toHaveAttribute("lang", "my");
-  await page.getByLabel("ဘာသာစကား").selectOption("en");
+  const languageSwitch = page.getByRole("radiogroup", { name: "ဘာသာစကား" });
+  const burmese = languageSwitch.getByRole("radio", { name: "မြန်မာ" });
+  await expect(burmese).toBeChecked();
+  await burmese.focus();
+  await page.keyboard.press("ArrowRight");
   await expect(html).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("radio", { name: "English" })).toBeChecked();
   await expect(page).toHaveTitle("SarHmat");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
@@ -118,6 +123,13 @@ test("English covers the app and persists through an offline launch", async ({
     name: "SarHmat",
     lang: "en",
   });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page).toHaveTitle("SarHmat");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    "href",
+    "/manifest-en.webmanifest",
+  );
 
   await button(page, "Create a new account").click();
   await page
@@ -183,6 +195,11 @@ test("English covers the app and persists through an offline launch", async ({
     page.getByText("This account's diary is ready for offline use"),
   ).toBeVisible();
   await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await button(page, "Install app").click();
+  await expect(
+    page.getByRole("dialog", { name: "Install SarHmat" }),
+  ).toBeVisible();
+  await dialogButton(page, "Maybe later").click();
 
   await page.close();
   await context.setOffline(true);
@@ -193,12 +210,21 @@ test("English covers the app and persists through an offline launch", async ({
     "130 kcal",
   );
   await navigate(reopened, "settings");
-  await reopened.getByLabel("Language").selectOption("my");
+  await reopened
+    .getByRole("radiogroup", { name: "Language" })
+    .getByRole("radio", { name: "မြန်မာ" })
+    .click();
   await expect(reopened.locator("html")).toHaveAttribute("lang", "my");
-  await reopened.reload();
-  await expect(reopened.getByLabel("ဘာသာစကား")).toHaveValue("my");
-  await navigate(reopened, "today");
-  await expect(entry(reopened, foodNames.rice)).toContainText("130 kcal");
+  await reopened.close();
+  const restored = await context.newPage();
+  await restored.goto("/#settings");
+  await expect(
+    restored
+      .getByRole("radiogroup", { name: "ဘာသာစကား" })
+      .getByRole("radio", { name: "မြန်မာ" }),
+  ).toBeChecked();
+  await navigate(restored, "today");
+  await expect(entry(restored, foodNames.rice)).toContainText("130 kcal");
 });
 
 test("a cold offline launch preserves settings, recipe, saved meal and nutrient snapshots", async ({

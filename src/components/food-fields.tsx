@@ -13,6 +13,7 @@ import {
   units,
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
+import { Icon } from "./ui";
 
 export function FoodSearch({
   foods,
@@ -35,15 +36,18 @@ export function FoodSearch({
   const matches =
     query.trim() || !recent.length ? searchFoods(foods, query) : recent;
   return (
-    <div className="stack">
+    <div className="food-search stack">
       <label className="field">
         {t("searchFoods")}
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("searchExample")}
-        />
+        <span className="input-icon">
+          <Icon name="search" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("searchExample")}
+          />
+        </span>
       </label>
       {!query && recent.length > 0 && (
         <p className="muted">{t("recentFoods")}</p>
@@ -53,24 +57,41 @@ export function FoodSearch({
           {offline ? t("noFoodOffline") : t("noFoodMatches")}
         </output>
       )}
-      <ul className="item-list">
+      <ul className="item-list food-results">
         {matches.map((food) => (
           <li key={food.id}>
             <button
-              className="list-button"
+              className="list-button food-result"
               type="button"
               onClick={() => onSelect(food)}
             >
-              <strong>{foodName(food)}</strong>
-              <span>
-                {preparations[food.preparation]}
-                {language === "my" && food.english && (
-                  <>
-                    {" "}
-                    · <span lang="en">{food.english}</span>
-                  </>
-                )}
+              <span
+                className="food-result-icon"
+                data-preparation={food.preparation}
+              >
+                <Icon
+                  name={
+                    food.preparation === "cooked"
+                      ? "bowl"
+                      : food.preparation === "raw"
+                        ? "seed"
+                        : "box"
+                  }
+                />
               </span>
+              <span className="food-result-copy">
+                <strong>{foodName(food)}</strong>
+                <span>
+                  {preparations[food.preparation]}
+                  {language === "my" && food.english && (
+                    <>
+                      {" "}
+                      · <span lang="en">{food.english}</span>
+                    </>
+                  )}
+                </span>
+              </span>
+              <Icon name="chevron" />
             </button>
           </li>
         ))}
