@@ -1,5 +1,7 @@
 "use client";
 
+import type { User } from "firebase/auth";
+import type { Firestore } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
 import {
@@ -25,7 +27,17 @@ const navigation = {
 };
 type View = keyof typeof navigation;
 
-export function Journal() {
+export function Journal({
+  database,
+  user,
+  trusted,
+  onSignOut,
+}: {
+  database: Firestore;
+  user: User;
+  trusted: boolean;
+  onSignOut: () => Promise<void>;
+}) {
   const [view, setView] = useState<View>("today");
   const [draft, setDraft] = useState<LogDraft>();
   const [paused, setPaused] = useState<View>();
@@ -38,7 +50,10 @@ export function Journal() {
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
-  const { data, error, save } = useJournalStore();
+  const store = useJournalStore(database, user.uid);
+  const { data, error, save } = store;
+  const [signOutError, setSignOutError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const date = view === "history" ? history || today : today;
   const diaryView = view === "today" || view === "history";
   const entries = data.entries.filter((item) => item.date === date);
@@ -95,6 +110,18 @@ export function Journal() {
     setPaused(undefined);
   }
 
+  async function exit() {
+    if (store.pending || store.failed) return;
+    setSigningOut(true);
+    try {
+      await store.finishPending();
+      await onSignOut();
+    } catch {
+      setSigningOut(false);
+      setSignOutError("အကောင့်ထွက်မရသေးပါ။ ထပ်စမ်းပါ။");
+    }
+  }
+
   return (
     <div className="app-frame">
       <a className="skip-link" href="#main-content">
@@ -120,6 +147,19 @@ export function Journal() {
           <div>
             <p className="page-date">{diaryView ? diaryDateLabel(date) : ""}</p>
             <h1>{navigation[view]}</h1>
+            <output className="sync-status">
+              {store.pending
+                ? trusted
+                  ? "ဒီစက်မှာ သိမ်းပြီး · Sync စောင့်နေတယ်"
+                  : "Sync စောင့်နေတယ်"
+                : !store.loaded
+                  ? "မှတ်တမ်း ဖွင့်နေပါတယ်…"
+                  : store.fromCache || offline
+                    ? "အော့ဖ်လိုင်း · ဒီစက်က မှတ်တမ်း"
+                    : store.failed
+                      ? "Sync မပြီးသေးပါ"
+                      : "Sync ပြီး"}
+            </output>
           </div>
           {diaryView && (
             <button
@@ -146,9 +186,37 @@ export function Journal() {
           )}
         </header>
         {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
+          <div className="callout stack">
+            <p role="alert" className="error">
+              {error}
+            </p>
+            <button
+              className="secondary"
+              type="button"
+              onClick={store.retryRead}
+            >
+              ပြန်ဖွင့်မယ်
+            </button>
+          </div>
+        )}
+        {store.failed && (
+          <div className="callout stack">
+            <p role="alert" className="error">
+              သိမ်းထားတာ Sync မဖြစ်ပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်စမ်းပါ။
+            </p>
+            <div className="actions">
+              <button type="button" className="secondary" onClick={store.retry}>
+                ထပ်စမ်းမယ်
+              </button>
+              <button
+                type="button"
+                className="link-button"
+                onClick={store.dismiss}
+              >
+                ပယ်မယ်
+              </button>
+            </div>
+          </div>
         )}
         {paused && (
           <div className="draft-bar actions">
@@ -186,6 +254,36 @@ export function Journal() {
             calculation={calculation}
             initialFood={initialFood}
           />
+        )}
+        {view === "settings" && !calculation && (
+          <section className="settings subsection stack">
+            <h2>အကောင့်</h2>
+            <p>{user.email}</p>
+            <p className="muted">
+              {trusted
+                ? "ဒီစက်မှာ အော့ဖ်လိုင်း သုံးဖို့ ခွင့်ပြုထားပါတယ်။"
+                : "မျှဝေသုံးတဲ့ စက်အတွက် အော့ဖ်လိုင်း သိမ်းဆည်းမှု ပိတ်ထားပါတယ်။"}
+            </p>
+            <p className="muted">
+              မှတ်တမ်းတစ်ခုကို စက်နှစ်လုံးက ပြင်ရင် ဆာဗာဆီ နောက်ဆုံးရောက်တဲ့ ပြောင်းလဲမှုကို သုံးပါတယ်။
+            </p>
+            {(store.pending || store.failed) && (
+              <p>အကောင့်မထွက်ခင် Sync လုပ်တာ ပြီးအောင် စောင့်ပါ။</p>
+            )}
+            {signOutError && (
+              <p role="alert" className="error">
+                {signOutError}
+              </p>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              disabled={store.pending || store.failed || signingOut}
+              onClick={() => void exit()}
+            >
+              အကောင့် ထွက်မယ်
+            </button>
+          </section>
         )}
         {view === "foods" && (
           <section className="settings stack">

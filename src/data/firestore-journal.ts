@@ -1,0 +1,79 @@
+import {
+  collection,
+  type DocumentData,
+  doc,
+  type Firestore,
+  type QueryDocumentSnapshot,
+  writeBatch,
+} from "firebase/firestore";
+import {
+  type Collection,
+  emptyJournal,
+  type JournalData,
+  type Mutation,
+} from "@/domain/journal";
+
+export const journalCollection = (database: Firestore, uid: string) =>
+  collection(database, "users", uid, "journal");
+
+export const recordKey = (mutation: Pick<Mutation, "collection" | "id">) =>
+  `${mutation.collection}~${mutation.id}`;
+
+export function writeJournal(
+  database: Firestore,
+  uid: string,
+  mutations: Mutation[],
+) {
+  const batch = writeBatch(database);
+  for (const mutation of mutations) {
+    const { collection: kind, id, value } = mutation;
+    const reference = doc(
+      journalCollection(database, uid),
+      recordKey(mutation),
+    );
+    // Tombstones are observable by the local listener until the server acknowledges the deletion.
+    batch.set(
+      reference,
+      value ? { kind, id, deleted: false, value } : { kind, id, deleted: true },
+    );
+  }
+  return batch.commit();
+}
+
+export function readJournal(
+  documents: QueryDocumentSnapshot<DocumentData>[],
+): JournalData {
+  const data: JournalData = {
+    foods: [],
+    goals: [],
+    preferences: [],
+    entries: [],
+    meals: [],
+    recipes: [],
+  };
+  for (const snapshot of documents) {
+    const record = snapshot.data();
+    const kind = record.kind as Collection;
+    if (record.deleted || !Object.hasOwn(emptyJournal, kind)) continue;
+    switch (kind) {
+      case "foods":
+        data.foods.push(record.value);
+        break;
+      case "goals":
+        data.goals.push(record.value);
+        break;
+      case "preferences":
+        data.preferences.push(record.value);
+        break;
+      case "entries":
+        data.entries.push(record.value);
+        break;
+      case "meals":
+        data.meals.push(record.value);
+        break;
+      case "recipes":
+        data.recipes.push(record.value);
+    }
+  }
+  return data;
+}

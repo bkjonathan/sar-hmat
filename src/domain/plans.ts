@@ -5,7 +5,7 @@ import {
   totalNutrients,
 } from "./nutrition.ts";
 
-export const maxPlanItems = 12;
+export const maxPlanItems = 6;
 export type PlanItem = { foodId: string; portion: Quantity };
 export type SavedMeal = { id: string; name: string; items: PlanItem[] };
 export type RecipeYield = { method: "servings" | "weight"; amount: number };

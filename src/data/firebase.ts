@@ -1,0 +1,67 @@
+"use client";
+
+import {
+  type FirebaseApp,
+  type FirebaseOptions,
+  getApp,
+  getApps,
+  initializeApp,
+} from "firebase/app";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
+import {
+  connectFirestoreEmulator,
+  type Firestore,
+  initializeFirestore,
+  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from "firebase/firestore";
+
+const emulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATORS === "true";
+const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
+const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+
+const options: FirebaseOptions | null = emulator
+  ? { projectId: "demo-sarhmat", apiKey: "demo-sarhmat", appId: "demo-sarhmat" }
+  : projectId && apiKey && appId
+    ? {
+        projectId,
+        apiKey,
+        appId,
+        authDomain: authDomain || `${projectId}.firebaseapp.com`,
+      }
+    : null;
+
+let app: FirebaseApp | undefined;
+let database: Firestore | undefined;
+
+export function firebaseAuth() {
+  if (!options) return null;
+  if (!app) {
+    app = getApps().length ? getApp() : initializeApp(options);
+    const auth = getAuth(app);
+    if (emulator)
+      connectAuthEmulator(auth, `http://${window.location.hostname}:9099`, {
+        disableWarnings: true,
+      });
+  }
+  return getAuth(app);
+}
+
+export function journalDatabase(
+  app: FirebaseApp,
+  persistent: boolean,
+): Firestore {
+  if (!database) {
+    database = initializeFirestore(app, {
+      localCache: persistent
+        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        : memoryLocalCache(),
+    });
+    if (emulator)
+      connectFirestoreEmulator(database, window.location.hostname, 8080);
+  }
+  return database;
+}

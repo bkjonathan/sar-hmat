@@ -1,5 +1,5 @@
-import { Journal } from "@/components/journal";
+import { Account } from "@/components/account";
 
 export default function Home() {
-  return <Journal />;
+  return <Account />;
 }

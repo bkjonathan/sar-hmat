@@ -661,3 +661,40 @@ summary {
   align-items: center;
   gap: 0.25rem;
 }
+.account-frame {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: 1rem;
+}
+.account-card {
+  width: min(100%, 28rem);
+  padding: clamp(1rem, 5vw, 2rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.account-card .brand {
+  margin: 0 0 0.45rem;
+  padding: 0;
+  justify-self: start;
+}
+.account-card h1 {
+  font-size: 1.55rem;
+}
+.checkbox {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+}
+.checkbox input {
+  accent-color: var(--forest);
+}
+.sync-status {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}

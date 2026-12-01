@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, test } from "node:test";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { deleteDoc, doc, getDoc, setDoc, writeBatch } from "firebase/firestore";
+import { starterFoods } from "../src/domain/catalogue.ts";
+import { entryFor } from "../src/domain/journal.ts";
+import type { Food } from "../src/domain/nutrition.ts";
+import { recipeBasis } from "../src/domain/plans.ts";
+
+let environment: RulesTestEnvironment;
+const projectId = "demo-sarhmat";
+const validationUid = crypto.randomUUID();
+
+before(async () => {
+  const [host, port] = (
+    process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080"
+  ).split(":");
+  environment = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host,
+      port: Number(port),
+      rules: readFileSync("firestore.rules", "utf8"),
+    },
+  });
+});
+
+after(async () => {
+  await environment?.cleanup();
+});
+
+test("two signed-in users and an anonymous client are isolated on the complete journal path", async () => {
+  const alice = environment.authenticatedContext("alice").firestore();
+  const bob = environment.authenticatedContext("bob").firestore();
+  const anonymous = environment.unauthenticatedContext().firestore();
+  const entry = entryFor("2026-12-01", "lunch", starterFoods[0], {
+    amount: 100,
+    unit: "g",
+  });
+  assert.ok(entry);
+  const path = `users/alice/journal/entries~${entry.id}`;
+  const record = {
+    kind: "entries",
+    id: entry.id,
+    deleted: false,
+    value: entry,
+  };
+  await assertSucceeds(setDoc(doc(alice, path), record));
+  await assertFails(getDoc(doc(bob, path)));
+  await assertFails(getDoc(doc(anonymous, path)));
+  await assertFails(setDoc(doc(bob, path), record));
+  await assertFails(deleteDoc(doc(bob, path)));
+  await assertFails(setDoc(doc(bob, "catalogue", "test"), { name: "change" }));
+  await assertSucceeds(getDoc(doc(alice, path)));
+  await assertSucceeds(
+    setDoc(doc(alice, path), { kind: "entries", id: entry.id, deleted: true }),
+  );
+  assert.equal((await getDoc(doc(alice, path))).data()?.deleted, true);
+  await assertSucceeds(deleteDoc(doc(alice, path)));
+});
+
+test("ownership does not bypass validation and an invalid batch applies none of its mutations", async () => {
+  const alice = environment.authenticatedContext(validationUid).firestore();
+  const day = "2026-12-01";
+  const goal = doc(alice, "users", validationUid, "journal", `goals~${day}`);
+  const valid = {
+    kind: "goals",
+    id: day,
+    deleted: false,
+    value: { id: day, protein: 130, kcal: null },
+  };
+  await assertFails(
+    setDoc(goal, { ...valid, value: { ...valid.value, protein: -130 } }),
+  );
+  await assertFails(
+    setDoc(goal, { ...valid, value: { ...valid.value, protein: Number.NaN } }),
+  );
+  await assertFails(setDoc(goal, { ...valid, extra: "field" }));
+  await assertFails(setDoc(goal, { ...valid, id: "2026-12-02" }));
+  const malformed = doc(alice, "users", validationUid, "journal", "meals~m1");
+  const batch = writeBatch(alice);
+  batch.set(goal, valid);
+  batch.set(malformed, {
+    kind: "meals",
+    id: "m1",
+    deleted: false,
+    value: {
+      id: "m1",
+      name: "test",
+      items: [{ foodId: "egg", portion: { amount: 1, unit: "unknown" } }],
+    },
+  });
+  await assertFails(batch.commit());
+  assert.equal((await getDoc(goal)).exists(), false);
+  await assertSucceeds(setDoc(goal, valid));
+});
+
+test("personal labels, preferences, saved meals and recipes pass with valid zero and unknown nutrients", async () => {
+  const alice = environment.authenticatedContext("alice").firestore();
+  const food: Food = {
+    ...starterFoods[0],
+    nutrients: { kcal: null, protein: 0 },
+    source: { kind: "label", detail: "Label test" },
+  };
+  const items = Array.from({ length: 6 }, () => ({
+    foodId: food.id,
+    portion: { amount: 100, unit: "g" as const },
+  }));
+  const id = "recipe";
+  const yieldInfo = { method: "servings" as const, amount: 4 };
+  const basis = recipeBasis(items, [food], yieldInfo, {
+    id,
+    name: "recipe",
+    revision: "v1",
+  });
+  assert.ok(basis);
+  const records = [
+    { kind: "foods", id: food.id, value: food },
+    {
+      kind: "preferences",
+      id: "display",
+      value: { id: "display", protein: 1, kcal: 2 },
+    },
+    {
+      kind: "meals",
+      id: "meal",
+      value: { id: "meal", name: "Breakfast", items },
+    },
+    {
+      kind: "recipes",
+      id,
+      value: { id, name: "recipe", items, yield: yieldInfo, food: basis },
+    },
+  ];
+  for (const record of records) {
+    await assert.doesNotReject(
+      setDoc(
+        doc(alice, "users", "alice", "journal", `${record.kind}~${record.id}`),
+        { ...record, deleted: false },
+      ),
+      record.kind,
+    );
+  }
+});
