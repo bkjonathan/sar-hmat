@@ -8,6 +8,8 @@ import {
   type Quantity,
 } from "./nutrition.ts";
 
+import type { Recipe, SavedMeal } from "./plans.ts";
+
 export const mealLabels = {
   breakfast: "မနက်စာ",
   lunch: "နေ့လယ်စာ",
@@ -33,6 +35,8 @@ export type Collections = {
   goals: DatedGoal;
   preferences: Preference;
   entries: DiaryEntry;
+  meals: SavedMeal;
+  recipes: Recipe;
 };
 export type Collection = keyof Collections;
 export type JournalData = { [K in Collection]: Collections[K][] };
@@ -41,17 +45,23 @@ export const emptyJournal: JournalData = {
   goals: [],
   preferences: [],
   entries: [],
+  meals: [],
+  recipes: [],
 };
 export type Mutation = {
   [K in Collection]: { collection: K; id: string; value?: Collections[K] };
 }[Collection];
 export type Save = (mutations: Mutation[]) => void;
 
-export function currentFoods(foods: readonly PersonalFood[]): Food[] {
+export function currentFoods(
+  foods: readonly PersonalFood[],
+  recipes: readonly Recipe[] = [],
+): Food[] {
   const merged = new Map<string, PersonalFood>(
     starterFoods.map((item) => [item.id, item]),
   );
   for (const item of foods) merged.set(item.id, item);
+  for (const recipe of recipes) merged.set(recipe.id, recipe.food);
   return [...merged.values()]
     .filter((item) => !item.archived)
     .map(({ archived: _archived, ...food }) => food);

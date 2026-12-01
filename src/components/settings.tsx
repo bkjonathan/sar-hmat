@@ -40,7 +40,7 @@ export function Settings({
   calculation: boolean;
   initialFood?: string;
 }) {
-  const foods = currentFoods(data.foods);
+  const foods = currentFoods(data.foods, data.recipes);
   const [foodId, setFoodId] = useState(initialFood ?? foods[0]?.id);
   const [editing, setEditing] = useState(false);
   const food = foods.find((item) => item.id === foodId);
@@ -90,31 +90,32 @@ export function Settings({
                   </a>
                 )}
                 <p className="muted">တန်ဖိုးပြင်ဆင်ချက် · {food.revision}</p>
-                {editing ? (
-                  <FoodEditor
-                    key={food.id}
-                    food={food}
-                    personal={data.foods.find((item) => item.id === food.id)}
-                    display={display}
-                    onSave={(value) => {
-                      save([{ collection: "foods", id: value.id, value }]);
-                      setEditing(false);
-                    }}
-                    onRestore={() => {
-                      save([{ collection: "foods", id: food.id }]);
-                      setEditing(false);
-                    }}
-                    onCancel={() => setEditing(false)}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setEditing(true)}
-                  >
-                    အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်
-                  </button>
-                )}
+                {food.source.kind !== "recipe" &&
+                  (editing ? (
+                    <FoodEditor
+                      key={food.id}
+                      food={food}
+                      personal={data.foods.find((item) => item.id === food.id)}
+                      display={display}
+                      onSave={(value) => {
+                        save([{ collection: "foods", id: value.id, value }]);
+                        setEditing(false);
+                      }}
+                      onRestore={() => {
+                        save([{ collection: "foods", id: food.id }]);
+                        setEditing(false);
+                      }}
+                      onCancel={() => setEditing(false)}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setEditing(true)}
+                    >
+                      အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်
+                    </button>
+                  ))}
               </div>
             )}
           </section>

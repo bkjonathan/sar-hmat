@@ -13,6 +13,7 @@ import { Diary, Totals } from "./diary";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro } from "./food-fields";
 import { type LogDraft, Logger } from "./logger";
+import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
 
@@ -33,6 +34,7 @@ export function Journal() {
   const [addingFood, setAddingFood] = useState(false);
   const [foodDetails, setFoodDetails] = useState<string>();
   const [archive, setArchive] = useState(false);
+  const [plan, setPlan] = useState<PlanDraft>();
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
@@ -40,9 +42,10 @@ export function Journal() {
   const date = view === "history" ? history || today : today;
   const diaryView = view === "today" || view === "history";
   const entries = data.entries.filter((item) => item.date === date);
-  const foods = currentFoods(data.foods);
+  const foods = currentFoods(data.foods, data.recipes);
   const display = preferences(data);
   const details = foods.find((food) => food.id === foodDetails);
+  const recipeDetails = data.recipes.find((item) => item.id === foodDetails);
   const personalDetails = data.foods.find((item) => item.id === foodDetails);
   const recent = [
     ...new Set(
@@ -59,7 +62,7 @@ export function Journal() {
       const [name, food] = window.location.hash.slice(1).split("/");
       if (name === "main-content") return;
       setCalculation(name === "calculations");
-      setInitialFood(food ? decodeURIComponent(food) : undefined);
+      setInitialFood(food);
       setView(
         name === "calculations"
           ? "settings"
@@ -185,7 +188,15 @@ export function Journal() {
           />
         )}
         {view === "foods" && (
-          <section className="settings">
+          <section className="settings stack">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setPlan({ kind: "recipe" })}
+            >
+              <Icon name="plus" />
+              အိမ်ချက်နည်း အသစ်
+            </button>
             <FoodSearch
               foods={foods}
               offline={offline}
@@ -220,7 +231,40 @@ export function Journal() {
                 <Icon name="bookmark" />
                 <h2 id="saved-heading">သိမ်းထားတဲ့ အတွဲများ</h2>
               </div>
-              <p>သိမ်းထားတဲ့ အတွဲ မရှိသေးပါ</p>
+              {data.meals.length === 0 && <p>သိမ်းထားတဲ့ အတွဲ မရှိသေးပါ</p>}
+              <ul className="item-list">
+                {[...data.meals]
+                  .sort((left, right) => left.name.localeCompare(right.name))
+                  .map((item) => (
+                    <li key={item.id} className="saved-row">
+                      <button
+                        className="list-button"
+                        type="button"
+                        onClick={() =>
+                          setPlan({ kind: "log", record: item, date })
+                        }
+                      >
+                        <strong>{item.name}</strong>
+                        <span>မှတ်တမ်း ထည့်မယ်</span>
+                      </button>
+                      <button
+                        className="icon-button"
+                        type="button"
+                        aria-label={`${item.name} အတွဲ ပြင်မယ်`}
+                        onClick={() => setPlan({ kind: "meal", record: item })}
+                      >
+                        <Icon name="more" />
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setPlan({ kind: "meal" })}
+              >
+                အတွဲ အသစ် သိမ်းမယ်
+              </button>
             </section>
           </div>
         )}
@@ -252,6 +296,44 @@ export function Journal() {
           }}
         />
       )}
+      {plan && (
+        <PlanEditor
+          view={plan}
+          foods={foods}
+          display={display}
+          onClose={() => setPlan(undefined)}
+          onSave={(item) => {
+            if (item.type === "recipe")
+              save([
+                {
+                  collection: "recipes",
+                  id: item.recipe.id,
+                  value: item.recipe,
+                },
+              ]);
+            if (item.type === "meal")
+              save([
+                { collection: "meals", id: item.meal.id, value: item.meal },
+              ]);
+            if (item.type === "log")
+              save(
+                item.entries.map((value) => ({
+                  collection: "entries",
+                  id: value.id,
+                  value,
+                })),
+              );
+            setPlan(undefined);
+          }}
+          onRemove={() => {
+            if (plan.kind === "recipe" && plan.record)
+              save([{ collection: "recipes", id: plan.record.id }]);
+            if (plan.kind === "meal" && plan.record)
+              save([{ collection: "meals", id: plan.record.id }]);
+            setPlan(undefined);
+          }}
+        />
+      )}
       {addingFood && (
         <Panel title="အစားအစာ အသစ်" onClose={() => setAddingFood(false)}>
           <div className="panel-body">
@@ -278,6 +360,28 @@ export function Journal() {
             >
               တွက်နည်းနှင့် ယူနစ်များ
             </a>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setFoodDetails(undefined);
+                setDraft({ date: today, meal: "breakfast", food: details });
+              }}
+            >
+              စားထားတာ ထည့်မယ်
+            </button>
+            {recipeDetails && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setFoodDetails(undefined);
+                  setPlan({ kind: "recipe", record: recipeDetails });
+                }}
+              >
+                အိမ်ချက်နည်း ပြင်မယ်
+              </button>
+            )}
             {personalDetails && !archive && (
               <button
                 className="secondary"

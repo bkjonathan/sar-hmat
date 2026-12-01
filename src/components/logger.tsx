@@ -84,7 +84,7 @@ export function Logger({
 
   function selectFood(selected: Food) {
     setFood(selected);
-    setAmount(String(selected.reference.amount));
+    setAmount(String(suggestedAmount(selected)));
     setUnit(selected.reference.unit);
     setAddingFood(false);
     setTried(false);
@@ -259,4 +259,11 @@ export function Logger({
       )}
     </Panel>
   );
+}
+
+function suggestedAmount(food: Food): number {
+  if (food.source.kind !== "recipe") return food.reference.amount;
+  return food.reference.unit === "piece"
+    ? 1
+    : Math.min(100, food.reference.amount);
 }

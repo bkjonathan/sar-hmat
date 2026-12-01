@@ -656,3 +656,8 @@ summary {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
   }
 }
+.saved-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
