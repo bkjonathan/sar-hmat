@@ -108,6 +108,7 @@ export function QuantityFields({
       <label className="field">
         ယူနစ်
         <select
+          aria-label="ယူနစ်"
           value={unit}
           onChange={(event) => onUnit(event.target.value as Unit)}
         >

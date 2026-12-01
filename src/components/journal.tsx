@@ -2,9 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
-import { diaryDateLabel, goalOn, localDate } from "@/domain/journal";
+import {
+  currentFoods,
+  diaryDateLabel,
+  goalOn,
+  localDate,
+  preferences,
+} from "@/domain/journal";
+import { Diary, Totals } from "./diary";
+import { FoodEditor } from "./food-editor";
+import { FoodSearch, Macro } from "./food-fields";
+import { type LogDraft, Logger } from "./logger";
 import { Settings } from "./settings";
-import { Brand, Icon, type IconName, Panel } from "./ui";
+import { Brand, Icon, Panel } from "./ui";
 
 const navigation = {
   today: "ယနေ့",
@@ -14,32 +24,42 @@ const navigation = {
 };
 type View = keyof typeof navigation;
 
-const meals = [
-  { id: "breakfast", title: "မနက်စာ", icon: "sun" },
-  { id: "lunch", title: "နေ့လယ်စာ", icon: "bowl" },
-  { id: "dinner", title: "ညစာ", icon: "moon" },
-  { id: "snack", title: "သရေစာ", icon: "foods" },
-] as const satisfies ReadonlyArray<{
-  id: string;
-  title: string;
-  icon: IconName;
-}>;
-
 export function Journal() {
   const [view, setView] = useState<View>("today");
-  const [meal, setMeal] = useState<string>();
-  const [date, setDate] = useState("");
+  const [draft, setDraft] = useState<LogDraft>();
+  const [paused, setPaused] = useState<View>();
+  const [today, setToday] = useState("");
+  const [history, setHistory] = useState("");
+  const [addingFood, setAddingFood] = useState(false);
+  const [foodDetails, setFoodDetails] = useState<string>();
+  const [archive, setArchive] = useState(false);
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
+  const [offline, setOffline] = useState(false);
   const { data, error, save } = useJournalStore();
-  const goal = goalOn(data.goals, date);
+  const date = view === "history" ? history || today : today;
+  const diaryView = view === "today" || view === "history";
+  const entries = data.entries.filter((item) => item.date === date);
+  const foods = currentFoods(data.foods);
+  const display = preferences(data);
+  const details = foods.find((food) => food.id === foodDetails);
+  const personalDetails = data.foods.find((item) => item.id === foodDetails);
+  const recent = [
+    ...new Set(
+      [...data.entries]
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+        .map((item) => item.food.id),
+    ),
+  ]
+    .flatMap((id) => foods.filter((food) => food.id === id))
+    .slice(0, 6);
 
   useEffect(() => {
     const readLocation = () => {
       const [name, food] = window.location.hash.slice(1).split("/");
       if (name === "main-content") return;
       setCalculation(name === "calculations");
-      setInitialFood(food);
+      setInitialFood(food ? decodeURIComponent(food) : undefined);
       setView(
         name === "calculations"
           ? "settings"
@@ -48,11 +68,29 @@ export function Journal() {
             : "today",
       );
     };
+    const readDate = () => setToday(localDate());
+    const readConnection = () => setOffline(!navigator.onLine);
     readLocation();
-    setDate(localDate());
+    readDate();
+    readConnection();
+    const clock = window.setInterval(readDate, 30_000);
+    window.addEventListener("focus", readDate);
     window.addEventListener("hashchange", readLocation);
-    return () => window.removeEventListener("hashchange", readLocation);
+    window.addEventListener("online", readConnection);
+    window.addEventListener("offline", readConnection);
+    return () => {
+      window.clearInterval(clock);
+      window.removeEventListener("focus", readDate);
+      window.removeEventListener("hashchange", readLocation);
+      window.removeEventListener("online", readConnection);
+      window.removeEventListener("offline", readConnection);
+    };
   }, []);
+
+  function clearDraft() {
+    setDraft(undefined);
+    setPaused(undefined);
+  }
 
   return (
     <div className="app-frame">
@@ -77,17 +115,30 @@ export function Journal() {
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-heading">
           <div>
-            <p className="page-date">{diaryDateLabel(date)}</p>
+            <p className="page-date">{diaryView ? diaryDateLabel(date) : ""}</p>
             <h1>{navigation[view]}</h1>
           </div>
-          {view === "today" && (
+          {diaryView && (
             <button
               className="primary page-add"
               type="button"
-              onClick={() => setMeal("မနက်စာ")}
+              onClick={() => {
+                setPaused(undefined);
+                setDraft({ date, meal: "breakfast" });
+              }}
             >
               <Icon name="plus" />
               စားထားတာ ထည့်မယ်
+            </button>
+          )}
+          {view === "foods" && (
+            <button
+              className="primary page-add"
+              type="button"
+              onClick={() => setAddingFood(true)}
+            >
+              <Icon name="plus" />
+              အသစ် ထည့်မယ်
             </button>
           )}
         </header>
@@ -96,57 +147,74 @@ export function Journal() {
             {error}
           </p>
         )}
+        {paused && (
+          <div className="draft-bar actions">
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => {
+                window.location.hash = paused;
+                setPaused(undefined);
+              }}
+            >
+              မှတ်တမ်း ဆက်ထည့်မယ်
+            </button>
+            <button className="link-button" type="button" onClick={clearDraft}>
+              မလုပ်တော့ဘူး
+            </button>
+          </div>
+        )}
+        {view === "history" && (
+          <label className="field history-date">
+            နေ့ရက် ရွေးမယ်
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => setHistory(event.target.value)}
+            />
+          </label>
+        )}
         {view === "settings" && (
           <Settings
-            key={initialFood ?? ""}
+            key={`${calculation}/${initialFood ?? ""}`}
             data={data}
             save={save}
-            today={date}
+            today={today}
             calculation={calculation}
             initialFood={initialFood}
           />
         )}
-        {view === "today" && (
+        {view === "foods" && (
+          <section className="settings">
+            <FoodSearch
+              foods={foods}
+              offline={offline}
+              onSelect={(food) => {
+                setArchive(false);
+                setFoodDetails(food.id);
+              }}
+            />
+          </section>
+        )}
+        {diaryView && (
           <div className="today-grid">
-            <section className="totals" aria-labelledby="protein-heading">
-              <h2 id="protein-heading">ပရိုတင်း</h2>
-              <p className="protein-number">
-                <strong>0</strong> <span>/ {goal.protein} g</span>
-              </p>
-              <progress value={0} max={goal.protein} aria-label="ပရိုတင်း ပန်းတိုင်" />
-              <p className="remaining">
-                ပန်းတိုင်ရောက်ဖို့ <strong>{goal.protein} g</strong> လိုသေးတယ်
-              </p>
-              <div className="energy">
-                <span>စားထားတဲ့ ကယ်လိုရီ</span>
-                <strong>
-                  0{" "}
-                  <small>kcal{goal.kcal !== null && <> / {goal.kcal}</>}</small>
-                </strong>
-              </div>
-            </section>
-            <section className="diary" aria-labelledby="diary-heading">
-              <h2 id="diary-heading">စားသောက်မှတ်တမ်း</h2>
-              {meals.map((item) => (
-                <section className="meal" key={item.id}>
-                  <header>
-                    <span className="meal-icon">
-                      <Icon name={item.icon} />
-                    </span>
-                    <h3>{item.title}</h3>
-                    <button
-                      className="icon-button"
-                      aria-label={`${item.title} ထည့်မယ်`}
-                      type="button"
-                      onClick={() => setMeal(item.title)}
-                    >
-                      <Icon name="plus" />
-                    </button>
-                  </header>
-                  <p className="empty-meal">စားထားတာ မထည့်ရသေးပါ</p>
-                </section>
-              ))}
-            </section>
+            <Totals
+              entries={entries}
+              goal={goalOn(data.goals, date)}
+              display={display}
+            />
+            <Diary
+              entries={entries}
+              display={display}
+              onAdd={(meal) => {
+                setPaused(undefined);
+                setDraft({ date, meal });
+              }}
+              onEdit={(entry) => {
+                setPaused(undefined);
+                setDraft({ date, meal: entry.meal, entry });
+              }}
+            />
             <section className="saved" aria-labelledby="saved-heading">
               <div className="section-title">
                 <Icon name="bookmark" />
@@ -157,14 +225,89 @@ export function Journal() {
           </div>
         )}
       </main>
-      {meal && (
-        <Panel title="စားထားတာ ထည့်မယ်" onClose={() => setMeal(undefined)}>
+      {draft && (
+        <Logger
+          key={draft.entry?.id ?? `${draft.date}/${draft.meal}`}
+          draft={draft}
+          foods={foods}
+          recent={recent}
+          display={display}
+          offline={offline}
+          visible={!paused}
+          onClose={clearDraft}
+          onSave={(value) => {
+            save([{ collection: "entries", id: value.id, value }]);
+            clearDraft();
+          }}
+          onDelete={(item) => {
+            save([{ collection: "entries", id: item.id }]);
+            clearDraft();
+          }}
+          onFood={(value) =>
+            save([{ collection: "foods", id: value.id, value }])
+          }
+          onCalculations={(id) => {
+            setPaused(view);
+            window.location.hash = `calculations/${encodeURIComponent(id)}`;
+          }}
+        />
+      )}
+      {addingFood && (
+        <Panel title="အစားအစာ အသစ်" onClose={() => setAddingFood(false)}>
           <div className="panel-body">
-            <p>{meal}</p>
-            <label className="field">
-              အစားအစာ ရှာမယ်
-              <input type="search" placeholder="ထမင်း၊ ကြက်ဥ…" />
-            </label>
+            <FoodEditor
+              display={display}
+              onCancel={() => setAddingFood(false)}
+              onSave={(value) => {
+                save([{ collection: "foods", id: value.id, value }]);
+                setAddingFood(false);
+              }}
+            />
+          </div>
+        </Panel>
+      )}
+      {details && (
+        <Panel title={details.name} onClose={() => setFoodDetails(undefined)}>
+          <div className="panel-body stack">
+            <p>
+              <Macro value={details.nutrients} display={display} />
+            </p>
+            <a
+              href={`#calculations/${encodeURIComponent(details.id)}`}
+              onClick={() => setFoodDetails(undefined)}
+            >
+              တွက်နည်းနှင့် ယူနစ်များ
+            </a>
+            {personalDetails && !archive && (
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => setArchive(true)}
+              >
+                စာရင်းထဲက ဖယ်မယ်
+              </button>
+            )}
+            {personalDetails && archive && (
+              <div className="callout stack">
+                <p>အစားအစာစာရင်းက ဖယ်မလား။ အရင် စားသောက်မှတ်တမ်းတွေကို ဆက်ကြည့်လို့ရပါတယ်။</p>
+                <button
+                  className="danger"
+                  type="button"
+                  onClick={() => {
+                    save([
+                      {
+                        collection: "foods",
+                        id: personalDetails.id,
+                        value: { ...personalDetails, archived: true },
+                      },
+                    ]);
+                    setFoodDetails(undefined);
+                  }}
+                >
+                  အတည်ပြု ဖယ်မယ်
+                </button>
+              </div>
+            )}
           </div>
         </Panel>
       )}

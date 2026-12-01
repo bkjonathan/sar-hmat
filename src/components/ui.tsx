@@ -49,19 +49,38 @@ export function Brand() {
 
 export function Panel({
   title,
+  open = true,
   onClose,
   children,
 }: {
   title: string;
+  open?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+    if (!dialog || !open) return;
+    dialog.showModal();
+    const viewport = window.visualViewport;
+    const fit = () => {
+      if (!viewport) return;
+      dialog.style.setProperty("--keyboard-height", `${viewport.height}px`);
+      dialog.style.setProperty(
+        "--keyboard-inset",
+        `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`,
+      );
+    };
+    fit();
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
+    return () => {
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      dialog.close();
+    };
+  }, [open]);
   return (
     <dialog
       ref={ref}
