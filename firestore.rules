@@ -189,6 +189,18 @@ service cloud.firestore {
         && request.resource.data.committedAt == request.time;
     }
 
+    match /users/{uid}/weeklyMenus/{weekStart} {
+      allow get: if owner(uid);
+    }
+
+    match /users/{uid}/menuConnections/{client} {
+      allow get: if owner(uid);
+    }
+
+    match /users/{uid}/settings/planning {
+      allow get: if owner(uid);
+    }
+
     match /catalogue/{food} {
       allow read: if true;
       allow write: if false;

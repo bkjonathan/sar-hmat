@@ -2,8 +2,11 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { warn } from "firebase-functions/logger";
 import { defineSecret } from "firebase-functions/params";
 import { setGlobalOptions } from "firebase-functions/v2";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { z } from "zod";
+
+import { connectorApp, disconnectMenu } from "./menu-oauth.js";
+import { setMenuZone, updateMenu } from "./weekly-menu.js";
 
 setGlobalOptions({ region: "asia-southeast1" });
 
@@ -193,3 +196,31 @@ function perHundred(total, yieldAmount) {
     ? null
     : Number(((total / yieldAmount) * 100).toFixed(2));
 }
+
+function accountCallable(handler) {
+  return onCall({ maxInstances: 3 }, (request) => {
+    if (!request.auth)
+      throw new HttpsError("unauthenticated", "Sign in to plan meals.");
+    return handler(request.auth.uid, request.data);
+  });
+}
+
+export const updateWeekMenu = accountCallable(updateMenu);
+export const setPlanningZone = accountCallable(setMenuZone);
+
+export const disconnectMenuClient = accountCallable((uid, input) =>
+  disconnectMenu(uid, input?.clientId),
+);
+let connector;
+export const weeklyMenuMcp = onRequest(
+  { maxInstances: 3, timeoutSeconds: 30 },
+  (req, res) => {
+    connector ??= connectorApp({
+      origin: process.env.MENU_PUBLIC_ORIGIN,
+      chatgpt: process.env.MENU_CHATGPT_CALLBACK,
+      claude: process.env.MENU_CLAUDE_CALLBACK,
+      writes: process.env.MENU_MCP_WRITES === "true",
+    });
+    return connector(req, res);
+  },
+);

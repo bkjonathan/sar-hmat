@@ -31,6 +31,57 @@
   },
   "hosting": {
     "public": "out",
+    "rewrites": [
+      {
+        "source": "/mcp",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      },
+      {
+        "source": "/.well-known/oauth-protected-resource/mcp",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      },
+      {
+        "source": "/.well-known/oauth-authorization-server",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      },
+      {
+        "source": "/authorize",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      },
+      {
+        "source": "/token",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      },
+      {
+        "source": "/revoke",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      },
+      {
+        "source": "/menu-consent",
+        "function": {
+          "functionId": "weeklyMenuMcp",
+          "region": "asia-southeast1"
+        }
+      }
+    ],
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {
@@ -48,6 +99,10 @@
           {
             "key": "Cache-Control",
             "value": "no-cache"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "frame-ancestors 'none'"
           }
         ]
       },

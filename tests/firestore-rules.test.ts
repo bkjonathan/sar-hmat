@@ -230,3 +230,21 @@ test("write receipts are private, immutable and atomic with journal changes", as
   await assertSucceeds(deleteDoc(receipt));
   assert.equal((await getDoc(goal)).exists(), true);
 });
+
+test("weekly menus and settings allow owner reads and reserve writes and receipts for the service", async () => {
+  const owner = environment.authenticatedContext("menu-owner").firestore();
+  const other = environment.authenticatedContext("menu-other").firestore();
+  for (const path of [
+    "users/menu-owner/weeklyMenus/2026-11-30",
+    "users/menu-owner/settings/planning",
+    "users/menu-owner/menuConnections/chatgpt",
+  ]) {
+    await assertSucceeds(getDoc(doc(owner, path)));
+    await assertFails(getDoc(doc(other, path)));
+    await assertFails(setDoc(doc(owner, path), { revision: 10 }));
+    await assertFails(deleteDoc(doc(owner, path)));
+  }
+  await assertFails(
+    getDoc(doc(owner, "users/menu-owner/weeklyMenus/2026-11-30/receipts/test")),
+  );
+});

@@ -1317,7 +1317,7 @@ summary {
     width: auto;
     max-width: 29rem;
     margin: auto;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
     padding: 0.28rem;
     border-radius: 2.3rem;
@@ -1334,15 +1334,18 @@ summary {
   .rail nav[data-active="history"] {
     --tab: 2;
   }
-  .rail nav[data-active="settings"] {
+  .rail nav[data-active="week"] {
     --tab: 3;
+  }
+  .rail nav[data-active="settings"] {
+    --tab: 4;
   }
   .rail nav::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset: 0.28rem auto 0.28rem 0.28rem;
-    width: calc((100% - 0.56rem) / 4);
+    width: calc((100% - 0.56rem) / 5);
     border-radius: 2rem;
     background: var(--tint);
     transform: translateX(calc(100% * var(--tab)));
@@ -1518,4 +1521,17 @@ summary {
   :where(button:enabled, a, summary):active {
     transform: none;
   }
+}
+
+.menu-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+.menu-slot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

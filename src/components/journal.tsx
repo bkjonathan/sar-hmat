@@ -17,13 +17,15 @@ import { Diary, Totals } from "./diary";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro } from "./food-fields";
 import { type LogDraft, Logger } from "./logger";
+import { MenuConsent } from "./menu-consent";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { InstallButton, usePwa } from "./pwa";
 import { RecipeFood } from "./recipe-food";
 import { Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
+import { WeeklyMenu } from "./weekly-menu";
 
-const navigation = ["today", "foods", "history", "settings"] as const;
+const navigation = ["today", "foods", "history", "week", "settings"] as const;
 const recipeFoodView = "recipe-to-food";
 type View = (typeof navigation)[number] | typeof recipeFoodView;
 
@@ -42,6 +44,7 @@ export function Journal({
 }) {
   const { foodName, language, t } = useLanguage();
   const [view, setView] = useState<View>("today");
+  const [ticket, setTicket] = useState<string>();
   const [draft, setDraft] = useState<LogDraft>();
   const [paused, setPaused] = useState<View>();
   const [today, setToday] = useState("");
@@ -84,6 +87,7 @@ export function Journal({
     const readLocation = () => {
       const [name, detail] = window.location.hash.slice(1).split("/");
       if (name === "main-content") return;
+      setTicket(name === "connect-menu" ? detail : undefined);
       setCalculation(name === "calculations");
       setInitialFood(name === "calculations" ? detail : undefined);
       if (name === "history") {
@@ -100,11 +104,13 @@ export function Journal({
         );
       }
       setView(
-        name === "calculations"
-          ? "settings"
-          : name === recipeFoodView
-            ? recipeFoodView
-            : (navigation.find((item) => item === name) ?? "today"),
+        name === "connect-menu"
+          ? "week"
+          : name === "calculations"
+            ? "settings"
+            : name === recipeFoodView
+              ? recipeFoodView
+              : (navigation.find((item) => item === name) ?? "today"),
       );
     };
     const readDate = () => setToday(localDate());
@@ -277,6 +283,35 @@ export function Journal({
             </div>
           )}
         </header>
+        {view === "week" && (
+          <WeeklyMenu
+            key={user.uid}
+            database={database}
+            uid={user.uid}
+            offline={offline}
+            templates={data}
+            onLog={(date, meal, item) => {
+              if (item.kind === "meal") {
+                const record = data.meals.find((m) => m.id === item.templateId);
+                if (record) {
+                  setPlan({ kind: "log", record, date, meal });
+                  return;
+                }
+              }
+              const food =
+                item.kind === "recipe"
+                  ? data.recipes.find((r) => r.id === item.templateId)?.food
+                  : undefined;
+              setDraft({
+                date,
+                meal,
+                food,
+                portion:
+                  food && item.kind === "recipe" ? item.portion : undefined,
+              });
+            }}
+          />
+        )}
         {error && (
           <div className="callout stack">
             <p role="alert" className="error">
@@ -557,6 +592,16 @@ export function Journal({
           </div>
         )}
       </main>
+      {ticket && (
+        <MenuConsent
+          key={ticket}
+          user={user}
+          ticket={ticket}
+          onClose={() => {
+            window.location.hash = "week";
+          }}
+        />
+      )}
       {draft && (
         <Logger
           key={draft.entry?.id ?? `${draft.date}/${draft.meal}`}

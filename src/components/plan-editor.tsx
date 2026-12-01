@@ -26,7 +26,7 @@ type DraftRow = { key: string; id: string; amount: string; unit: Unit };
 export type PlanDraft =
   | { kind: "recipe"; record?: Recipe }
   | { kind: "meal"; record?: SavedMeal }
-  | { kind: "log"; record: SavedMeal; date: string };
+  | { kind: "log"; record: SavedMeal; date: string; meal?: Meal };
 
 export function PlanEditor({
   view,
@@ -75,7 +75,9 @@ export function PlanEditor({
   const [yieldAmount, setYieldAmount] = useState(
     String(initialYield?.amount ?? ""),
   );
-  const [meal, setMeal] = useState<Meal>("breakfast");
+  const [meal, setMeal] = useState<Meal>(
+    view.kind === "log" ? (view.meal ?? "breakfast") : "breakfast",
+  );
   const [error, setError] = useState<Message>();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const items: PlanItem[] = rows.flatMap((row) => {

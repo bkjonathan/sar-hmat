@@ -12,6 +12,7 @@ import {
   calculate,
   type Display,
   type Food,
+  type Quantity,
   type Unit,
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
@@ -25,6 +26,7 @@ export type LogDraft = {
   entry?: DiaryEntry;
   recoveryId?: string;
   food?: Food;
+  portion?: Quantity;
 };
 
 export function Logger({
@@ -63,12 +65,16 @@ export function Logger({
   const [amount, setAmount] = useState(
     String(
       previous?.calculation.portion.amount ??
+        draft.portion?.amount ??
         draft.food?.reference.amount ??
         "",
     ),
   );
   const [unit, setUnit] = useState<Unit>(
-    previous?.calculation.portion.unit ?? draft.food?.reference.unit ?? "g",
+    previous?.calculation.portion.unit ??
+      draft.portion?.unit ??
+      draft.food?.reference.unit ??
+      "g",
   );
   const [addingFood, setAddingFood] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);

@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { menuTools } from "./menu-mcp.js";
+import {
+  accountRef,
+  applyChanges,
+  setMenuZone,
+  updateMenu,
+  validateUpdate,
+} from "./weekly-menu.js";
+
+const weekStart = "2026-11-30";
+const lunch = { date: "2026-12-02", meal: "lunch" };
+const dinner = { date: "2026-12-03", meal: "dinner" };
+const dish = { kind: "dish", name: "မုန့်ဟင်းခါး" };
+function request(changes, revision = 0) {
+  return {
+    weekStart,
+    changes,
+    expectedRevision: revision,
+    requestId: crypto.randomUUID(),
+  };
+}
+const set = { ...lunch, op: "set", content: dish };
+test("apply set, explicit clear and swap without touching unrelated slots", () => {
+  const previous = { "2026-12-04_breakfast": dish };
+  const changes = [
+    set,
+    { ...lunch, op: "swap", with: dinner },
+    { ...lunch, op: "clear" },
+  ];
+  const update = validateUpdate(request(changes));
+  assert.deepEqual(applyChanges(previous, update.changes, new Map()), {
+    ...previous,
+    "2026-12-03_dinner": dish,
+  });
+  assert.deepEqual(Object.keys(previous), ["2026-12-04_breakfast"]);
+  for (const invalid of [
+    { ...set, date: "2026-12-07" },
+    { ...set, date: "2026-11-31" },
+    { ...set, content: { kind: "dish", name: " " } },
+    {
+      ...set,
+      content: {
+        kind: "recipe",
+        templateId: "r",
+        portion: { amount: 0, unit: "g" },
+      },
+    },
+  ]) {
+    assert.throws(() => validateUpdate(request([invalid])));
+  }
+});
+async function clientFor(uid, permissions, writes = true) {
+  const server = menuTools({ uid, permissions }, writes);
+  const client = new Client({ name: "local-client", version: "1.0" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(b);
+  await client.connect(a);
+  return client;
+}
+test("read-only grants and disabled pilot writes omit the write tool", async () => {
+  for (const [permissions, writes] of [
+    [["menu:read"], true],
+    [["menu:read", "menu:write"], false],
+  ]) {
+    const client = await clientFor("alice", permissions, writes);
+    try {
+      assert.deepEqual(
+        (await client.listTools()).tools.map((t) => t.name),
+        ["get_week_menu"],
+      );
+    } finally {
+      await client.close();
+    }
+  }
+});
+test(
+  "two MCP clients share a menu, tolerate retries and isolate another account",
+  { skip: !process.env.FIRESTORE_EMULATOR_HOST },
+  async () => {
+    // Guard against ever writing fixtures to a deployed project.
+    assert.equal(process.env.GCLOUD_PROJECT, "demo-sarhmat");
+    const uid = crypto.randomUUID();
+    const owner = accountRef(uid);
+    await setMenuZone(uid, { timeZone: "Asia/Bangkok" });
+    const template = owner.collection("journal").doc("meals~lunch");
+    await template.set({
+      kind: "meals",
+      id: "lunch",
+      deleted: false,
+      value: {
+        id: "lunch",
+        name: "Rice and egg",
+        items: [{ foodId: "rice", portion: { amount: 100, unit: "g" } }],
+      },
+    });
+    const writer = await clientFor(uid, [
+      "templates:read",
+      "menu:read",
+      "menu:write",
+    ]);
+    const reader = await clientFor(uid, ["menu:read"]);
+    try {
+      const templates = await writer.callTool({
+        name: "find_menu_templates",
+        arguments: { query: "egg" },
+      });
+      assert.equal(templates.structuredContent.matches[0].id, "lunch");
+      const first = request([
+        set,
+        {
+          ...dinner,
+          op: "set",
+          content: { kind: "meal", templateId: "lunch" },
+        },
+      ]);
+      const save = () =>
+        writer.callTool({ name: "update_week_menu", arguments: first });
+      assert.equal((await save()).structuredContent.revision, 1);
+      const swap = request([{ ...lunch, op: "swap", with: dinner }], 1);
+      const competing = request([{ ...dinner, op: "clear" }], 1);
+      const attempts = await Promise.allSettled([
+        updateMenu(uid, swap),
+        updateMenu(uid, competing),
+      ]);
+      assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
+      assert.equal(
+        attempts.find((r) => r.status === "rejected").reason.code,
+        "aborted",
+      );
+      assert.equal((await save()).structuredContent.revision, 1);
+      await assert.rejects(updateMenu(uid, { ...first, changes: [set] }), {
+        code: "already-exists",
+      });
+      const read = await reader.callTool({
+        name: "get_week_menu",
+        arguments: { weekStart },
+      });
+      assert.equal(read.structuredContent.revision, 2);
+      await template.set({ deleted: true });
+      const mark = request(
+        [
+          {
+            ...dinner,
+            op: "set",
+            content: { kind: "meal", templateId: "lunch" },
+          },
+        ],
+        2,
+      );
+      await assert.rejects(updateMenu(uid, mark), {
+        code: "failed-precondition",
+      });
+      await assert.rejects(
+        updateMenu(crypto.randomUUID(), { ...mark, expectedRevision: 0 }),
+        { code: "failed-precondition" },
+      );
+      assert.equal(
+        (await owner.collection("weeklyMenus").doc(weekStart).get()).get(
+          "revision",
+        ),
+        2,
+      );
+    } finally {
+      await reader.close();
+      await writer.close();
+    }
+  },
+);

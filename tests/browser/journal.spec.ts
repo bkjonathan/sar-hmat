@@ -775,3 +775,130 @@ test("an offline write rejected after reopening can be corrected without losing 
   await expect(recover).toHaveCount(0);
   await expect(entry(reopened, foodNames.rice)).toHaveCount(1);
 });
+
+test("weekly menu saves a Burmese dish, swaps slots, and opens diary logging only on request", async ({
+  page,
+  context,
+}) => {
+  await authenticate(page, `week-${crypto.randomUUID()}@example.test`, true);
+  await navigate(page, "week");
+  await page.getByLabel("စားစဉ်အတွက် အချိန်ဇုန်").fill("Asia/Bangkok");
+  await button(page, "သိမ်းမယ်").click();
+  const edit = page.getByRole("button", { name: /^စားစဉ် ပြင်မယ် ·/ });
+  await expect(edit).toHaveCount(28);
+  await edit.nth(1).click();
+  await dialog(page)
+    .getByRole("textbox", { name: "ဟင်းလျာအမည်", exact: true })
+    .fill("မုန့်ဟင်းခါး");
+  await dialogButton(page, "သိမ်းမယ်").click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.locator(".menu-slot").nth(1)).toContainText("မုန့်ဟင်းခါး");
+  await edit.nth(1).click();
+  await dialog(page).getByLabel("စားစဉ် ပြင်မယ်").selectOption("swap");
+  await dialog(page)
+    .getByRole("combobox", { name: /^နေရာလဲမယ်/ })
+    .selectOption({ index: 5 });
+  await dialogButton(page, "သိမ်းမယ်").click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.locator(".menu-slot").nth(1)).not.toContainText("မုန့်ဟင်းခါး");
+  const planned = page.locator(".menu-slot").filter({ hasText: "မုန့်ဟင်းခါး" });
+  await expect(planned).toHaveCount(1);
+  await readyForOffline(page);
+  await navigate(page, "week");
+  await expect(planned).toBeVisible();
+  await context.setOffline(true);
+  await expect(edit.first()).toBeDisabled();
+  await expect(planned).toBeVisible();
+  await context.setOffline(false);
+  const date = (
+    await planned
+      .getByRole("button", { name: /^စားစဉ် ပြင်မယ်/ })
+      .getAttribute("aria-label")
+  )?.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+  expect(date).toBeTruthy();
+  await navigate(page, `history/${date}`);
+  await expect(page.locator(".empty-meal")).toHaveCount(4);
+  await navigate(page, "week");
+  await planned.getByRole("button", { name: "စားပြီးတာ မှတ်မယ်" }).click();
+  await dialog(page).getByRole("searchbox").fill("rice");
+  await selectFood(page, foodNames.rice);
+  await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("100");
+  await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
+  await navigate(page, `history/${date}`);
+  await expect(entry(page, foodNames.rice)).toContainText("130 kcal");
+});
+
+test("the connector consent page links the signed-in account and can disconnect it", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.SARHMAT_TEST_MENU_OAUTH !== "true",
+    "Requires local Hosting with the test callback registered.",
+  );
+  const origin = new URL(baseURL ?? "http://127.0.0.1:5052").origin;
+  expect(new URL(origin).hostname).toBe("127.0.0.1");
+  const callback = "https://chat.example.test/callback";
+  await page.route(`${callback}**`, (route) =>
+    route.fulfill({ contentType: "text/plain", body: "Local test callback" }),
+  );
+  await authenticate(
+    page,
+    `consent-${crypto.randomUUID()}@example.test`,
+    true,
+    false,
+  );
+  const verifier = crypto.randomUUID() + crypto.randomUUID();
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  );
+  const params = new URLSearchParams({
+    client_id: "chatgpt",
+    redirect_uri: callback,
+    response_type: "code",
+    state: "browser-test",
+    code_challenge: Buffer.from(digest).toString("base64url"),
+    code_challenge_method: "S256",
+    resource: `${origin}/mcp`,
+  });
+  await page.goto(`${origin}/authorize?${params}`);
+  await expect(dialog(page)).toContainText("ChatGPT");
+  await dialogButton(page, "ကြည့်ဖို့ပဲ ခွင့်ပြုမယ်").click();
+  await page.waitForURL(`${callback}**`);
+  const code = new URL(page.url()).searchParams.get("code");
+  expect(code).toBeTruthy();
+  const token = await page.request.post(`${origin}/token`, {
+    form: {
+      grant_type: "authorization_code",
+      client_id: "chatgpt",
+      code: code ?? "",
+      code_verifier: verifier,
+      redirect_uri: callback,
+      resource: `${origin}/mcp`,
+    },
+  });
+  expect(token.status()).toBe(200);
+  const grant = await token.json();
+  expect(grant.scope).not.toContain("menu:write");
+  const tools = await page.request.post(`${origin}/mcp`, {
+    headers: {
+      Authorization: `Bearer ${grant.access_token}`,
+      Accept: "application/json, text/event-stream",
+    },
+    data: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+  });
+  expect(tools.status()).toBe(200);
+  expect(
+    (await tools.json()).result.tools.map(
+      (tool: { name: string }) => tool.name,
+    ),
+  ).toEqual(["get_week_menu", "find_menu_templates"]);
+  await page.goto(`${origin}/#week`);
+  await button(page, "ChatGPT ချိတ်ဆက်မှု ဖြုတ်မယ်").click();
+  await expect(button(page, "ChatGPT ချိတ်ဆက်မှု ဖြုတ်မယ်")).toBeHidden();
+  const revoked = await page.request.post(`${origin}/mcp`, {
+    headers: { Authorization: `Bearer ${grant.access_token}` },
+  });
+  expect(revoked.status()).toBe(401);
+});

@@ -8,6 +8,7 @@ Use Node.js 24, npm, and Java 21 or newer for the Firestore emulator.
 
 ```sh
 npm ci
+npm ci --prefix functions
 npm run emulators
 ```
 
@@ -34,7 +35,7 @@ npx tsc --noEmit
 npm test
 npx playwright install chromium webkit
 NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run build
-npx firebase emulators:exec --only auth,firestore,hosting --project demo-sarhmat 'npm run test:rules && npm run test:e2e'
+npx firebase emulators:exec --only auth,firestore,functions,hosting --project demo-sarhmat 'npm run test:rules && GCLOUD_PROJECT=demo-sarhmat npm test --prefix functions && npm run test:e2e'
 ```
 
 The unit tests cover the breakfast, rice, recipe and half-bottle fixtures, including Burmese decimals and the distinction between unknown and zero. The emulator suite checks account ownership, both allowed and rejected writes, and atomic batch rejection. Playwright exercises cold offline launch, offline settings and recipes, dated history across time zones, reverse reconnect order, same-entry edits, queued deletion, sign-out and account switching. Chromium and WebKit cover 375, 390, and 1280 px, large text, a constrained viewport, Burmese fonts, and keyboard focus. A local two-version Chromium check also verified that the new service worker waits for open tabs and removes the old cache on activation. Physical iPhone installation, the native keyboard, VoiceOver, and Safari’s Add to Dock remain manual checks.
@@ -81,3 +82,32 @@ The callables require Firebase sign-in and use `@google/genai` with Gemini 3.5 F
 ```sh
 npx firebase functions:secrets:set GEMINI_API_KEY --project production
 ```
+
+## Weekly menus
+
+Open **Menu** (`/#week`) and save your planning time zone. Pick a slot to enter a dish, choose a saved meal or set a recipe portion. You can clear a slot or swap it with another slot in that week. **Log this meal** opens the diary editor for the planned date and meal. The diary updates when you save the entry.
+
+The menu view listens for changes from other devices and chat clients. Editing requires a connection. If someone saves a change while your editor is open, close it, review the current week and reapply your edit. On a trusted device you can reopen a previously saved week offline.
+
+### Connecting a chat client
+
+The Firebase HTTPS function serves MCP at `/mcp` and provides OAuth authorization-code sign-in with S256 PKCE. Use the Firebase Hosting origin for the connector. The app's `/#today` address opens the diary. Each chat client has its own registration and account grant. Real ChatGPT and Claude accounts still require a live compatibility check.
+
+1. In the chat client's connector settings, begin a custom OAuth connection. Copy its exact callback URI. Use manual registration with client ID `chatgpt` or `claude`, public-client authentication and PKCE. The server accepts the exact registered URI for that client. The client must support this registration method. [ChatGPT authentication](https://developers.openai.com/plugins/build/auth) · [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+2. Set `MENU_PUBLIC_ORIGIN` in the Functions environment to the approved Hosting origin. Set `MENU_CHATGPT_CALLBACK` and/or `MENU_CLAUDE_CALLBACK` to the URI copied in step 1. Use HTTPS for deployment. A loopback HTTP origin is supported in the Functions emulator. Configuration takes effect when the function restarts or is redeployed.
+3. Connector reads are available once configured. To enable saves for a pilot, set `MENU_MCP_WRITES=true`. Turning it off removes the write tool for all grants. The app's menu editor uses its own Firebase-authenticated write path. Firestore rules, Hosting rewrites, the static build and the Functions code must be released together.
+4. Enter `<hosting-origin>/mcp` in the chat. Sign in to Sar Hmat, check the email address and permissions, then choose **Allow access** or **Allow read access only**. To remove a grant, use **Menu → Disconnect ChatGPT/Claude**. To add write access later, reconnect and approve the updated permissions.
+5. Try “ဒီအပတ် ဗုဒ္ဓဟူးနေ့ကနေ တနင်္ဂနွေနေ့အထိ နေ့လယ်စာ စီစဉ်ပေးပါ။” Review the dates and portions before asking the assistant to save. Then ask the other connected client to read that week. Other examples include “Leave Friday dinner open” and “Swap Saturday lunch with Sunday dinner.”
+
+For local connector UI tests, set the following in `functions/.env.local` and start the Auth, Firestore, Functions and Hosting emulators. The browser test intercepts the example callback locally. Use these callback values only for that test.
+
+```dotenv
+MENU_PUBLIC_ORIGIN=http://127.0.0.1:5052
+MENU_CHATGPT_CALLBACK=https://chat.example.test/callback
+MENU_CLAUDE_CALLBACK=https://second.example.test/callback
+MENU_MCP_WRITES=true
+```
+
+With the emulator build served locally, run `SARHMAT_TEST_MENU_OAUTH=true npm run test:e2e` to include the browser consent test. Backend tests run the same SDK and Firestore transaction through two local clients and exercise PKCE, grant revocation and read-only access.
+
+**Storage and expiry.** A week keeps its revision even when empty. Request receipts beneath that week support retries. Temporary OAuth requests and hashed token records contain Firestore timestamps named `expiresAt`. Expiration is enforced on each use. Enable Firestore TTL on `menuOAuthRequests.expiresAt` and `menuOAuthTokens.expiresAt` for garbage collection when operating a deployed connector. Grants expire after 30 days, and reconnecting a client replaces its previous grant for the account.
