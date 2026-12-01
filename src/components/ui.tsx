@@ -5,6 +5,9 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useLanguage } from "@/i18n/language";
 
 const paths = {
+  eye: "M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  eyeOff:
+    "M3 3l18 18M10.5 5.1 12 5c6.3 0 10 7 10 7a19 19 0 0 1-3 3.8M6 6.5A22 22 0 0 0 2 12s3.7 7 10 7c1.6 0 3.2-.5 4.6-1.3",
   today: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M9 20v-6h6v6",
   foods: "M5 3v7a3 3 0 0 0 6 0V3 M8 3v18 M18 3c-2 2-3 5-3 9h4 M19 3v18",
   history: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 14h2 M14 14h2 M8 17h2",
@@ -55,7 +58,13 @@ export function Brand() {
   const { language, t } = useLanguage();
   return (
     <a className="brand" href="#today" aria-label={t("brandHome")}>
-      <Image src="/Logo.png" width={56} height={56} alt="" unoptimized />
+      <Image
+        src="/app-icon-192.png"
+        width={48}
+        height={48}
+        alt=""
+        unoptimized
+      />
       <span>
         <strong>{t("brand")}</strong>
         {language === "my" && <small lang="en">SarHmat</small>}

@@ -27,6 +27,7 @@ export const messages = {
   foods: { my: "အစားအစာ", en: "Foods" },
   history: { my: "မှတ်တမ်း", en: "History" },
   settings: { my: "သတ်မှတ်ချက်များ", en: "Settings" },
+  settingsTab: { my: "ဆက်တင်", en: "Settings" },
   brandHome: { my: "စားမှတ် · ယနေ့", en: "SarHmat · Today" },
   proteinRemaining: {
     my: "ပန်းတိုင်ရောက်ဖို့ {amount} g လိုသေးတယ်",
@@ -84,6 +85,9 @@ export const messages = {
   signIn: { my: "အကောင့် ဝင်မယ်", en: "Sign in" },
   email: { my: "အီးမေးလ်", en: "Email" },
   password: { my: "စကားဝှက်", en: "Password" },
+  showCharacters: { my: "ရိုက်ထားတဲ့ စာလုံးတွေ ပြမယ်", en: "Show characters" },
+  previousDay: { my: "အရင်နေ့", en: "Previous day" },
+  nextDay: { my: "နောက်နေ့", en: "Next day" },
   trustDevice: {
     my: "ကိုယ်ပိုင်စက်ပါ။ အော့ဖ်လိုင်း သုံးဖို့ ဒီစက်မှာ သိမ်းထားမယ်။",
     en: "This is my personal device. Save my diary here for offline use.",
@@ -393,6 +397,8 @@ export const messages = {
   newSavedMeal: { my: "အတွဲ အသစ် သိမ်းမယ်", en: "Create a saved meal" },
   newFood: { my: "အစားအစာ အသစ်", en: "New food" },
   calculations: { my: "တွက်နည်းနှင့် ယူနစ်များ", en: "Calculations and units" },
+  editFood: { my: "အစားအစာ ပြင်မယ်", en: "Edit food" },
+  editNamedFood: { my: "{name} ပြင်မယ်", en: "Edit {name}" },
   editRecipe: { my: "အိမ်ချက်နည်း ပြင်မယ်", en: "Edit recipe" },
   archiveFood: { my: "စာရင်းထဲက ဖယ်မယ်", en: "Remove from catalogue" },
   archiveFoodPrompt: {

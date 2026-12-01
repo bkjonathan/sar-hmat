@@ -13,7 +13,6 @@ import {
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { Macro } from "./food-fields";
-import { NutritionIllustration } from "./illustrations";
 import { Icon, type IconName } from "./ui";
 
 const mealIcons: Record<Meal, IconName> = {
@@ -37,30 +36,53 @@ export function Totals({
     entries.map((item) => item.calculation.nutrients),
   );
   const delta = goal.protein - totals.protein;
+  const percent = Math.min(100, (totals.protein / goal.protein) * 100);
   return (
     <section className="totals" aria-labelledby="protein-heading">
       <div className="nutrition-heading">
         <div>
-          <h2 id="protein-heading">{t("protein")}</h2>
+          <h2 id="protein-heading">
+            <Icon name="seed" />
+            {t("protein")}
+          </h2>
           <p className="protein-number">
             <strong>{displayNumber(totals.protein, display.protein)}</strong>{" "}
             <span>/ {displayNumber(goal.protein, display.protein)} g</span>
           </p>
+          <p className="remaining">
+            {delta === 0
+              ? t("proteinGoalReached")
+              : t(delta > 0 ? "proteinRemaining" : "proteinOver", {
+                  amount: displayNumber(Math.abs(delta), display.protein),
+                })}
+          </p>
         </div>
-        <NutritionIllustration />
+        <div className="goal-ring">
+          <progress
+            className="visually-hidden"
+            value={percent}
+            max={100}
+            aria-label={t("proteinGoal")}
+          />
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle className="ring-track" cx="50" cy="50" r="42" />
+            <circle
+              className="ring-fill"
+              cx="50"
+              cy="50"
+              r="42"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={100 - percent}
+              opacity={percent > 0 ? 1 : 0}
+            />
+          </svg>
+          <span aria-hidden="true">
+            {Math.floor(percent)}
+            <small>%</small>
+          </span>
+        </div>
       </div>
-      <progress
-        value={Math.min(totals.protein, goal.protein)}
-        max={goal.protein}
-        aria-label={t("proteinGoal")}
-      />
-      <p className="remaining">
-        {delta === 0
-          ? t("proteinGoalReached")
-          : t(delta > 0 ? "proteinRemaining" : "proteinOver", {
-              amount: displayNumber(Math.abs(delta), display.protein),
-            })}
-      </p>
       <div className="energy">
         <span>
           <Icon name="flame" />
@@ -116,7 +138,12 @@ export function Diary({
               <span className="meal-icon">
                 <Icon name={mealIcons[meal]} />
               </span>
-              <h3>{mealLabels[meal]}</h3>
+              <div className="meal-label">
+                <h3>{mealLabels[meal]}</h3>
+                {items.length === 0 && (
+                  <p className="empty-meal">{t("emptyMeal")}</p>
+                )}
+              </div>
               <button
                 className="icon-button"
                 aria-label={t("addToMeal", { meal: mealLabels[meal] })}
@@ -126,9 +153,7 @@ export function Diary({
                 <Icon name="plus" />
               </button>
             </header>
-            {items.length === 0 ? (
-              <p className="empty-meal">{t("emptyMeal")}</p>
-            ) : (
+            {items.length > 0 && (
               <ul className="entry-list">
                 {items.map((item) => (
                   <li key={item.id}>

@@ -26,7 +26,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: pwaThemeColor,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: pwaThemeColor },
+    { media: "(prefers-color-scheme: dark)", color: "#171418" },
+  ],
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
 };

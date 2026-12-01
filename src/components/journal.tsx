@@ -47,8 +47,10 @@ export function Journal({
   const [today, setToday] = useState("");
   const [history, setHistory] = useState("");
   const [addingFood, setAddingFood] = useState(false);
-  const [foodDetails, setFoodDetails] = useState<string>();
-  const [archive, setArchive] = useState(false);
+  const [foodPanel, setFoodPanel] = useState<{
+    id: string;
+    mode?: "edit" | "archive";
+  }>();
   const [plan, setPlan] = useState<PlanDraft>();
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
@@ -61,12 +63,13 @@ export function Journal({
   const [signingOut, setSigningOut] = useState(false);
   const date = view === "history" ? history || today : today;
   const diaryView = view === "today" || view === "history";
+  const activeTab = view === recipeFoodView ? "foods" : view;
   const entries = data.entries.filter((item) => item.date === date);
   const foods = currentFoods(data.foods, data.recipes);
   const display = preferences(data);
-  const details = foods.find((food) => food.id === foodDetails);
-  const recipeDetails = data.recipes.find((item) => item.id === foodDetails);
-  const personalDetails = data.foods.find((item) => item.id === foodDetails);
+  const details = foods.find((food) => food.id === foodPanel?.id);
+  const recipeDetails = data.recipes.find((item) => item.id === foodPanel?.id);
+  const personalDetails = data.foods.find((item) => item.id === foodPanel?.id);
   const recent = [
     ...new Set(
       [...data.entries]
@@ -139,6 +142,21 @@ export function Journal({
     setPaused(undefined);
   }
 
+  function selectHistoryDate(selected: string) {
+    setHistory(selected);
+    window.history.replaceState(
+      null,
+      "",
+      selected ? `#history/${selected}` : "#history",
+    );
+  }
+
+  function stepHistoryDate(days: number) {
+    const selected = new Date(`${date}T12:00:00`);
+    selected.setDate(selected.getDate() + days);
+    selectHistoryDate(localDate(selected));
+  }
+
   async function exit() {
     if (store.pending || store.failed || store.checkingRecovery) return;
     setSignOutError(false);
@@ -177,15 +195,22 @@ export function Journal({
       </a>
       <aside className="rail">
         <Brand />
-        <nav aria-label={t("navigation")}>
+        <nav aria-label={t("navigation")} data-active={activeTab}>
           {navigation.map((name) => (
             <a
               key={name}
               href={`#${name}`}
-              aria-current={view === name ? "page" : undefined}
+              aria-current={
+                activeTab === name
+                  ? view === name
+                    ? "page"
+                    : "location"
+                  : undefined
+              }
+              onClick={() => window.scrollTo(0, 0)}
             >
               <Icon name={name} />
-              <span>{t(name)}</span>
+              <span>{t(name === "settings" ? "settingsTab" : name)}</span>
             </a>
           ))}
         </nav>
@@ -335,22 +360,34 @@ export function Journal({
           </div>
         )}
         {view === "history" && (
-          <label className="field history-date">
-            {t("chooseDate")}
-            <input
-              type="date"
-              value={date}
-              onChange={(event) => {
-                const selected = event.target.value;
-                setHistory(selected);
-                window.history.replaceState(
-                  null,
-                  "",
-                  selected ? `#history/${selected}` : "#history",
-                );
-              }}
-            />
-          </label>
+          <div className="history-date">
+            <button
+              type="button"
+              className="icon-button previous-day"
+              aria-label={t("previousDay")}
+              disabled={!date}
+              onClick={() => stepHistoryDate(-1)}
+            >
+              <Icon name="chevron" />
+            </button>
+            <label className="field">
+              <span className="visually-hidden">{t("chooseDate")}</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(event) => selectHistoryDate(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t("nextDay")}
+              disabled={!date}
+              onClick={() => stepHistoryDate(1)}
+            >
+              <Icon name="chevron" />
+            </button>
+          </div>
         )}
         {view === "settings" && (
           <Settings
@@ -439,10 +476,8 @@ export function Journal({
             <FoodSearch
               foods={foods}
               offline={offline}
-              onSelect={(food) => {
-                setArchive(false);
-                setFoodDetails(food.id);
-              }}
+              showBurmeseName
+              onSelect={(food) => setFoodPanel({ id: food.id })}
             />
           </section>
         )}
@@ -452,8 +487,7 @@ export function Journal({
             offline={offline}
             onSave={(value) => {
               save([{ collection: "foods", id: value.id, value }]);
-              setArchive(false);
-              setFoodDetails(value.id);
+              setFoodPanel({ id: value.id });
               window.location.hash = "foods";
             }}
           />
@@ -513,9 +547,10 @@ export function Journal({
               </ul>
               <button
                 type="button"
-                className="link-button"
+                className="secondary"
                 onClick={() => setPlan({ kind: "meal" })}
               >
+                <Icon name="plus" />
                 {t("newSavedMeal")}
               </button>
             </section>
@@ -604,10 +639,10 @@ export function Journal({
           </div>
         </Panel>
       )}
-      {details && (
+      {details && foodPanel?.mode !== "edit" && (
         <Panel
           title={foodName(details)}
-          onClose={() => setFoodDetails(undefined)}
+          onClose={() => setFoodPanel(undefined)}
         >
           <div className="panel-body stack">
             <p>
@@ -615,7 +650,7 @@ export function Journal({
             </p>
             <a
               href={`#calculations/${encodeURIComponent(details.id)}`}
-              onClick={() => setFoodDetails(undefined)}
+              onClick={() => setFoodPanel(undefined)}
             >
               {t("calculations")}
             </a>
@@ -623,34 +658,44 @@ export function Journal({
               type="button"
               className="primary"
               onClick={() => {
-                setFoodDetails(undefined);
+                setFoodPanel(undefined);
                 setDraft({ date: today, meal: "breakfast", food: details });
               }}
             >
               {t("logFood")}
             </button>
-            {recipeDetails && (
+            {recipeDetails ? (
               <button
                 type="button"
                 className="secondary"
                 onClick={() => {
-                  setFoodDetails(undefined);
+                  setFoodPanel(undefined);
                   setPlan({ kind: "recipe", record: recipeDetails });
                 }}
               >
                 {t("editRecipe")}
               </button>
+            ) : (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setFoodPanel({ id: details.id, mode: "edit" })}
+              >
+                {t("editFood")}
+              </button>
             )}
-            {personalDetails && !archive && (
+            {personalDetails && foodPanel?.mode !== "archive" && (
               <button
                 className="secondary"
                 type="button"
-                onClick={() => setArchive(true)}
+                onClick={() =>
+                  setFoodPanel({ id: details.id, mode: "archive" })
+                }
               >
                 {t("archiveFood")}
               </button>
             )}
-            {personalDetails && archive && (
+            {personalDetails && foodPanel?.mode === "archive" && (
               <div className="callout stack">
                 <p>{t("archiveFoodPrompt")}</p>
                 <button
@@ -664,13 +709,36 @@ export function Journal({
                         value: { ...personalDetails, archived: true },
                       },
                     ]);
-                    setFoodDetails(undefined);
+                    setFoodPanel(undefined);
                   }}
                 >
                   {t("confirmRemove")}
                 </button>
               </div>
             )}
+          </div>
+        </Panel>
+      )}
+      {details && foodPanel?.mode === "edit" && (
+        <Panel
+          title={t("editNamedFood", { name: foodName(details) })}
+          onClose={() => setFoodPanel(undefined)}
+        >
+          <div className="panel-body">
+            <FoodEditor
+              food={details}
+              personal={personalDetails}
+              display={display}
+              onCancel={() => setFoodPanel({ id: details.id })}
+              onSave={(value) => {
+                save([{ collection: "foods", id: value.id, value }]);
+                setFoodPanel({ id: value.id });
+              }}
+              onRestore={() => {
+                save([{ collection: "foods", id: details.id }]);
+                setFoodPanel({ id: details.id });
+              }}
+            />
           </div>
         </Panel>
       )}

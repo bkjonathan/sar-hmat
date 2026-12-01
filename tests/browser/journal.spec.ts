@@ -93,6 +93,23 @@ async function reconnect(context: BrowserContext, page: Page) {
   await expect(page.locator(".sync-status")).toHaveText(synced);
 }
 
+test("a signed-in refresh loads the journal without rendering the account card", async ({
+  page,
+}) => {
+  await authenticate(
+    page,
+    `refresh-${crypto.randomUUID()}@example.test`,
+    true,
+    false,
+  );
+
+  const response = await page.reload();
+  const html = await response?.text();
+  expect(html).toContain('class="launch-splash"');
+  expect(html).not.toContain('class="account-card"');
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+});
+
 test("the logger prefills an editable food and logs a converted serving", async ({
   page,
 }) => {
@@ -158,6 +175,56 @@ test("the logger prefills an editable food and logs a converted serving", async 
   await expect(dialog(page).getByText(/^132 kcal/)).toBeVisible();
   await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
   await expect(entry(page, "အုန်းနို့")).toBeVisible();
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+});
+
+test("a starter food can be edited and restored directly from Foods", async ({
+  page,
+}) => {
+  await authenticate(
+    page,
+    `edit-food-${crypto.randomUUID()}@example.test`,
+    true,
+  );
+  await logFood(page, foodNames.rice, "rice", "100", "g");
+  await navigate(page, "foods");
+
+  const openRice = () =>
+    page.getByRole("button", { name: /^ထမင်းဖြူ .*Cooked white rice$/ }).click();
+  const editFood = dialogButton(page, "အစားအစာ ပြင်မယ်");
+  const calories = dialog(page).getByLabel("ကယ်လိုရီ (kcal)", { exact: true });
+
+  await openRice();
+  await editFood.click();
+  await expect(dialog(page)).toHaveAccessibleName(`${foodNames.rice} ပြင်မယ်`);
+  await expect(calories).toHaveValue("130");
+  await calories.fill("145");
+  await dialogButton(page, "မလုပ်တော့ဘူး").click();
+  await expect(dialog(page)).toHaveAccessibleName(foodNames.rice);
+  await editFood.click();
+  await expect(calories).toHaveValue("130");
+
+  await calories.fill("145");
+  await dialog(page)
+    .getByLabel(/အချက်အလက် ရင်းမြစ်/)
+    .selectOption("estimate");
+  await dialogButton(page, "သိမ်းမယ်").click();
+  await expect(dialog(page)).toHaveAccessibleName(foodNames.rice);
+  await expect(dialog(page).getByText(/^145 kcal/)).toBeVisible();
+  await expect(page).toHaveURL(/#foods$/);
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+
+  await page.reload();
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+  await navigate(page, "today");
+  await expect(entry(page, foodNames.rice)).toContainText("130 kcal");
+  await navigate(page, "foods");
+  await openRice();
+  await editFood.click();
+  await expect(calories).toHaveValue("145");
+  await dialogButton(page, "မူလအတိုင်း ပြန်ထားမယ်").click();
+  await dialogButton(page, "မူလတန်ဖိုး ပြန်သုံးမယ်").click();
+  await expect(dialog(page).getByText(/^130 kcal/)).toBeVisible();
   await expect(page.locator(".sync-status")).toHaveText(synced);
 });
 
@@ -248,9 +315,15 @@ test("a full recipe generates an editable food item for the diary", async ({
   await expect(dialog(page)).toHaveAccessibleName("ကြက်သားဟင်း");
   await expect(dialog(page).getByText(/^140 kcal/)).toBeVisible();
 
+  await dialogButton(page, "အစားအစာ ပြင်မယ်").click();
+  await expect(calories).toHaveValue("140");
+  await calories.fill("150");
+  await dialogButton(page, "သိမ်းမယ်").click();
+  await expect(dialog(page).getByText(/^150 kcal/)).toBeVisible();
+
   await dialogButton(page, "စားထားတာ ထည့်မယ်").click();
   await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("150");
-  await expect(dialog(page).getByText(/^210 kcal/)).toBeVisible();
+  await expect(dialog(page).getByText(/^225 kcal/)).toBeVisible();
   await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
   await navigate(page, "today");
   await expect(entry(page, "ကြက်သားဟင်း")).toBeVisible();
@@ -327,6 +400,15 @@ test("English covers the app and persists through an offline launch", async ({
   ).toBeVisible();
   await dialogButton(page, "Close").click();
   await navigate(page, "foods");
+  const rawChicken = page.getByRole("button", { name: /^Raw chicken breast/ });
+  const burmeseName = rawChicken.getByText("ကြက်ရင်အုံ အစိမ်း", { exact: true });
+  await expect(burmeseName).toBeVisible();
+  await expect(burmeseName).toHaveAttribute("lang", "my");
+  await rawChicken.click();
+  await dialogButton(page, "Edit food").click();
+  await expect(dialog(page)).toHaveAccessibleName("Edit Raw chicken breast");
+  await dialogButton(page, "Close").click();
+
   await button(page, "New recipe").click();
   await expect(
     dialog(page).getByRole("heading", { name: "Recipe yield" }),
@@ -631,6 +713,16 @@ test("Burmese text and the logger fit mobile and desktop, with a recoverable inc
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    if (width < 880) {
+      const tabs = page.getByRole("navigation");
+      await tabs.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const bounds = await tabs.boundingBox();
+      expect(bounds).not.toBeNull();
+      if (bounds) {
+        expect(bounds.y + bounds.height).toBeGreaterThan(height - 40);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(height);
+      }
+    }
     await entry(page, longName).click();
     await dialog(page).getByLabel("ပမာဏ", { exact: true }).focus();
     await expect(dialogButton(page, "မှတ်တမ်း သိမ်းမယ်")).toBeInViewport();

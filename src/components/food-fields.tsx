@@ -20,11 +20,13 @@ export function FoodSearch({
   onSelect,
   recent = [],
   offline = false,
+  showBurmeseName = false,
 }: {
   foods: readonly Food[];
   onSelect: (food: Food) => void;
   recent?: readonly Food[];
   offline?: boolean;
+  showBurmeseName?: boolean;
 }) {
   const {
     foodName,
@@ -89,6 +91,15 @@ export function FoodSearch({
                       · <span lang="en">{food.english}</span>
                     </>
                   )}
+                  {language === "en" &&
+                    showBurmeseName &&
+                    food.english &&
+                    food.name !== food.english && (
+                      <>
+                        {" "}
+                        · <span lang="my">{food.name}</span>
+                      </>
+                    )}
                 </span>
               </span>
               <Icon name="chevron" />

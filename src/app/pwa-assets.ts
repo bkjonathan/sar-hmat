@@ -1,4 +1,4 @@
-export const pwaThemeColor = "#f5f5eb";
+export const pwaThemeColor = "#f8f6f7";
 
 export const appIconFiles = [
   { path: "/app-icon-192.png", size: 192, purpose: "any" },

@@ -11,7 +11,7 @@ const worker = await readFile(
 );
 const fixed = [
   "/",
-  "/Logo.png",
+  "/mohinga.webp",
   "/app-icon.svg",
   ...appIconFiles.map(({ path }) => path),
   ...appleTouchIcons.map(({ path }) => path),

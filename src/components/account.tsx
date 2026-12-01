@@ -23,7 +23,6 @@ import { preparationKey, probePersistentStorage } from "@/data/offline";
 import { clearWriteRecovery } from "@/data/write-recovery";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
-import { RiceBowlIllustration } from "./illustrations";
 import { Journal } from "./journal";
 import { LanguageSwitch } from "./language-switch";
 import { InstallButton } from "./pwa";
@@ -112,9 +111,19 @@ export function Account() {
     );
   if (closing || !auth || user === undefined || (user && !database))
     return (
-      <AccountFrame launching>
-        <output>{t("appLoading")}</output>
-      </AccountFrame>
+      <main className="account-frame">
+        <div className="launch-splash">
+          <Image
+            src="/app-icon-192.png"
+            alt=""
+            width={128}
+            height={128}
+            unoptimized
+          />
+          <strong>{t("brand")}</strong>
+          <output>{t("appLoading")}</output>
+        </div>
+      </main>
     );
   if (user && database)
     return (
@@ -143,29 +152,10 @@ export function Account() {
   );
 }
 
-function AccountFrame({
-  children,
-  launching = false,
-}: {
-  children: React.ReactNode;
-  launching?: boolean;
-}) {
+function AccountFrame({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
   return (
     <main className="account-frame">
-      {launching && (
-        <div className="launch-splash">
-          <Image
-            src="/app-icon-192.png"
-            alt=""
-            width={128}
-            height={128}
-            unoptimized
-          />
-          <strong>{t("brand")}</strong>
-          <output>{t("appLoading")}</output>
-        </div>
-      )}
       <div className="account-card">
         <header className="account-header">
           <Brand />
@@ -176,7 +166,6 @@ function AccountFrame({
             <p className="account-hero-title">{t("accountHeroTitle")}</p>
             <p className="account-hero-detail">{t("accountHeroDetail")}</p>
           </div>
-          <RiceBowlIllustration />
         </aside>
         <div className="account-content">{children}</div>
       </div>
@@ -197,6 +186,7 @@ function SignIn({
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [trust, setTrust] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<Message>();
@@ -267,40 +257,59 @@ function SignIn({
           />
         </span>
       </label>
-      <label className="field">
-        {t("password")}
-        <span className="input-icon">
+      <div className="field">
+        <label htmlFor="account-password">{t("password")}</label>
+        <span className="input-icon password-input">
           <Icon name="lock" />
           <input
-            type="password"
+            id="account-password"
+            type={showPassword ? "text" : "password"}
             autoComplete={creating ? "new-password" : "current-password"}
             required
             minLength={creating ? 6 : undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          <button
+            className="reveal-password"
+            type="button"
+            aria-label={t("showCharacters")}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword(!showPassword)}
+          >
+            <Icon name={showPassword ? "eyeOff" : "eye"} />
+          </button>
         </span>
-      </label>
+      </div>
       <label className="checkbox">
+        <span>{t("trustDevice")}</span>
         <input
           type="checkbox"
           checked={trust}
           onChange={(event) => setTrust(event.target.checked)}
         />
-        {t("trustDevice")}
       </label>
       {error && (
         <p className="error" role="alert">
           {t(error)}
         </p>
       )}
-      <button type="submit" className="primary" disabled={working}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={working}
+        aria-busy={working}
+      >
         {working
           ? t("authWorking")
           : creating
             ? t("createAccount")
             : t("signIn")}
-        <Icon name="arrow" />
+        {working ? (
+          <span className="spinner" aria-hidden="true" />
+        ) : (
+          <Icon name="arrow" />
+        )}
       </button>
       <button
         type="button"
