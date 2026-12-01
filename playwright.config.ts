@@ -6,7 +6,7 @@ export default defineConfig({
   expect: { timeout: 25_000 },
   workers: 1,
   use: {
-    baseURL: process.env.SARHMAT_TEST_URL ?? "http://127.0.0.1:5000",
+    baseURL: process.env.SARHMAT_TEST_URL ?? "http://127.0.0.1:5052",
     trace: "retain-on-failure",
   },
   projects: [

@@ -79,10 +79,23 @@ export function Journal({
 
   useEffect(() => {
     const readLocation = () => {
-      const [name, food] = window.location.hash.slice(1).split("/");
+      const [name, detail] = window.location.hash.slice(1).split("/");
       if (name === "main-content") return;
       setCalculation(name === "calculations");
-      setInitialFood(food);
+      setInitialFood(name === "calculations" ? detail : undefined);
+      if (name === "history") {
+        const selected =
+          detail && /^\d{4}-\d{2}-\d{2}$/.test(detail)
+            ? new Date(`${detail}T12:00:00`)
+            : undefined;
+        setHistory(
+          selected &&
+            Number.isFinite(selected.getTime()) &&
+            localDate(selected) === detail
+            ? detail
+            : "",
+        );
+      }
       setView(
         name === "calculations"
           ? "settings"
@@ -280,7 +293,15 @@ export function Journal({
             <input
               type="date"
               value={date}
-              onChange={(event) => setHistory(event.target.value)}
+              onChange={(event) => {
+                const selected = event.target.value;
+                setHistory(selected);
+                window.history.replaceState(
+                  null,
+                  "",
+                  selected ? `#history/${selected}` : "#history",
+                );
+              }}
             />
           </label>
         )}

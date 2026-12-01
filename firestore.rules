@@ -60,8 +60,7 @@ service cloud.firestore {
     }
 
     function portions(value) {
-      return value is map && value.keys().hasOnly(['piece', 'slice', 'bottle', 'tsp', 'tbsp', 'cup'])
-        && optionalPortion(value, 'piece') && optionalPortion(value, 'slice')
+      return optionalPortion(value, 'piece') && optionalPortion(value, 'slice')
         && optionalPortion(value, 'bottle') && optionalPortion(value, 'tsp')
         && optionalPortion(value, 'tbsp') && optionalPortion(value, 'cup');
     }
@@ -83,14 +82,15 @@ service cloud.firestore {
         && aliasAt(items, 4) && aliasAt(items, 5);
     }
 
-    function food(value) {
+    function foodBasis(value) {
       let keys = value.keys();
       return keys.hasOnly(['id', 'name', 'english', 'aliases', 'preparation', 'reference', 'nutrients', 'source', 'revision', 'portions', 'gramsPerMl', 'archived'])
         && id(value.id) && text(value.name, 160) && boundedText(value.english, 160)
         && aliases(value.aliases)
         && value.preparation in ['raw', 'cooked', 'packaged']
         && quantity(value.reference) && nutrients(value.nutrients)
-        && source(value.source) && text(value.revision, 100) && portions(value.portions)
+        && source(value.source) && text(value.revision, 100)
+        && value.portions.keys().hasOnly(['piece', 'slice', 'bottle', 'tsp', 'tbsp', 'cup'])
         && positive(value.get('gramsPerMl', 1), 100)
         && value.get('archived', false) is bool;
     }
@@ -108,7 +108,9 @@ service cloud.firestore {
       let basis = value.food;
       return value.keys().hasOnly(['id', 'date', 'meal', 'food', 'calculation', 'createdAt', 'updatedAt'])
         && date(value.date) && value.meal in ['breakfast', 'lunch', 'dinner', 'snack']
-        && food(basis) && calculation(value.calculation, basis.reference.unit)
+        && foodBasis(basis) && calculation(value.calculation, basis.reference.unit)
+        && optionalPortion(basis.portions, value.calculation.portion.unit)
+        && optionalPortion(basis.portions, basis.reference.unit)
         && iso(value.createdAt) && iso(value.updatedAt);
     }
 
@@ -155,7 +157,7 @@ service cloud.firestore {
     function valueMatches(kind, value, key) {
       return value.id == key && (
         kind == 'entries' ? entry(value) :
-        kind == 'foods' ? food(value) && value.source.kind != 'recipe' :
+        kind == 'foods' ? foodBasis(value) && portions(value.portions) && value.source.kind != 'recipe' :
         kind == 'goals' ? value.keys().hasOnly(['id', 'protein', 'kcal'])
           && date(key) && positive(value.protein, 1000000)
           && (value.kcal == null || positive(value.kcal, 1000000)) :

@@ -69,6 +69,7 @@ export function FoodEditor({
   const [density, setDensity] = useState(food?.gramsPerMl?.toString() ?? "");
   const [error, setError] = useState("");
   const [restore, setRestore] = useState(false);
+  const [basisReviewed, setBasisReviewed] = useState(false);
 
   const builtIn = starterFoods.find((item) => item.id === food?.id);
   const reference = quantity(amount, unit);
@@ -140,6 +141,18 @@ export function FoodEditor({
       );
       return;
     }
+    if (changedBasis && !basisReviewed) {
+      setError(
+        "ယူနစ် ဒါမှမဟုတ် အခြေခံပမာဏ ပြောင်းထားပါတယ်။ အချိုးနဲ့ ပြောင်းတွက်ပါ သို့မဟုတ် အညွှန်းအသစ်ရဲ့ တန်ဖိုးတွေ ထည့်ပါ။",
+      );
+      return;
+    }
+    if (kind === "composition" && food && prep !== food.preparation) {
+      setError(
+        "အစိမ်း၊ ချက်ပြီး အခြေအနေ ပြောင်းထားရင် ကိုက်ညီတဲ့ အညွှန်း သို့မဟုတ် ခန့်မှန်းချက် ထည့်ပါ။",
+      );
+      return;
+    }
     if (
       kind === "composition" &&
       food &&
@@ -193,22 +206,46 @@ export function FoodEditor({
       <QuantityFields
         value={amount}
         unit={unit}
-        onChange={setAmount}
-        onUnit={setUnit}
+        onChange={(value) => {
+          setAmount(value);
+          setBasisReviewed(false);
+        }}
+        onUnit={(value) => {
+          setUnit(value);
+          setBasisReviewed(false);
+        }}
         label="အခြေခံပမာဏ"
       />
       {changedBasis && (
-        <button
-          type="button"
-          className="secondary"
-          disabled={!converted}
-          onClick={() => {
-            setKcal(converted?.nutrients.kcal?.toString() ?? "");
-            setProtein(converted?.nutrients.protein?.toString() ?? "");
-          }}
-        >
-          အချိုးနဲ့ ပြောင်းတွက်မယ်
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="secondary"
+            disabled={!converted}
+            onClick={() => {
+              setKcal(converted?.nutrients.kcal?.toString() ?? "");
+              setProtein(converted?.nutrients.protein?.toString() ?? "");
+              setBasisReviewed(true);
+              setError("");
+            }}
+          >
+            အချိုးနဲ့ ပြောင်းတွက်မယ်
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setKcal("");
+              setProtein("");
+              setKind(kind === "estimate" ? "estimate" : "label");
+              setDetail("");
+              setBasisReviewed(true);
+              setError("");
+            }}
+          >
+            အညွှန်းအသစ်ရဲ့ တန်ဖိုး ထည့်မယ်
+          </button>
+        </div>
       )}
       <div className="fields">
         <label className="field">

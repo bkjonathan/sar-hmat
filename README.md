@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SarHmat · စားမှတ်
 
-## Getting Started
+A Burmese-first food diary for iPhone and Mac. Log meals, review kcal and protein, maintain personal serving conversions, and reuse saved meals and recipes. The initial protein target is 130 g/day. Firebase Auth and Cloud Firestore keep the diary private and sync acknowledged changes between signed-in devices.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node.js 24, npm, and Java 21 or newer for the Firestore emulator.
+
+```sh
+npm ci
+npm run emulators
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+In another terminal, start Next.js and open `http://127.0.0.1:3000`. Create an email/password account in the app. The demo project stores data in the emulator process.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```sh
+NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev -- --hostname 127.0.0.1
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+For the installable app, stop the dev emulators, build, and run the Firebase Hosting preview. Open `http://127.0.0.1:5052`, sign in online, and mark a personal device as trusted. Settings shows separate readiness for the app shell and this account’s diary.
 
-## Learn More
+```sh
+NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run build
+npm start
+```
 
-To learn more about Next.js, take a look at the following resources:
+The export is in `out/`. Hash links open the correct view with a single static entry point. Examples include `/#foods`, `/#history/2026-11-30` and `/#calculations/rice-cooked`. The service worker precaches the app, local Myanmar fonts, logo, and bundled catalogue. Firestore stores private records separately on trusted devices. A new worker takes over after all old tabs close, so an open draft can be finished before updating.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Verify
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```sh
+npm run lint
+npx tsc --noEmit
+npm test
+npx playwright install chromium webkit
+NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run build
+npx firebase emulators:exec --only auth,firestore,hosting --project demo-sarhmat 'npm run test:rules && npm run test:e2e'
+```
 
-## Deploy on Vercel
+The unit tests cover the breakfast, rice, recipe and half-bottle fixtures, including Burmese decimals and the distinction between unknown and zero. The emulator suite checks account ownership, both allowed and rejected writes, and atomic batch rejection. Playwright exercises cold offline launch, offline settings and recipes, dated history across time zones, reverse reconnect order, same-entry edits, queued deletion, sign-out and account switching. Chromium and WebKit cover 375, 390, and 1280 px, large text, a constrained viewport, Burmese fonts, and keyboard focus. A local two-version Chromium check also verified that the new service worker waits for open tabs and removes the old cache on activation. Physical iPhone installation, the native keyboard, VoiceOver, and Safari’s Add to Dock remain manual checks.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Catalogue and calculation revisions
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The starter foods in [src/domain/catalogue.ts](src/domain/catalogue.ts) use USDA FoodData Central SR Legacy records. Each seed includes a record ID, preparation, source link, reference basis and revision. Keep the food ID stable across corrections and change its revision when the reference values or equivalents change. Use a new ID for a distinct preparation or product. Add household portions only when the source supports the equivalence. The released rice uses the USDA 158 g cup. The test fixture uses 160 g and the personal override test changes it to 180 g. [USDA FoodData Central](https://fdc.nal.usda.gov/)
+
+Each diary entry stores its original food name, provenance, revision, reference basis, serving conversion and unrounded nutrients. Changing a label, portion, or recipe affects future logs. Editing the amount in an old entry uses its captured basis. The editor previews an explicit update to current values when available. Display precision affects rendering. A dated target applies until a newer target takes effect. Saved meals and recipe templates support up to six items. Saved meal copies resolve current food values before logging.
+
+Firestore stores each independently editable record beneath its account UID. A batch saves all items in a logged meal atomically. Distinct entries retain their own IDs. On the same record, the last write accepted by Firestore wins, including a deletion. The diary date is stored as a local calendar date independently of creation and modification timestamps. The status shows when a change is visible in the local cache and when the server acknowledges it. Shared-device sessions use an in-memory diary cache. Sign-out waits for queued writes and attempts to clear the persistent cache when enabled.
+
+## Build for Firebase Hosting
+
+Create or select a Firebase web app, enable Email/Password Authentication and create a Cloud Firestore database. Copy `.env.example` to `.env.local` and fill in the web API key, project ID and app ID. Set `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` only when it differs from the project's default. Keep the emulator flag set to `false` in the production build. Next.js embeds these public web config values at build time.
+
+Build with `npm run build`. After the owner explicitly authorizes the named project and live release, an authorized operator can run the following command with the approved project ID. Firebase Hosting provides HTTPS.
+
+```sh
+npx firebase deploy --only firestore:rules,hosting --project APPROVED_PROJECT_ID
+```
+
+## Future food suggestions
+
+The food search and logger boundary can later accept proposed food IDs and quantities from an opt-in backend. The user confirms matches and uncertain portions before logging. The manual offline flow and the deterministic nutrition calculation remain the same.

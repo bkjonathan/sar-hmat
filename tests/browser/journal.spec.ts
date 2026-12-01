@@ -197,8 +197,8 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await assertPending(page);
     await reconnect(phone, page);
 
-    await navigate(desktop, "history");
-    await desktop.getByLabel("နေ့ရက် ရွေးမယ်").fill("2026-11-30");
+    await desktop.goto("/#history/2026-11-30");
+    await expect(desktop.getByLabel("နေ့ရက် ရွေးမယ်")).toHaveValue("2026-11-30");
     await expect(entry(desktop, foodNames.rice)).toContainText("416 kcal");
     await navigate(desktop, "calculations/rice-cooked");
     await desktop.getByLabel("ပမာဏ", { exact: true }).fill("1");

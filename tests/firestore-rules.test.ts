@@ -148,3 +148,40 @@ test("personal labels, preferences, saved meals and recipes pass with valid zero
     );
   }
 });
+
+test("all supported household equivalents remain writable and can be captured in an entry", async () => {
+  const uid = crypto.randomUUID();
+  const owner = environment.authenticatedContext(uid).firestore();
+  const food: Food = {
+    ...starterFoods[0],
+    portions: {
+      piece: { amount: 25, unit: "g" },
+      slice: { amount: 30, unit: "g" },
+      bottle: { amount: 350, unit: "ml" },
+      tsp: { amount: 5, unit: "ml" },
+      tbsp: { amount: 15, unit: "ml" },
+      cup: { amount: 180, unit: "g" },
+    },
+    gramsPerMl: 1.05,
+  };
+  const entry = entryFor("2026-12-01", "dinner", food, {
+    amount: 1,
+    unit: "cup",
+  });
+  assert.ok(entry);
+  for (const [kind, value] of [
+    ["foods", food],
+    ["entries", entry],
+  ] as const) {
+    await assert.doesNotReject(
+      setDoc(doc(owner, "users", uid, "journal", `${kind}~${value.id}`), {
+        kind,
+        id: value.id,
+        deleted: false,
+        value,
+        writeId: crypto.randomUUID(),
+      }),
+      kind,
+    );
+  }
+});

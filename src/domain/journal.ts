@@ -133,7 +133,7 @@ export function entryFor(
     id: previous?.id ?? crypto.randomUUID(),
     date,
     meal,
-    food,
+    food: { ...food, aliases: [] },
     calculation,
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,

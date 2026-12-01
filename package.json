@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "firebase emulators:start --only auth,firestore,hosting --project demo-sarhmat",
     "lint": "biome check",
     "format": "biome format --write",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/nutrition.test.ts tests/revisions.test.ts tests/recipes.test.ts",
@@ -32,5 +32,10 @@
     "firebase-tools": "^15.37.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
   }
 }
