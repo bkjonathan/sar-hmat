@@ -47,14 +47,14 @@ Each diary entry stores its original food name, provenance, revision, reference 
 
 Firestore stores each independently editable record beneath its account UID. A batch saves all items in a logged meal atomically. Distinct entries retain their own IDs. On the same record, the last write accepted by Firestore wins, including a deletion. The diary date is stored as a local calendar date independently of creation and modification timestamps. The status shows when a change is visible in the local cache and when the server acknowledges it. On a trusted device, a queued change can be recovered after reopening the app even if Firestore rejects it on reconnect. Recovery uses browser storage and coordination between tabs. The app reports when recovery storage is unavailable. Shared-device sessions use an in-memory diary cache. Sign-out waits for queued writes and attempts to clear the persistent cache when enabled.
 
-## Build for Firebase Hosting
+## Deploy to Firebase
 
 The Firebase CLI alias `production` points to `sarhmat-623c8`. Copy `.env.example` to `.env.local` on each build machine and fill in the web API key, project ID and app ID from the project's Firebase web app. The auth domain defaults to `sarhmat-623c8.firebaseapp.com` for this project. Keep the emulator flag set to `false` in the production build. Next.js embeds these public web config values at build time. The app requires Email/Password Authentication and the default Cloud Firestore database.
 
-Build with `npm run build`. After the owner authorizes the live release, deploy the repository's Firestore rules and Hosting export to the named project. Firebase Hosting provides HTTPS.
+After signing in with `npx firebase login`, run the production deployment command. It installs the Cloud Functions dependencies, creates the production export, deploys Cloud Functions and Firestore rules, then publishes Firebase Hosting after the backend deployment succeeds.
 
 ```sh
-npx firebase deploy --only firestore:rules,hosting --project production
+npm run deploy
 ```
 
 ## AI food suggestions
@@ -70,9 +70,8 @@ npm ci --prefix functions
 npx firebase emulators:start --only auth,firestore,functions --project demo-sarhmat
 ```
 
-The callables require Firebase sign-in and use `@google/genai` with Gemini 3.5 Flash-Lite. For a live release, the Firebase project needs the Blaze plan for Cloud Functions. Set the server secret and deploy the callables before releasing the Hosting build. [Firebase callable functions](https://firebase.google.com/docs/functions/callable) [Firebase secret parameters](https://firebase.google.com/docs/functions/config-env#secret_parameters) [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+The callables require Firebase sign-in and use `@google/genai` with Gemini 3.5 Flash-Lite. The production project needs the Blaze plan and an enabled version of the Gemini server secret. Use this command to set or rotate the secret, then run `npm run deploy`. [Firebase callable functions](https://firebase.google.com/docs/functions/callable) [Firebase secret parameters](https://firebase.google.com/docs/functions/config-env#secret_parameters) [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
 
 ```sh
 npx firebase functions:secrets:set GEMINI_API_KEY --project production
-npx firebase deploy --only functions:suggestFood,functions:suggestRecipeFood --project production
 ```

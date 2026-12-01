@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "generate:pwa-assets": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-pwa-assets.mjs",
-    "deploy": "NEXT_PUBLIC_FIREBASE_EMULATORS=false npm run build && firebase deploy --only hosting --project production --non-interactive",
+    "deploy": "sh scripts/deploy.sh",
     "start": "firebase emulators:start --only auth,firestore,hosting --project demo-sarhmat",
     "lint": "biome check",
     "format": "biome format --write",
