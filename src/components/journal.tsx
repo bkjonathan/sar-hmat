@@ -4,6 +4,7 @@ import type { User } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
+import { preparationKey, useOfflineShell } from "@/data/offline";
 import {
   currentFoods,
   diaryDateLabel,
@@ -31,11 +32,13 @@ export function Journal({
   database,
   user,
   trusted,
+  persistent,
   onSignOut,
 }: {
   database: Firestore;
   user: User;
   trusted: boolean;
+  persistent: boolean;
   onSignOut: () => Promise<void>;
 }) {
   const [view, setView] = useState<View>("today");
@@ -51,6 +54,8 @@ export function Journal({
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
   const store = useJournalStore(database, user.uid);
+  const shell = useOfflineShell();
+  const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
   const [signOutError, setSignOutError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -105,6 +110,17 @@ export function Journal({
     };
   }, []);
 
+  useEffect(() => {
+    if (!persistent) return;
+    try {
+      const key = preparationKey(user.uid);
+      if (store.loaded && !store.fromCache) localStorage.setItem(key, "yes");
+      setPrepared(localStorage.getItem(key) === "yes");
+    } catch {
+      setPrepared(false);
+    }
+  }, [persistent, store.fromCache, store.loaded, user.uid]);
+
   function clearDraft() {
     setDraft(undefined);
     setPaused(undefined);
@@ -149,7 +165,7 @@ export function Journal({
             <h1>{navigation[view]}</h1>
             <output className="sync-status">
               {store.pending
-                ? trusted
+                ? persistent
                   ? "ဒီစက်မှာ သိမ်းပြီး · Sync စောင့်နေတယ်"
                   : "Sync စောင့်နေတယ်"
                 : !store.loaded
@@ -215,8 +231,29 @@ export function Journal({
               >
                 ပယ်မယ်
               </button>
+              {store.recoverableEntry && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    const entry = store.recoverableEntry;
+                    if (!entry) return;
+                    store.dismiss();
+                    setPaused(undefined);
+                    setDraft({ date: entry.date, meal: entry.meal, entry });
+                  }}
+                >
+                  ထည့်ထားတာ ပြန်ပြင်မယ်
+                </button>
+              )}
             </div>
           </div>
+        )}
+        {shell.update && (
+          <p className="callout">
+            ဗားရှင်းအသစ် ရပါပြီ။ ထည့်လက်စ မှတ်တမ်းကို သိမ်းပြီး စားမှတ်ဖွင့်ထားတဲ့ စာမျက်နှာတွေကို ပိတ်ပါ။
+            ပြီးရင် ပြန်ဖွင့်ပါ။
+          </p>
         )}
         {paused && (
           <div className="draft-bar actions">
@@ -257,6 +294,32 @@ export function Journal({
         )}
         {view === "settings" && !calculation && (
           <section className="settings subsection stack">
+            <h2>အော့ဖ်လိုင်း သုံးမယ်</h2>
+            <output>
+              {shell.status === "ready"
+                ? "အက်ပ်နဲ့ အစားအစာစာရင်း အဆင်သင့်"
+                : shell.status === "waiting"
+                  ? "အက်ပ် ဖိုင်တွေ ပြင်ဆင်နေပါတယ်…"
+                  : "အက်ပ် ဖိုင်တွေ သိမ်းမရသေးပါ"}
+            </output>
+            {shell.status === "error" && (
+              <button className="secondary" type="button" onClick={shell.retry}>
+                အက်ပ် ဖိုင်တွေ ပြန်သိမ်းမယ်
+              </button>
+            )}
+            <output>
+              {prepared
+                ? "ဒီအကောင့်ရဲ့ မှတ်တမ်းတွေ အော့ဖ်လိုင်း ဖွင့်လို့ရပါပြီ"
+                : trusted && !persistent
+                  ? "ဒီဘရောက်ဇာမှာ အော့ဖ်လိုင်း မှတ်တမ်း သိမ်းမရပါ။ နေရာလွတ်နဲ့ ဘရောက်ဇာ သတ်မှတ်ချက်ကို စစ်ပါ။"
+                  : persistent
+                    ? "မှတ်တမ်းတွေ ပြင်ဆင်ဖို့ အင်တာနက် ချိတ်ပါ"
+                    : "ဒီစက်မှာ မှတ်တမ်းကို အော့ဖ်လိုင်း သိမ်းထားခြင်း မရှိပါ"}
+            </output>
+            <p className="muted">
+              iPhone မှာ Safari ရဲ့ Share မီနူးက Add to Home Screen ကို ရွေးပါ။ Mac ရဲ့
+              Safari မှာ File မီနူးက Add to Dock ကို ရွေးပါ။
+            </p>
             <h2>အကောင့်</h2>
             <p>{user.email}</p>
             <p className="muted">

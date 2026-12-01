@@ -25,7 +25,10 @@ export function useJournalStore(database: Firestore, uid: string) {
   const [fromCache, setFromCache] = useState(true);
   const [pendingSnapshot, setPendingSnapshot] = useState(false);
   const [inFlight, setInFlight] = useState(0);
-  const [failed, setFailed] = useState<{ id: number; mutations: Mutation[] }>();
+  const [failures, setFailures] = useState<
+    { id: number; mutations: Mutation[] }[]
+  >([]);
+  const failed = failures[0];
   const [listenerAttempt, setListenerAttempt] = useState(0);
   const operation = useRef(0);
   const latest = useRef(new Map<string, number>());
@@ -56,7 +59,7 @@ export function useJournalStore(database: Firestore, uid: string) {
       try {
         await writeJournal(database, uid, mutations);
       } catch {
-        setFailed({ id, mutations });
+        setFailures((items) => [...items, { id, mutations }]);
       } finally {
         setInFlight((count) => count - 1);
       }
@@ -65,13 +68,17 @@ export function useJournalStore(database: Firestore, uid: string) {
 
   function retry() {
     if (!failed) return;
-    setFailed(undefined);
+    dismiss();
     if (
       failed.mutations.every(
         (item) => latest.current.get(recordKey(item)) === failed.id,
       )
     )
       save(failed.mutations);
+  }
+
+  function dismiss() {
+    setFailures((items) => items.slice(1));
   }
 
   async function finishPending() {
@@ -86,7 +93,13 @@ export function useJournalStore(database: Firestore, uid: string) {
     pending: pendingSnapshot || inFlight > 0,
     failed: Boolean(failed),
     retry,
-    dismiss: () => setFailed(undefined),
+    dismiss,
+    recoverableEntry:
+      failed?.mutations.length === 1 &&
+      failed.mutations[0].collection === "entries" &&
+      latest.current.get(recordKey(failed.mutations[0])) === failed.id
+        ? failed.mutations[0].value
+        : undefined,
     error,
     retryRead: () => setListenerAttempt((attempt) => attempt + 1),
     finishPending,

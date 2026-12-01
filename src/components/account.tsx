@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { firebaseAuth, journalDatabase } from "@/data/firebase";
+import { preparationKey, probePersistentStorage } from "@/data/offline";
 import { Journal } from "./journal";
 import { Brand } from "./ui";
 
@@ -27,6 +28,7 @@ export function Account() {
   const [auth, setAuth] = useState<Auth>();
   const [user, setUser] = useState<User | null>();
   const [trusted, setTrusted] = useState(false);
+  const [persistence, setPersistenceState] = useState(false);
   const [available, setAvailable] = useState<boolean>();
   const [database, setDatabase] = useState<Firestore>();
   const [closing, setClosing] = useState(false);
@@ -54,7 +56,17 @@ export function Account() {
 
   useEffect(() => {
     if (!user || !auth || closing) return;
-    setDatabase(journalDatabase(auth.app, trusted));
+    let active = true;
+    void (trusted ? probePersistentStorage() : Promise.resolve(false)).then(
+      (persistent) => {
+        if (!active) return;
+        setPersistenceState(persistent);
+        setDatabase(journalDatabase(auth.app, persistent));
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [auth, user, trusted, closing]);
 
   async function endSession() {
@@ -68,6 +80,7 @@ export function Account() {
     }
     try {
       localStorage.removeItem(trustKey);
+      if (user) localStorage.removeItem(preparationKey(user.uid));
       if (database) {
         await terminate(database);
         if (trusted) await clearIndexedDbPersistence(database);
@@ -99,6 +112,7 @@ export function Account() {
         database={database}
         user={user}
         trusted={trusted}
+        persistent={persistence}
         onSignOut={endSession}
       />
     );
