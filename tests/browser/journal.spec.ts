@@ -201,6 +201,10 @@ test("a starter food can be edited and restored directly from Foods", async ({
   await calories.fill("145");
   await dialogButton(page, "မလုပ်တော့ဘူး").click();
   await expect(dialog(page)).toHaveAccessibleName(foodNames.rice);
+  await navigate(page, "today");
+  await expect(dialog(page)).toHaveCount(0);
+  await navigate(page, "foods");
+  await openRice();
   await editFood.click();
   await expect(calories).toHaveValue("130");
 
@@ -273,6 +277,20 @@ test("a full recipe generates an editable food item for the diary", async ({
             portions: {},
             gramsPerMl: null,
           },
+          ingredients: [
+            {
+              name: "Chicken",
+              grams: 400,
+              nutrients: { kcal: 480, protein: 90 },
+            },
+            {
+              name: "Oil and onion",
+              grams: 80,
+              nutrients: { kcal: 180, protein: 0 },
+            },
+          ],
+          batch: { kcal: 660, protein: 90 },
+          yieldAmount: 500,
           notes: "ချက်ပြီး ၅၀၀ ဂရမ်အတွက် ကျန်တဲ့ဆီ ၁ ဇွန်း ထည့်တွက်ထားပါတယ်။",
         },
       });
@@ -281,7 +299,10 @@ test("a full recipe generates an editable food item for the diary", async ({
 
   await navigate(page, "foods");
   const title = "ချက်နည်းမှ အစားအစာထည့်မယ်";
-  await page.getByRole("link", { name: title, exact: true }).click();
+  await button(page, "အသစ်").click();
+  await page
+    .getByRole("link", { name: "စာသားမှ AI ဖြင့် ခန့်မှန်းမယ်", exact: true })
+    .click();
   await expect(page).toHaveURL(/#recipe-to-food$/);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const input = page.getByLabel("ချက်နည်းအပြည့်အစုံ");
@@ -311,7 +332,9 @@ test("a full recipe generates an editable food item for the diary", async ({
   await expect(calories).toHaveValue("132");
   await calories.fill("140");
   await button(page, "သိမ်းမယ်").click();
-  await expect(page).toHaveURL(/#foods$/);
+  await expect(page).toHaveURL(/#foods\/recipes$/);
+  await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole("button", { name: /^ကြက်သားဟင်း/ }).click();
   await expect(dialog(page)).toHaveAccessibleName("ကြက်သားဟင်း");
   await expect(dialog(page).getByText(/^140 kcal/)).toBeVisible();
 
@@ -384,17 +407,19 @@ test("English covers the app and persists through an offline launch", async ({
     .getByRole("searchbox", { name: "Search foods" })
     .fill("ထမင်း");
   await selectFood(page, "Cooked white rice");
-  await dialog(page).getByLabel("Unit", { exact: true }).selectOption("bottle");
-  await expect(dialog(page).getByRole("alert")).toContainText(
-    "This unit can't be converted",
-  );
+  await expect(
+    dialog(page)
+      .getByLabel("Unit", { exact: true })
+      .locator('option[value="bottle"]'),
+  ).toHaveCount(0);
   await dialog(page).getByLabel("Unit", { exact: true }).selectOption("g");
   await dialogButton(page, "Save entry").click();
   await expect(button(page, "Edit Cooked white rice entry")).toContainText(
     "130 kcal",
   );
 
-  await button(page, "Create a saved meal").click();
+  await button(page, "New").click();
+  await dialogButton(page, "Saved meal").click();
   await expect(
     dialog(page).getByRole("heading", { name: "Saved meal" }),
   ).toBeVisible();
@@ -409,12 +434,14 @@ test("English covers the app and persists through an offline launch", async ({
   await expect(dialog(page)).toHaveAccessibleName("Edit Raw chicken breast");
   await dialogButton(page, "Close").click();
 
-  await button(page, "New recipe").click();
+  await button(page, "New").click();
+  await dialogButton(page, "Recipe").click();
   await expect(
     dialog(page).getByRole("heading", { name: "Recipe yield" }),
   ).toBeVisible();
   await dialogButton(page, "Close").click();
-  await button(page, "Add new").click();
+  await button(page, "New").click();
+  await dialogButton(page, "Ingredient").click();
   await expect(dialog(page).getByLabel("Household unit")).toBeVisible();
   await dialogButton(page, "Close").click();
 
@@ -503,9 +530,12 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await expect(oldRice).toContainText("208 kcal");
 
     await navigate(page, "today");
-    await button(page, "အတွဲ အသစ် သိမ်းမယ်").click();
+    await button(page, "အသစ်").click();
+    await dialogButton(page, "သိမ်းထားတဲ့ အတွဲ").click();
     const template = "ပုံမှန်မနက်စာ";
-    await dialog(page).getByLabel("အမည်", { exact: true }).fill(template);
+    await dialog(page)
+      .getByLabel("အမည် (မြန်မာ)", { exact: true })
+      .fill(template);
     await dialogButton(page, "အစားအစာ ထည့်မယ်").click();
     await dialog(page).getByRole("searchbox").fill("rice");
     await selectFood(page, foodNames.rice);
@@ -552,8 +582,11 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await expect(entry(page, foodNames.rice)).toContainText("416 kcal");
 
     await navigate(page, "foods");
-    await button(page, "အိမ်ချက်နည်း အသစ်").click();
-    await dialog(page).getByLabel("အမည်", { exact: true }).fill("ထမင်းနဲ့ သံလွင်ဆီ");
+    await button(page, "အသစ်").click();
+    await dialogButton(page, "အိမ်ချက်နည်း").click();
+    await dialog(page)
+      .getByLabel("အမည် (မြန်မာ)", { exact: true })
+      .fill("ထမင်းနဲ့ သံလွင်ဆီ");
     for (const [query, name] of [
       ["rice", foodNames.rice],
       ["olive oil", "သံလွင်ဆီ"],
@@ -667,7 +700,7 @@ test("two devices reconnect in reverse order, keep distinct entries once and res
   }
 });
 
-test("Burmese text and the logger fit mobile and desktop, with a recoverable incompatible unit", async ({
+test("Burmese text and the logger fit mobile and desktop, with only convertible units", async ({
   page,
   browserName,
 }) => {
@@ -681,10 +714,11 @@ test("Burmese text and the logger fit mobile and desktop, with a recoverable inc
   await dialog(page).getByLabel("ပရိုတင်း (g)", { exact: true }).fill("28");
   await dialogButton(page, "သိမ်းမယ်").click();
   await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("၀.၅");
-  await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("ml");
-  await expect(dialog(page).getByRole("alert")).toContainText(
-    "ဒီယူနစ်ကို ပြောင်းတွက်လို့မရသေးပါ",
-  );
+  await expect(
+    dialog(page)
+      .getByLabel("ယူနစ်", { exact: true })
+      .locator('option[value="ml"]'),
+  ).toHaveCount(0);
   await expect(dialog(page).getByLabel("ပမာဏ", { exact: true })).toHaveValue(
     "၀.၅",
   );
@@ -781,9 +815,11 @@ test("weekly menu saves a Burmese dish, swaps slots, and opens diary logging onl
   context,
 }) => {
   await authenticate(page, `week-${crypto.randomUUID()}@example.test`, true);
-  await navigate(page, "week");
+  await navigate(page, "settings");
   await page.getByLabel("စားစဉ်အတွက် အချိန်ဇုန်").fill("Asia/Bangkok");
   await button(page, "သိမ်းမယ်").click();
+  await expect(button(page, "သိမ်းမယ်")).toBeHidden();
+  await navigate(page, "week");
   const edit = page.getByRole("button", { name: /^စားစဉ် ပြင်မယ် ·/ });
   await expect(edit).toHaveCount(28);
   await edit.nth(1).click();
@@ -894,11 +930,119 @@ test("the connector consent page links the signed-in account and can disconnect 
       (tool: { name: string }) => tool.name,
     ),
   ).toEqual(["get_week_menu", "find_menu_templates"]);
-  await page.goto(`${origin}/#week`);
+  await page.goto(`${origin}/#settings`);
   await button(page, "ChatGPT ချိတ်ဆက်မှု ဖြုတ်မယ်").click();
   await expect(button(page, "ChatGPT ချိတ်ဆက်မှု ဖြုတ်မယ်")).toBeHidden();
   const revoked = await page.request.post(`${origin}/mcp`, {
     headers: { Authorization: `Bearer ${grant.access_token}` },
   });
   expect(revoked.status()).toBe(401);
+});
+
+test("seven ingredients survive reload and one serving contributes to the menu goal", async ({
+  page,
+}) => {
+  await authenticate(page, `seven-${crypto.randomUUID()}@example.test`, true);
+  await page.evaluate(() => localStorage.setItem("sarhmat-language", "en"));
+  await page.reload();
+  await button(page, "New").click();
+  await dialogButton(page, "Recipe").click();
+  await dialog(page).getByLabel("Name (Burmese)").fill("ထမင်း");
+  await dialog(page).getByLabel("English name").fill("Seven ingredients");
+  for (let i = 0; i < 7; i++) {
+    await dialogButton(page, "Add ingredient").click();
+    await dialog(page).getByRole("searchbox").fill("rice");
+    await selectFood(page, "Cooked white rice");
+    await dialog(page).getByLabel("Amount", { exact: true }).nth(i).fill("120");
+  }
+  await dialog(page).getByLabel("Total number of servings").fill("3");
+  await dialogButton(page, "Save").click();
+  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await page.goto("/#foods/recipes");
+  await page.getByRole("button", { name: /^Seven ingredients/ }).click();
+  await expect(
+    dialog(page).locator("p").filter({ hasText: "Whole recipe" }),
+  ).toContainText("1,092 kcal");
+  await expect(
+    dialog(page).locator("p").filter({ hasText: "Per serving" }),
+  ).toContainText("364 kcal");
+  await dialogButton(page, "Edit recipe").click();
+  await expect(dialog(page).getByLabel("Amount", { exact: true })).toHaveCount(
+    7,
+  );
+  await navigate(page, "settings");
+  await expect(dialog(page)).toHaveCount(0);
+  await page.getByLabel("Hide breakfast slots").check();
+  await page.getByLabel("Planning time zone").fill("Asia/Bangkok");
+  await button(page, "Save").click();
+  await expect(button(page, "Save")).toBeHidden();
+  await navigate(page, "week");
+  const edit = page.getByRole("button", { name: /^Edit slot/ });
+  await expect(page.locator(".menu-slot")).toHaveCount(21);
+  await edit.first().click();
+  const recipeOption = dialog(page)
+    .locator("option")
+    .filter({ hasText: "Seven ingredients" });
+  const option = await recipeOption.getAttribute("value");
+  expect(option).toBeTruthy();
+  await dialog(page)
+    .getByRole("combobox")
+    .selectOption(option ?? "");
+  await dialogButton(page, "Save").click();
+  const firstDay = page.locator("section.settings-card").first();
+  await expect(firstDay.locator(".menu-slot").first()).toContainText(
+    "364 kcal",
+  );
+  await expect(firstDay.locator("p").first()).toContainText("364 kcal");
+  await expect(firstDay.locator("p").first()).toContainText("/ 130");
+});
+
+test("USDA selection fills an ingredient and keeps its source after saving", async ({
+  page,
+}) => {
+  await authenticate(page, `usda-${crypto.randomUUID()}@example.test`, true);
+  await page.evaluate(() => localStorage.setItem("sarhmat-language", "en"));
+  await page.reload();
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      typeof input === "string" && input.endsWith("/searchUsdaFoods")
+        ? Promise.resolve(
+            Response.json({
+              result: [
+                {
+                  fdcId: 2646170,
+                  description: "Chicken, breast, boneless, skinless, raw",
+                  kcal: 112,
+                  protein: 22.5,
+                },
+              ],
+            }),
+          )
+        : original(input, init);
+  });
+  await navigate(page, "foods");
+  await button(page, "New").click();
+  await dialogButton(page, "Ingredient").click();
+  await dialog(page)
+    .getByRole("combobox", { name: /^Source/ })
+    .selectOption("composition");
+  await dialog(page)
+    .getByLabel("Food name for USDA search")
+    .fill("chicken breast");
+  await dialogButton(page, "Search USDA FoodData Central").click();
+  await dialog(page)
+    .getByRole("button", { name: /FDC 2646170/ })
+    .click();
+  await expect(dialog(page).getByLabel("Calories (kcal)")).toHaveValue("112");
+  await expect(dialog(page).getByLabel("Protein (g)")).toHaveValue("22.5");
+  await dialogButton(page, "Save").click();
+  await page
+    .getByRole("button", { name: /^Chicken, breast, boneless/ })
+    .click();
+  await expect(dialog(page)).toContainText("Per 100 g");
+  await dialogButton(page, "Edit food").click();
+  await expect(dialog(page).getByLabel("Source details")).toHaveValue(
+    /FDC 2646170/,
+  );
 });

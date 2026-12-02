@@ -11,10 +11,16 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
   writeBatch,
 } from "firebase/firestore";
+import {
+  journalCollection,
+  readJournal,
+  writeJournal,
+} from "../src/data/firestore-journal.ts";
 import { starterFoods } from "../src/domain/catalogue.ts";
 import { entryFor } from "../src/domain/journal.ts";
 import type { Food } from "../src/domain/nutrition.ts";
@@ -153,6 +159,60 @@ test("personal labels, preferences, saved meals and recipes pass with valid zero
       ),
       record.kind,
     );
+  }
+});
+
+test("a thirty-ingredient bilingual recipe persists atomically and reloads in order", async () => {
+  const uid = crypto.randomUUID();
+  const db = doc(
+    environment.authenticatedContext(uid).firestore(),
+    "probe/example",
+  ).firestore;
+  const items = Array.from({ length: 30 }, (_, i) => ({
+    foodId: starterFoods[0].id,
+    portion: { unit: "g" as const, amount: i + 1 },
+  }));
+  const yieldInfo = { method: "servings" as const, amount: 3 };
+  const food = recipeBasis(items, starterFoods, yieldInfo, {
+    id: "curry",
+    name: "ဟင်း",
+    english: "Curry",
+    revision: "v2",
+  });
+  assert.ok(food);
+  const recipe = {
+    id: food.id,
+    name: food.name,
+    english: food.english,
+    items,
+    yield: yieldInfo,
+    food,
+  };
+  const save = (value: typeof recipe) =>
+    writeJournal(
+      db,
+      uid,
+      [{ collection: "recipes", id: food.id, value }],
+      crypto.randomUUID(),
+      true,
+    );
+  const read = async () =>
+    readJournal((await getDocs(journalCollection(db, uid))).docs).recipes[0];
+  await assertSucceeds(save(recipe));
+  assert.deepEqual(await read(), recipe);
+  await assertFails(
+    save({
+      ...recipe,
+      items: items.map((row, i) =>
+        i === 29 ? { ...row, portion: { ...row.portion, amount: -1 } } : row,
+      ),
+    }),
+  );
+  assert.deepEqual(await read(), recipe);
+  for (const size of [7, 6, 1]) {
+    const shorter = { ...recipe, items: items.slice(0, size) };
+    await assertSucceeds(save(shorter));
+    assert.deepEqual(await read(), shorter);
   }
 });
 

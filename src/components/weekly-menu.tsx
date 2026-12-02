@@ -2,12 +2,25 @@ import { doc, type Firestore, onSnapshot } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { callFunction } from "@/data/call-function";
 import {
+  currentFoods,
   diaryDateLabel,
+  goalOn,
   type JournalData,
   type Meal,
   meals,
+  preferences,
 } from "@/domain/journal";
-import { parseAmount, type Quantity } from "@/domain/nutrition";
+import {
+  calculate,
+  type Display,
+  displayNumber,
+  type Food,
+  type Nutrients,
+  parseAmount,
+  type Quantity,
+  totalNutrients,
+} from "@/domain/nutrition";
+import { resolvePlan } from "@/domain/plans";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { addDays, todayInZone, weekOf } from "../../functions/menu-calendar.js";
@@ -23,7 +36,7 @@ type Props = {
   database: Firestore;
   uid: string;
   offline: boolean;
-  templates: Pick<JournalData, "meals" | "recipes">;
+  templates: JournalData;
   onLog: (date: string, meal: Meal, item: Item) => void;
 };
 const empty: Week = { revision: 0, slots: {} };
@@ -54,8 +67,53 @@ function useAccountDocument<T>(database: Firestore, path: string) {
 }
 
 export function WeeklyMenu(props: Props) {
-  const { uid, database, offline } = props;
+  const { uid, database } = props;
   const { t } = useLanguage();
+  const setting = useAccountDocument<{ timeZone: string }>(
+    database,
+    `users/${uid}/settings/planning`,
+  );
+  const zone = setting?.value?.timeZone;
+  const [selected, setSelected] = useState<string>();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = zone && todayInZone(zone, now);
+  if (!setting) return <output>{t("menuLoading")}</output>;
+  if (setting.failed) return <p role="alert">{t("readFailed")}</p>;
+  if (!zone && setting.cached) return <output>{t("menuUnknown")}</output>;
+  if (!today)
+    return (
+      <a className="secondary" href="#settings">
+        {t("setMenuZone")}
+      </a>
+    );
+  return (
+    <WeekView
+      key={selected ?? weekOf(today)}
+      {...props}
+      today={today}
+      start={selected ?? weekOf(today)}
+      navigate={setSelected}
+    />
+  );
+}
+
+export function PlanningSettings({
+  database,
+  uid,
+  offline,
+  hideBreakfast,
+  changeBreakfast,
+}: Pick<Props, "uid" | "database" | "offline"> & {
+  hideBreakfast: boolean;
+  changeBreakfast: (hide: boolean) => void;
+}) {
+  const { t } = useLanguage();
+  const [hidden, setHidden] = useState(hideBreakfast);
+  useEffect(() => setHidden(hideBreakfast), [hideBreakfast]);
   const setting = useAccountDocument<{ timeZone: string }>(
     database,
     `users/${uid}/settings/planning`,
@@ -64,20 +122,23 @@ export function WeeklyMenu(props: Props) {
   const [input, setInput] = useState<string>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<string>();
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = zone && todayInZone(zone, now);
   const suggestedZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneValue = input ?? zone ?? suggestedZone;
   if (!setting) return <output>{t("menuLoading")}</output>;
   if (setting.failed) return <p role="alert">{t("readFailed")}</p>;
-  if (!zone && setting.cached) return <output>{t("menuUnknown")}</output>;
   return (
     <div className="stack">
+      <label>
+        <input
+          type="checkbox"
+          checked={hidden}
+          onChange={(e) => {
+            setHidden(e.target.checked);
+            changeBreakfast(e.target.checked);
+          }}
+        />{" "}
+        {t("hideBreakfast")}
+      </label>
       <form
         className="actions"
         onSubmit={async (event) => {
@@ -129,15 +190,6 @@ export function WeeklyMenu(props: Props) {
           />
         ))}
       </div>
-      {today && (
-        <WeekView
-          key={selected ?? weekOf(today)}
-          {...props}
-          today={today}
-          start={selected ?? weekOf(today)}
-          navigate={setSelected}
-        />
-      )}
     </div>
   );
 }
@@ -156,7 +208,7 @@ function WeekView({
   start: string;
   navigate: (week?: string) => void;
 }) {
-  const { t, language, labels } = useLanguage();
+  const { t, language, labels, foodName } = useLanguage();
   const data = useAccountDocument<Week>(
     database,
     `users/${uid}/weeklyMenus/${start}`,
@@ -165,7 +217,33 @@ function WeekView({
   const week = data?.value ?? empty;
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const cached = offline || data?.cached;
+  const foods = currentFoods(templates.foods, templates.recipes);
+  const display = preferences(templates);
   const unknown = !data?.value && data?.cached;
+  const plannedDays = days.map((date) => {
+    const goal = goalOn(templates.goals, date);
+    const slots = meals
+      .filter((meal) => !(display.hideBreakfast && meal === "breakfast"))
+      .map((meal) => {
+        const item = week.slots[`${date}_${meal}`];
+        const template =
+          item && item.kind !== "dish"
+            ? (item.kind === "meal" ? templates.meals : templates.recipes).find(
+                (r) => r.id === item.templateId,
+              )
+            : undefined;
+        return {
+          meal,
+          item,
+          name: template ? foodName(template) : item?.name,
+          nutrients: item ? slotNutrients(item, templates, foods) : undefined,
+        };
+      });
+    const total = sumPlanned(
+      slots.flatMap((s) => (s.nutrients ? [s.nutrients] : [])),
+    );
+    return { date, goal, slots, total };
+  });
   return (
     <>
       <div className="actions">
@@ -199,49 +277,75 @@ function WeekView({
       ) : (
         <>
           {cached && <output>{t("menuOffline")}</output>}
-          {days.map((date) => (
-            <section className="settings-card" key={date}>
-              <h3>
-                {diaryDateLabel(date, language)} {date === today && t("today")}
-              </h3>
-              {meals.map((meal) => {
-                const item = week.slots[`${date}_${meal}`];
-                return (
-                  <div className="menu-slot" key={meal}>
-                    <span>
-                      <strong>{labels.meals[meal]}</strong>
-                      <br />
-                      {item?.name ?? t("menuOpen")}
-                      {item?.kind === "recipe" &&
-                        ` · ${item.portion.amount} ${labels.units[item.portion.unit]}`}
-                    </span>
-                    <div className="actions">
-                      {item && (
+          <p className="callout">
+            <strong>{t("plannedWeek")}</strong> ·{" "}
+            <MenuNutrition
+              value={sumPlanned(plannedDays.map((day) => day.total))}
+              goal={sumPlanned(plannedDays.map((day) => day.goal))}
+              display={display}
+              period="weeklyGoalBasis"
+            />
+          </p>
+          {plannedDays.map(({ date, goal, slots, total }) => {
+            return (
+              <section className="settings-card" key={date}>
+                <h3>
+                  {diaryDateLabel(date, language)}{" "}
+                  {date === today && t("today")}
+                </h3>
+                <p>
+                  <strong>{t("plannedDay")}</strong> ·{" "}
+                  <MenuNutrition value={total} goal={goal} display={display} />
+                </p>
+                {slots.map(({ meal, item, name, nutrients }) => {
+                  return (
+                    <div className="menu-slot" key={meal}>
+                      <span>
+                        <strong>{labels.meals[meal]}</strong>
+                        <br />
+                        {name ?? t("menuOpen")}
+                        {item?.kind === "recipe" &&
+                          ` · ${item.portion.amount} ${labels.units[item.portion.unit]}`}
+                        {nutrients && (
+                          <>
+                            <br />
+                            <MenuNutrition
+                              value={nutrients}
+                              goal={goal}
+                              display={display}
+                            />
+                          </>
+                        )}
+                      </span>
+                      <div className="actions">
+                        {item && (
+                          <button
+                            type="button"
+                            className="link-button"
+                            aria-label={`${t("menuLog")} · ${name} · ${labels.meals[meal]} · ${date}`}
+                            onClick={() => onLog(date, meal, item)}
+                          >
+                            {t("menuLog")}
+                          </button>
+                        )}
                         <button
+                          className="secondary"
                           type="button"
-                          className="link-button"
-                          onClick={() => onLog(date, meal, item)}
+                          disabled={cached}
+                          aria-label={`${t("menuEdit")} · ${date} · ${labels.meals[meal]}`}
+                          onClick={() =>
+                            setEditing({ slot: { date, meal }, week })
+                          }
                         >
-                          {t("menuLog")}
+                          {t("menuEdit")}
                         </button>
-                      )}
-                      <button
-                        className="secondary"
-                        type="button"
-                        disabled={cached}
-                        aria-label={`${t("menuEdit")} · ${date} · ${labels.meals[meal]}`}
-                        onClick={() =>
-                          setEditing({ slot: { date, meal }, week })
-                        }
-                      >
-                        {t("menuEdit")}
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </section>
-          ))}
+                  );
+                })}
+              </section>
+            );
+          })}
         </>
       )}
       {editing && (
@@ -256,6 +360,63 @@ function WeekView({
         />
       )}
     </>
+  );
+}
+
+const unknownNutrition: Nutrients = { kcal: null, protein: null };
+function sumPlanned(rows: Nutrients[]): Nutrients {
+  const sum = totalNutrients(rows);
+  return {
+    kcal: sum.unknownKcal ? null : sum.kcal,
+    protein: sum.unknownProtein ? null : sum.protein,
+  };
+}
+
+function slotNutrients(
+  item: Item,
+  templates: Props["templates"],
+  foods: Food[],
+): Nutrients {
+  if (item.kind === "recipe") {
+    const recipe = templates.recipes.find((r) => r.id === item.templateId);
+    return (
+      (recipe && calculate(recipe.food, item.portion)?.nutrients) ||
+      unknownNutrition
+    );
+  }
+  if (item.kind === "meal") {
+    const meal = templates.meals.find((m) => m.id === item.templateId);
+    if (meal)
+      return sumPlanned(
+        resolvePlan(meal.items, foods).map(
+          (row) => row.calculation?.nutrients ?? unknownNutrition,
+        ),
+      );
+  }
+  return unknownNutrition;
+}
+
+function MenuNutrition({
+  period = "dailyGoalBasis",
+  value,
+  goal,
+  display,
+}: {
+  value: Nutrients;
+  goal: Nutrients;
+  period?: "dailyGoalBasis" | "weeklyGoalBasis";
+  display: Display;
+}) {
+  const { t } = useLanguage();
+  return (
+    <span className="macro">
+      {displayNumber(value.kcal, display.kcal)}
+      {goal.kcal !== null && ` / ${displayNumber(goal.kcal, display.kcal)}`}{" "}
+      kcal · {displayNumber(value.protein, display.protein)} /{" "}
+      {displayNumber(goal.protein, display.protein)} {t("gramsProtein")} ·{" "}
+      {t(period)}
+      {(value.kcal === null || value.protein === null) && ` · ${t("unknown")}`}
+    </span>
   );
 }
 
@@ -278,7 +439,7 @@ function SlotEditor({
   stale: boolean;
   onClose: () => void;
 }) {
-  const { t, labels } = useLanguage();
+  const { t, labels, foodName } = useLanguage();
   const original = week.slots[`${slot.date}_${slot.meal}`];
   const hasTemplate =
     original?.kind === "meal"
@@ -374,12 +535,12 @@ function SlotEditor({
             <option value="dish">{t("menuDish")}</option>
             {templates.meals.map((m) => (
               <option key={m.id} value={`meal/${m.id}`}>
-                {t("savedMeal")} · {m.name}
+                {t("savedMeal")} · {foodName(m)}
               </option>
             ))}
             {templates.recipes.map((r) => (
               <option key={r.id} value={`recipe/${r.id}`}>
-                {t("recipe")} · {r.name}
+                {t("recipe")} · {foodName(r)}
               </option>
             ))}
             {original && <option value="clear">{t("menuClear")}</option>}
@@ -420,7 +581,14 @@ function SlotEditor({
               <option value="">—</option>
               {days.flatMap((date) =>
                 meals
-                  .filter((meal) => meal !== slot.meal || date !== slot.date)
+                  .filter(
+                    (meal) =>
+                      !(
+                        meal === "breakfast" &&
+                        preferences(templates).hideBreakfast
+                      ) &&
+                      (meal !== slot.meal || date !== slot.date),
+                  )
                   .map((meal) => {
                     const key = `${date}_${meal}`;
                     return (

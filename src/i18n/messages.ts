@@ -17,6 +17,48 @@ export const appMetadata = {
 } satisfies Record<Language, Record<string, string>>;
 
 export const messages = {
+  plannedWeek: { my: "တစ်ပတ်စာ စားစဉ်စုစုပေါင်း", en: "Planned week total" },
+  weeklyGoalBasis: { my: "တစ်ပတ်စာ ပန်းတိုင်နှင့် နှိုင်းယှဉ်ထားသည်", en: "of weekly goal" },
+  searching: { my: "ရှာနေပါတယ်…", en: "Searching…" },
+  usdaFailed: {
+    my: "USDA မှာ ရှာမရသေးပါ။ ထပ်စမ်းပါ။",
+    en: "USDA search is unavailable. Try again.",
+  },
+  usdaOffline: {
+    my: "USDA မှာ ရှာဖို့ အင်တာနက် ချိတ်ပါ။",
+    en: "Connect to search USDA.",
+  },
+  usdaSearch: {
+    my: "USDA FoodData Central မှာ ရှာမယ်",
+    en: "Search USDA FoodData Central",
+  },
+  usdaQuery: {
+    my: "အစားအစာအမည် (USDA ရှာဖွေရန်)",
+    en: "Food name for USDA search",
+  },
+  plannedDay: { my: "တစ်နေ့တာ စားစဉ်စုစုပေါင်း", en: "Planned day total" },
+  dailyGoalBasis: { my: "တစ်နေ့တာ ပန်းတိုင်နှင့် နှိုင်းယှဉ်ထားသည်", en: "of daily goal" },
+  setMenuZone: {
+    my: "ဆက်တင်များထဲမှာ စားစဉ်အတွက် စံတော်ချိန် သတ်မှတ်ပါ",
+    en: "Set your planning time zone in Settings",
+  },
+  hideBreakfast: { my: "မနက်စာ အကွက်ကို ဖျောက်ထားမယ်", en: "Hide breakfast slots" },
+  menuSettings: { my: "စားစဉ် ဆက်တင်များ", en: "Menu settings" },
+  planLimit: {
+    my: "အများဆုံး {count} မျိုး ထည့်လို့ရပါတယ်။",
+    en: "You can add up to {count} items.",
+  },
+  nameMy: { my: "အမည် (မြန်မာ)", en: "Name (Burmese)" },
+  perServing: { my: "တစ်နပ်စာ", en: "Per serving" },
+  perQuantity: { my: "{amount} {unit} လျှင်", en: "Per {amount} {unit}" },
+  searchMeals: { my: "အတွဲ ရှာမယ်", en: "Search meals" },
+  recentUsed: { my: "နောက်ဆုံး သုံးထားတာ", en: "Recently used" },
+  sortBy: { my: "စီစဉ်ပုံ", en: "Sort by" },
+  aiFromText: { my: "စာသားမှ AI ဖြင့် ခန့်မှန်းမယ်", en: "AI from text" },
+  meals: { my: "အစားအစာအတွဲများ", en: "Meals" },
+  recipes: { my: "ချက်နည်းများ", en: "Recipes" },
+  ingredient: { my: "ပါဝင်ပစ္စည်း", en: "Ingredient" },
+  createNew: { my: "အသစ်", en: "New" },
   language: { my: "ဘာသာစကား", en: "Language" },
   accountHeroTitle: { my: "နေ့စဉ် စားသောက်မှတ်တမ်း", en: "Your daily food diary" },
   accountHeroDetail: {

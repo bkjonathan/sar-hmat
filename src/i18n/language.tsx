@@ -7,7 +7,6 @@ import {
   useEffect,
   useState,
 } from "react";
-import type { Food } from "@/domain/nutrition";
 import { labels } from "./labels";
 import {
   appMetadata,
@@ -70,7 +69,7 @@ export function useLanguage() {
       : text;
   }
 
-  function foodName(food: Food) {
+  function foodName(food: { name: string; english?: string }) {
     return language === "en" && food.english ? food.english : food.name;
   }
 

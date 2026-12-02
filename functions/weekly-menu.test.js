@@ -3,6 +3,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { menuTools } from "./menu-mcp.js";
+import { partId } from "./plan-parts.js";
 import {
   accountRef,
   applyChanges,
@@ -97,6 +98,35 @@ test(
         items: [{ foodId: "rice", portion: { amount: 100, unit: "g" } }],
       },
     });
+    const rows = Array.from({ length: 7 }, (_, i) => ({
+      foodId: "rice",
+      portion: { amount: i + 1, unit: "g" },
+    }));
+    const journal = owner.collection("journal");
+    const batch = owner.firestore.batch();
+    const writeId = crypto.randomUUID();
+    const parent = "meals~dinner";
+    batch.set(journal.doc(parent), {
+      kind: "meals",
+      id: "dinner",
+      deleted: false,
+      writeId,
+      partCount: 2,
+      value: {
+        id: "dinner",
+        name: "ညစာအတွဲ",
+        english: "Dinner sampler",
+        items: [],
+      },
+    });
+    for (const index of [1, 2])
+      batch.set(journal.doc(partId(parent, index)), {
+        parent,
+        index,
+        writeId,
+        items: rows.slice((index - 1) * 6, index * 6),
+      });
+    await batch.commit();
     const writer = await clientFor(uid, [
       "templates:read",
       "menu:read",
@@ -109,6 +139,11 @@ test(
         arguments: { query: "egg" },
       });
       assert.equal(templates.structuredContent.matches[0].id, "lunch");
+      const bilingual = await writer.callTool({
+        name: "find_menu_templates",
+        arguments: { query: "sampler" },
+      });
+      assert.deepEqual(bilingual.structuredContent.matches[0].portions, rows);
       const first = request([
         set,
         {

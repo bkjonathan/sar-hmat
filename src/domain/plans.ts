@@ -1,18 +1,24 @@
+import { maxPlanParts, planPartSize } from "../../functions/plan-parts.js";
 import {
   calculate,
   type Food,
   type Quantity,
   totalNutrients,
 } from "./nutrition.ts";
-
-export const maxPlanItems = 6;
+export const maxPlanItems = maxPlanParts * planPartSize;
 export const recipeSourceDetail = "ပါဝင်ပစ္စည်းများနှင့် ချက်ပြီးရရှိသည့် ပမာဏ";
 export type PlanItem = { foodId: string; portion: Quantity };
-export type SavedMeal = { id: string; name: string; items: PlanItem[] };
+export type SavedMeal = {
+  id: string;
+  name: string;
+  english?: string;
+  items: PlanItem[];
+};
 export type RecipeYield = { method: "servings" | "weight"; amount: number };
 export type Recipe = {
   id: string;
   name: string;
+  english?: string;
   items: PlanItem[];
   yield: RecipeYield;
   food: Food;
@@ -36,7 +42,7 @@ export function recipeBasis(
   items: readonly PlanItem[],
   foods: readonly Food[],
   yieldInfo: RecipeYield,
-  metadata: Pick<Food, "id" | "name" | "revision">,
+  metadata: Pick<Food, "id" | "name" | "revision"> & { english?: string },
 ): Food | null {
   const resolved = resolvePlan(items, foods);
   if (
@@ -53,8 +59,8 @@ export function recipeBasis(
     ),
   );
   return {
-    ...metadata,
     english: "",
+    ...metadata,
     aliases: [],
     preparation: "cooked",
     portions: {},

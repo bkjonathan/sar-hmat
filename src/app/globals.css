@@ -1461,8 +1461,8 @@ summary {
   .page-tools {
     justify-content: start;
   }
-  .page-add {
-    max-width: 46%;
+  .page-heading {
+    flex-wrap: wrap;
   }
   .entry-button {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
@@ -1534,4 +1534,8 @@ summary {
 .menu-slot > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.library-sort {
+  max-width: 16rem;
 }

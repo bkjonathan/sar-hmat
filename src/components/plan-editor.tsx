@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { entryFor, type Meal, meals } from "@/domain/journal";
 import {
+  availableUnits,
   type Display,
   type Food,
   parseAmount,
+  suggestedAmount,
   type Unit,
 } from "@/domain/nutrition";
 import {
@@ -35,8 +37,10 @@ export function PlanEditor({
   onClose,
   onSave,
   onRemove,
+  defaultMeal,
 }: {
   view: PlanDraft;
+  defaultMeal: Meal;
   foods: readonly Food[];
   display: Display;
   onClose: () => void;
@@ -60,6 +64,7 @@ export function PlanEditor({
     ? foods.filter((food) => food.source.kind !== "recipe")
     : foods;
   const [name, setName] = useState(view.record?.name ?? "");
+  const [english, setEnglish] = useState(view.record?.english ?? "");
   const [rows, setRows] = useState<DraftRow[]>(() =>
     (view.record?.items ?? []).map((item, index) => ({
       key: String(index),
@@ -76,7 +81,7 @@ export function PlanEditor({
     String(initialYield?.amount ?? ""),
   );
   const [meal, setMeal] = useState<Meal>(
-    view.kind === "log" ? (view.meal ?? "breakfast") : "breakfast",
+    view.kind === "log" ? (view.meal ?? defaultMeal) : defaultMeal,
   );
   const [error, setError] = useState<Message>();
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -90,18 +95,14 @@ export function PlanEditor({
     isRecipe && items.length === rows.length
       ? recipeBasis(items, available, yieldInfo, {
           name: name.trim(),
+          english: english.trim(),
           id: "",
           revision: "",
         })
       : null;
 
   function choose(food: Food) {
-    const amount =
-      food.source.kind === "recipe"
-        ? food.reference.unit === "piece"
-          ? 1
-          : Math.min(100, food.reference.amount)
-        : food.reference.amount;
+    const amount = suggestedAmount(food);
     const row = {
       key: choosing ?? "",
       id: food.id,
@@ -138,13 +139,16 @@ export function PlanEditor({
     if (view.kind === "log") {
       const entries = resolved.flatMap(({ food, portion }) => {
         const entry = food && entryFor(view.date, meal, food, portion);
-        return entry ? [entry] : [];
+        return entry ? [{ ...entry, savedMealId: view.record.id }] : [];
       });
       if (entries.length === items.length) onSave({ type: "log", entries });
       return;
     }
     if (view.kind === "meal") {
-      onSave({ type: "meal", meal: { id, name: name.trim(), items } });
+      onSave({
+        type: "meal",
+        meal: { id, name: name.trim(), english: english.trim(), items },
+      });
       return;
     }
     if (!basis) {
@@ -156,6 +160,7 @@ export function PlanEditor({
       recipe: {
         id,
         name: name.trim(),
+        english: english.trim(),
         items,
         yield: yieldInfo,
         food: { ...basis, id, revision: crypto.randomUUID() },
@@ -166,7 +171,11 @@ export function PlanEditor({
   return (
     <Panel
       title={
-        isRecipe ? t("recipe") : logging ? view.record.name : t("savedMeal")
+        isRecipe
+          ? t("recipe")
+          : logging
+            ? foodName(view.record)
+            : t("savedMeal")
       }
       onClose={onClose}
     >
@@ -180,11 +189,21 @@ export function PlanEditor({
         <div className="panel-body stack">
           {!logging && (
             <label className="field">
-              {t("name")}
+              {t("nameMy")}
               <input
                 value={name}
                 maxLength={160}
                 onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+          )}
+          {!logging && (
+            <label className="field">
+              {t("englishName")}
+              <input
+                maxLength={160}
+                value={english}
+                onChange={(e) => setEnglish(e.target.value)}
               />
             </label>
           )}
@@ -241,6 +260,7 @@ export function PlanEditor({
                   </button>
                 </div>
                 <QuantityFields
+                  choices={food ? availableUnits(food) : [row.unit]}
                   value={row.amount}
                   unit={row.unit}
                   onChange={(amount) => change(row, { amount })}
@@ -271,12 +291,15 @@ export function PlanEditor({
             <button
               type="button"
               className="secondary"
-              disabled={rows.length === maxPlanItems}
+              disabled={rows.length >= maxPlanItems}
               onClick={() => setChoosing("new")}
             >
               <Icon name="plus" />
               {isRecipe ? t("addIngredient") : t("addFood")}
             </button>
+          )}
+          {rows.length >= maxPlanItems && (
+            <output>{t("planLimit", { count: String(maxPlanItems) })}</output>
           )}
           {isRecipe && (
             <section className="subsection stack">

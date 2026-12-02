@@ -44,7 +44,7 @@ The unit tests cover the breakfast, rice, recipe and half-bottle fixtures, inclu
 
 The starter foods in [src/domain/catalogue.ts](src/domain/catalogue.ts) use USDA FoodData Central SR Legacy records. Each seed includes a record ID, preparation, source link, reference basis and revision. Keep the food ID stable across corrections and change its revision when the reference values or equivalents change. Use a new ID for a distinct preparation or product. Add household portions only when the source supports the equivalence. The released rice uses the USDA 158 g cup. The test fixture uses 160 g and the personal override test changes it to 180 g. [USDA FoodData Central](https://fdc.nal.usda.gov/)
 
-Each diary entry stores its original food name, provenance, revision, reference basis, serving conversion and unrounded nutrients. Changing a label, portion, or recipe affects future logs. Editing the amount in an old entry uses its captured basis. The editor previews an explicit update to current values when available. Display precision affects rendering. A dated target applies until a newer target takes effect. Saved meals and recipe templates support up to six items. Saved meal copies resolve current food values before logging.
+Each diary entry stores its original food name, provenance, revision, reference basis, serving conversion and unrounded nutrients. Changing a label, portion, or recipe affects future logs. Editing the amount in an old entry uses its captured basis. The editor previews an explicit update to current values when available. Display precision affects rendering. A dated target applies until a newer target takes effect. Saved meals and recipe templates support up to 30 items. Saved meal copies resolve current food values before logging.
 
 Firestore stores each independently editable record beneath its account UID. A batch saves all items in a logged meal atomically. Distinct entries retain their own IDs. On the same record, the last write accepted by Firestore wins, including a deletion. The diary date is stored as a local calendar date independently of creation and modification timestamps. The status shows when a change is visible in the local cache and when the server acknowledges it. On a trusted device, a queued change can be recovered after reopening the app even if Firestore rejects it on reconnect. Recovery uses browser storage and coordination between tabs. The app reports when recovery storage is unavailable. Shared-device sessions use an in-memory diary cache. Sign-out waits for queued writes and attempts to clear the persistent cache when enabled.
 
@@ -64,11 +64,15 @@ The Gemini callables run in Singapore (`asia-southeast1`). If Firebase reports t
 npx firebase functions:artifacts:setpolicy --location asia-southeast1 --days 30 --project production
 ```
 
+## USDA food search
+
+In **+ New → Ingredient**, select **Food composition database**, search USDA FoodData Central in English, and choose a result to fill the per-100-g values and source. The callable uses the server secret `USDA_API_KEY`. Set it with `npx firebase functions:secrets:set USDA_API_KEY --project production` before deployment. For emulator testing, add the key to `functions/.secret.local`. [FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/)
+
 ## AI food suggestions
 
 In **Log food → Add a new food**, enter a food name in Burmese or English and choose **Fill with AI**. Review the estimated values and edit the fields before saving. Only the typed food name goes to Gemini. Foods can still be entered manually offline.
 
-In **Foods → Recipe to food**, paste the recipe with ingredient amounts, including oil and sauces, the preparation method, and the finished weight or volume if available. Gemini receives the recipe text and selected language. Review the estimated calories and protein per 100 g or 100 ml, check the notes about oil and yield, and save the food item to use in the diary.
+In **+ New → AI from text**, paste the recipe with ingredient amounts, including oil and sauces, the preparation method, and the finished weight or volume if available. Gemini receives the recipe text and selected language. The server calculates each ingredient’s contribution from its edible weight and nutrients per 100 g, sums the batch, and divides by the finished yield. Review the ingredients and the estimated calories and protein per 100 g or 100 ml, check the notes about oil and yield, and save the food item to use in the diary.
 
 For local AI testing, create `functions/.secret.local` with `GEMINI_API_KEY` set to a [Google AI Studio key](https://aistudio.google.com/apikey). Stop the existing emulators and start Auth, Firestore, and Functions together. Add `hosting` to the `--only` list to serve the static build on port 5052.
 
@@ -85,7 +89,7 @@ npx firebase functions:secrets:set GEMINI_API_KEY --project production
 
 ## Weekly menus
 
-Open **Menu** (`/#week`) and save your planning time zone. Pick a slot to enter a dish, choose a saved meal or set a recipe portion. You can clear a slot or swap it with another slot in that week. **Log this meal** opens the diary editor for the planned date and meal. The diary updates when you save the entry.
+Save your planning time zone in **Settings**, then open **Menu** (`/#week`). Pick a slot to enter a dish, choose a saved meal or set a recipe portion. You can clear a slot or swap it with another slot in that week. **Log this meal** opens the diary editor for the planned date and meal. The diary updates when you save the entry.
 
 The menu view listens for changes from other devices and chat clients. Editing requires a connection. If someone saves a change while your editor is open, close it, review the current week and reapply your edit. On a trusted device you can reopen a previously saved week offline.
 
@@ -96,7 +100,7 @@ The Firebase HTTPS function serves MCP at `/mcp` and provides OAuth authorizatio
 1. In the chat client's connector settings, begin a custom OAuth connection. Copy its exact callback URI. Use manual registration with client ID `chatgpt` or `claude`, public-client authentication and PKCE. The server accepts the exact registered URI for that client. The client must support this registration method. [ChatGPT authentication](https://developers.openai.com/plugins/build/auth) · [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 2. Set `MENU_PUBLIC_ORIGIN` in the Functions environment to the approved Hosting origin. Set `MENU_CHATGPT_CALLBACK` and/or `MENU_CLAUDE_CALLBACK` to the URI copied in step 1. Use HTTPS for deployment. A loopback HTTP origin is supported in the Functions emulator. Configuration takes effect when the function restarts or is redeployed.
 3. Connector reads are available once configured. To enable saves for a pilot, set `MENU_MCP_WRITES=true`. Turning it off removes the write tool for all grants. The app's menu editor uses its own Firebase-authenticated write path. Firestore rules, Hosting rewrites, the static build and the Functions code must be released together.
-4. Enter `<hosting-origin>/mcp` in the chat. Sign in to Sar Hmat, check the email address and permissions, then choose **Allow access** or **Allow read access only**. To remove a grant, use **Menu → Disconnect ChatGPT/Claude**. To add write access later, reconnect and approve the updated permissions.
+4. Enter `<hosting-origin>/mcp` in the chat. Sign in to Sar Hmat, check the email address and permissions, then choose **Allow access** or **Allow read access only**. To remove a grant, use **Settings → Menu settings → Disconnect ChatGPT/Claude**. To add write access later, reconnect and approve the updated permissions.
 5. Try “ဒီအပတ် ဗုဒ္ဓဟူးနေ့ကနေ တနင်္ဂနွေနေ့အထိ နေ့လယ်စာ စီစဉ်ပေးပါ။” Review the dates and portions before asking the assistant to save. Then ask the other connected client to read that week. Other examples include “Leave Friday dinner open” and “Swap Saturday lunch with Sunday dinner.”
 
 For local connector UI tests, set the following in `functions/.env.local` and start the Auth, Firestore, Functions and Hosting emulators. The browser test intercepts the example callback locally. Use these callback values only for that test.

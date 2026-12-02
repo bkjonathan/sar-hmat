@@ -21,6 +21,7 @@ import { labels } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { Macro, QuantityFields, quantity } from "./food-fields";
+import { type UsdaFood, UsdaSearch } from "./usda-search";
 
 const metricUnits = ["g", "kg", "ml", "l"] as const;
 export function FoodEditor({
@@ -50,6 +51,7 @@ export function FoodEditor({
     },
     t,
   } = useLanguage();
+  const [usda, setUsda] = useState<UsdaFood>();
   const [name, setName] = useState(food?.name ?? "");
   const [english, setEnglish] = useState(food?.english ?? "");
   const [prep, setPrep] = useState<Preparation>(
@@ -117,13 +119,20 @@ export function FoodEditor({
       name: name.trim(),
       english: english.trim(),
       aliases: food?.aliases ?? [],
+      ...(food?.recipeFromText && { recipeFromText: true }),
       preparation: prep,
       reference: basis,
       nutrients: numbers,
       source:
-        kind === food?.source.kind && sourceDetail === food.source.detail
-          ? food.source
-          : { kind, detail: sourceDetail },
+        kind === "composition" && usda
+          ? {
+              kind,
+              detail: sourceDetail,
+              url: `https://fdc.nal.usda.gov/food-details/${usda.fdcId}/nutrients`,
+            }
+          : kind === food?.source.kind && sourceDetail === food.source.detail
+            ? food.source
+            : { kind, detail: sourceDetail },
       portions,
       revision: food?.revision ?? "",
       ...(gramsPerMl === null ? {} : { gramsPerMl }),
@@ -179,6 +188,32 @@ export function FoodEditor({
     }
   }
 
+  function importUsda(result: UsdaFood) {
+    setUsda(result);
+    const title = result.description.slice(0, 160);
+    setName((current) =>
+      current && current !== usda?.description.slice(0, 160) ? current : title,
+    );
+    setEnglish(title);
+    setAmount("100");
+    setUnit("g");
+    setKcal(result.kcal?.toString() ?? "");
+    setProtein(result.protein?.toString() ?? "");
+    setPortions({});
+    setDensity("");
+    setPortionInput("");
+    setPrep(
+      /\b(raw|uncooked)\b/i.test(title)
+        ? "raw"
+        : /\b(cooked|boiled|roasted|fried|baked)\b/i.test(title)
+          ? "cooked"
+          : "packaged",
+    );
+    setDetail(`USDA FoodData Central · FDC ${result.fdcId}`);
+    setError(undefined);
+    setSuggestion(undefined);
+  }
+
   function save() {
     if (
       !draft ||
@@ -188,6 +223,17 @@ export function FoodEditor({
       (density.trim() && gramsPerMl === null)
     ) {
       setError("foodValuesError");
+      return;
+    }
+    if (
+      kind === "composition" &&
+      usda &&
+      (unit !== "g" ||
+        reference?.amount !== 100 ||
+        numbers.kcal !== usda.kcal ||
+        numbers.protein !== usda.protein)
+    ) {
+      setError("sourceError");
       return;
     }
     if (changedBasis && !basisReviewed) {
@@ -345,6 +391,7 @@ export function FoodEditor({
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as Source["kind"]);
+              setUsda(undefined);
               setDetail("");
             }}
           >
@@ -353,6 +400,7 @@ export function FoodEditor({
                 ([value]) =>
                   value === "estimate" ||
                   value === "label" ||
+                  (!food && value === "composition") ||
                   value === food?.source.kind,
               )
               .map(([value, label]) => (
@@ -371,6 +419,12 @@ export function FoodEditor({
           />
         </label>
       </div>
+      {!food && kind === "composition" && (
+        <UsdaSearch
+          offline={suggestions === "offline" || !navigator.onLine}
+          onSelect={importUsda}
+        />
+      )}
       <div className="subsection stack">
         <h3>{t("householdMeasurements")}</h3>
         <p className="muted">{t("standardConversions")}</p>

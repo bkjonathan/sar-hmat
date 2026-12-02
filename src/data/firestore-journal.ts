@@ -10,11 +10,17 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import {
+  assemblePlan,
+  maxPlanParts,
+  partId,
+  planPartSize,
+} from "../../functions/plan-parts.js";
+import {
   type Collection,
   emptyJournal,
   type JournalData,
   type Mutation,
-} from "@/domain/journal";
+} from "../domain/journal.ts";
 
 export const journalCollection = (database: Firestore, uid: string) =>
   collection(database, "users", uid, "journal");
@@ -48,6 +54,42 @@ export function writeJournal(
       journalCollection(database, uid),
       recordKey(mutation),
     );
+    if (mutation.collection === "meals" || mutation.collection === "recipes") {
+      const plan = mutation.value;
+      const allItems = plan?.items ?? [];
+      const partCount = Math.ceil(allItems.length / planPartSize);
+      if (partCount > maxPlanParts)
+        throw new Error("Plan exceeds the supported size");
+      // Fixed part IDs let concurrent replacements and offline retries commit atomically.
+      for (let index = 1; index <= maxPlanParts; index++) {
+        const part = doc(
+          journalCollection(database, uid),
+          partId(recordKey(mutation), index),
+        );
+        if (index > partCount) batch.delete(part);
+        else
+          batch.set(part, {
+            parent: recordKey(mutation),
+            index,
+            writeId,
+            items: allItems.slice(
+              (index - 1) * planPartSize,
+              index * planPartSize,
+            ),
+          });
+      }
+      if (plan && partCount) {
+        batch.set(reference, {
+          kind,
+          id,
+          deleted: false,
+          writeId,
+          partCount,
+          value: { ...plan, items: [] },
+        });
+        continue;
+      }
+    }
     // Tombstones are observable by the local listener until the server acknowledges the deletion.
     batch.set(
       reference,
@@ -74,6 +116,11 @@ export function readJournal(
     meals: [],
     recipes: [],
   };
+  const parts = new Map(
+    documents
+      .filter((doc) => doc.id.startsWith("part~"))
+      .map((doc) => [doc.id, doc.data()]),
+  );
   for (const snapshot of documents) {
     const record = snapshot.data();
     const kind = record.kind as Collection;
@@ -92,10 +139,11 @@ export function readJournal(
         data.entries.push(record.value);
         break;
       case "meals":
-        data.meals.push(record.value);
+      case "recipes": {
+        const plan = assemblePlan(record, parts);
+        if (plan) data[kind].push(plan);
         break;
-      case "recipes":
-        data.recipes.push(record.value);
+      }
     }
   }
   return data;

@@ -13,13 +13,14 @@ import type { Recipe, SavedMeal } from "./plans.ts";
 export const meals = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type Meal = (typeof meals)[number];
 export type DatedGoal = { id: string; protein: number; kcal: number | null };
-export type Preference = { id: "display" } & Display;
+export type Preference = { id: "display"; hideBreakfast?: boolean } & Display;
 export type PersonalFood = Food & { archived?: boolean };
 export type DiaryEntry = {
   id: string;
   date: string;
   meal: Meal;
   food: Food;
+  savedMealId?: string;
   calculation: Calculation;
   createdAt: string;
   updatedAt: string;
@@ -117,7 +118,9 @@ export function goalOn(goals: readonly DatedGoal[], date: string): DatedGoal {
   );
 }
 
-export function preferences(data: JournalData): Display {
+export function preferences(
+  data: JournalData,
+): Display & { hideBreakfast?: boolean } {
   return (
     data.preferences.find((item) => item.id === "display") ?? defaultDisplay
   );
@@ -139,6 +142,7 @@ export function entryFor(
     meal,
     food: { ...food, aliases: [] },
     calculation,
+    ...(previous?.savedMealId && { savedMealId: previous.savedMealId }),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };

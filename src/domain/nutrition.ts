@@ -26,6 +26,7 @@ export type Food = {
   name: string;
   english: string;
   aliases: string[];
+  recipeFromText?: boolean;
   preparation: Preparation;
   reference: Quantity;
   nutrients: Nutrients;
@@ -118,6 +119,19 @@ export function conversionFactor(
     (left.dimension === "ml" ? left.scale * density : left.scale / density) /
     right.scale
   );
+}
+
+export function availableUnits(food: Food): Unit[] {
+  return units.filter(
+    (unit) => conversionFactor(unit, food.reference.unit, food) !== null,
+  );
+}
+
+export function suggestedAmount(food: Food): number {
+  if (food.source.kind !== "recipe") return food.reference.amount;
+  return food.reference.unit === "piece"
+    ? 1
+    : Math.min(100, food.reference.amount);
 }
 
 export function calculate(food: Food, portion: Quantity): Calculation | null {

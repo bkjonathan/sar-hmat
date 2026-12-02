@@ -4,6 +4,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { addDays, todayInZone, weekOf } from "./menu-calendar.js";
+import { assemblePlan, partId } from "./plan-parts.js";
 import { accountRef, updateMenu, updateSchema } from "./weekly-menu.js";
 
 const storedSlot = z.discriminatedUnion("kind", [
@@ -52,7 +53,7 @@ async function readWeek(uid, requested) {
   if (!timeZone)
     throw new HttpsError(
       "failed-precondition",
-      "Set your planning time zone in Sar Hmat’s Menu view.",
+      "Set your planning time zone in Sar Hmat’s Settings.",
     );
   const today = todayInZone(timeZone);
   const weekStart = requested ?? weekOf(today);
@@ -75,24 +76,49 @@ async function searchTemplates(uid, { query = "", cursor }) {
     .where("kind", "in", ["meals", "recipes"])
     .orderBy(FieldPath.documentId());
   if (cursor) page = page.startAfter(cursor);
-  const { docs } = await page.limit(41).get();
-  const scanned = docs.slice(0, 40);
-  const phrase = query.trim().normalize().toLowerCase();
-  const matches = scanned.flatMap((doc) => {
-    const { value, kind, deleted } = doc.data();
-    if (deleted || !value.name.normalize().toLowerCase().includes(phrase))
-      return [];
-    return [
-      {
-        id: value.id,
-        name: value.name,
-        kind: kind === "meals" ? "meal" : "recipe",
-        portions: value.items,
-        ...(kind === "recipes" ? { yield: value.yield } : {}),
-      },
-    ];
-  });
-  return { matches, nextCursor: docs.length > 40 ? scanned.at(-1).id : null };
+  const collection = accountRef(uid).collection("journal");
+  return collection.firestore.runTransaction(
+    async (transaction) => {
+      const { docs } = await transaction.get(page.limit(41));
+      const scanned = docs.slice(0, 40);
+      const phrase = query.trim().normalize().toLowerCase();
+      const matching = scanned.filter((doc) => {
+        const { value, deleted } = doc.data();
+        return (
+          !deleted &&
+          [value.name, value.english].some((n) =>
+            n?.normalize().toLowerCase().includes(phrase),
+          )
+        );
+      });
+      const refs = matching.flatMap((doc) =>
+        Array.from({ length: doc.get("partCount") ?? 0 }, (_, i) =>
+          collection.doc(partId(doc.id, i + 1)),
+        ),
+      );
+      const snapshots = refs.length ? await transaction.getAll(...refs) : [];
+      const parts = new Map(snapshots.map((s) => [s.id, s.data()]));
+      const matches = matching.flatMap((doc) => {
+        const { kind } = doc.data();
+        const value = assemblePlan(doc.data(), parts);
+        if (!value) return [];
+        return [
+          {
+            id: value.id,
+            name: value.name,
+            kind: kind === "meals" ? "meal" : "recipe",
+            portions: value.items,
+            ...(kind === "recipes" ? { yield: value.yield } : {}),
+          },
+        ];
+      });
+      return {
+        matches,
+        nextCursor: docs.length > 40 ? scanned.at(-1).id : null,
+      };
+    },
+    { readOnly: true },
+  );
 }
 
 export function menuTools({ uid, permissions }, writesEnabled) {

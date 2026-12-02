@@ -106,6 +106,7 @@ export function Totals({
 }
 
 export function Diary({
+  hideBreakfast,
   entries,
   display,
   onAdd,
@@ -113,6 +114,7 @@ export function Diary({
 }: {
   entries: readonly DiaryEntry[];
   display: Display;
+  hideBreakfast?: boolean;
   onAdd: (meal: Meal) => void;
   onEdit: (entry: DiaryEntry) => void;
 }) {
@@ -132,6 +134,7 @@ export function Diary({
               left.createdAt.localeCompare(right.createdAt) ||
               left.id.localeCompare(right.id),
           );
+        if (hideBreakfast && meal === "breakfast" && !items.length) return null;
         return (
           <section className="meal" key={meal} data-meal={meal}>
             <header>

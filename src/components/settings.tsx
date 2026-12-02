@@ -9,6 +9,7 @@ import {
   type Save,
 } from "@/domain/journal";
 import {
+  availableUnits,
   calculate,
   displayNumber,
   type Food,
@@ -313,6 +314,7 @@ function Trial({
     <div className="callout stack">
       <h3>{foodName(food)}</h3>
       <QuantityFields
+        choices={availableUnits(food)}
         value={amount}
         unit={unit}
         onChange={setAmount}

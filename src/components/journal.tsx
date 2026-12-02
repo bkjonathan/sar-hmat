@@ -12,10 +12,12 @@ import {
   localDate,
   preferences,
 } from "@/domain/journal";
+import { calculate } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { Diary, Totals } from "./diary";
 import { FoodEditor } from "./food-editor";
-import { FoodSearch, Macro } from "./food-fields";
+import { Macro } from "./food-fields";
+import { FoodLibrary, type LibraryTab } from "./food-library";
 import { type LogDraft, Logger } from "./logger";
 import { MenuConsent } from "./menu-consent";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
@@ -23,7 +25,7 @@ import { InstallButton, usePwa } from "./pwa";
 import { RecipeFood } from "./recipe-food";
 import { Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
-import { WeeklyMenu } from "./weekly-menu";
+import { PlanningSettings, WeeklyMenu } from "./weekly-menu";
 
 const navigation = ["today", "foods", "history", "week", "settings"] as const;
 const recipeFoodView = "recipe-to-food";
@@ -42,8 +44,10 @@ export function Journal({
   persistent: boolean;
   onSignOut: () => Promise<void>;
 }) {
-  const { foodName, language, t } = useLanguage();
+  const { foodName, language, labels, t } = useLanguage();
   const [view, setView] = useState<View>("today");
+  const [tab, setTab] = useState<LibraryTab>("ingredients");
+  const [creating, setCreating] = useState(false);
   const [ticket, setTicket] = useState<string>();
   const [draft, setDraft] = useState<LogDraft>();
   const [paused, setPaused] = useState<View>();
@@ -70,8 +74,15 @@ export function Journal({
   const entries = data.entries.filter((item) => item.date === date);
   const foods = currentFoods(data.foods, data.recipes);
   const display = preferences(data);
+  const defaultMeal = display.hideBreakfast ? "lunch" : "breakfast";
   const details = foods.find((food) => food.id === foodPanel?.id);
   const recipeDetails = data.recipes.find((item) => item.id === foodPanel?.id);
+  const serving =
+    recipeDetails &&
+    calculate(recipeDetails.food, {
+      amount: recipeDetails.yield.method === "servings" ? 1 : 100,
+      unit: recipeDetails.food.reference.unit,
+    });
   const personalDetails = data.foods.find((item) => item.id === foodPanel?.id);
   const recent = [
     ...new Set(
@@ -87,6 +98,15 @@ export function Journal({
     const readLocation = () => {
       const [name, detail] = window.location.hash.slice(1).split("/");
       if (name === "main-content") return;
+      setFoodPanel(undefined);
+      setPlan(undefined);
+      setCreating(false);
+      setAddingFood(false);
+      setTab(
+        name === "foods" && (detail === "recipes" || detail === "meals")
+          ? detail
+          : "ingredients",
+      );
       setTicket(name === "connect-menu" ? detail : undefined);
       setCalculation(name === "calculations");
       setInitialFood(name === "calculations" ? detail : undefined);
@@ -245,43 +265,31 @@ export function Journal({
               {t(syncMessage)}
             </output>
           </div>
-          {diaryView && (
-            <button
-              className="primary page-add"
-              type="button"
-              onClick={() => {
-                setPaused(undefined);
-                setDraft({ date, meal: "breakfast" });
-              }}
-            >
-              <Icon name="plus" />
-              {t("logFood")}
-            </button>
-          )}
-          {view === "foods" && (
-            <div className="page-tools actions">
-              <a className="secondary" href={`#${recipeFoodView}`}>
-                <Icon name="bowl" />
-                {t("recipeToFood")}
-              </a>
+          <div className="page-tools actions">
+            {diaryView && (
               <button
+                className="primary page-add"
+                type="button"
+                onClick={() => {
+                  setPaused(undefined);
+                  setDraft({ date, meal: defaultMeal });
+                }}
+              >
+                <Icon name="plus" />
+                {t("logFood")}
+              </button>
+            )}
+            {(view === "today" || view === "foods") && (
+              <button
+                type="button"
                 className="secondary"
-                type="button"
-                onClick={() => setPlan({ kind: "recipe" })}
+                onClick={() => setCreating(true)}
               >
                 <Icon name="plus" />
-                {t("newRecipe")}
+                {t("createNew")}
               </button>
-              <button
-                className="primary"
-                type="button"
-                onClick={() => setAddingFood(true)}
-              >
-                <Icon name="plus" />
-                {t("addNew")}
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
         {view === "week" && (
           <WeeklyMenu
@@ -437,6 +445,24 @@ export function Journal({
         {view === "settings" && !calculation && (
           <div className="settings settings-device stack">
             <section className="settings-card stack">
+              <h2>{t("menuSettings")}</h2>
+              <PlanningSettings
+                hideBreakfast={display.hideBreakfast ?? false}
+                changeBreakfast={(hideBreakfast) =>
+                  save([
+                    {
+                      collection: "preferences",
+                      id: "display",
+                      value: { ...display, id: "display", hideBreakfast },
+                    },
+                  ])
+                }
+                database={database}
+                uid={user.uid}
+                offline={offline}
+              />
+            </section>
+            <section className="settings-card stack">
               <h2 className="section-title">
                 <span className="section-icon">
                   <Icon name="cloud" />
@@ -507,14 +533,15 @@ export function Journal({
           </div>
         )}
         {view === "foods" && (
-          <section className="catalogue">
-            <FoodSearch
-              foods={foods}
-              offline={offline}
-              showBurmeseName
-              onSelect={(food) => setFoodPanel({ id: food.id })}
-            />
-          </section>
+          <FoodLibrary
+            tab={tab}
+            foods={foods}
+            meals={data.meals}
+            entries={data.entries}
+            offline={offline}
+            selectFood={(food) => setFoodPanel({ id: food.id })}
+            editMeal={(record) => setPlan({ kind: "meal", record })}
+          />
         )}
         {view === recipeFoodView && (
           <RecipeFood
@@ -522,8 +549,7 @@ export function Journal({
             offline={offline}
             onSave={(value) => {
               save([{ collection: "foods", id: value.id, value }]);
-              setFoodPanel({ id: value.id });
-              window.location.hash = "foods";
+              window.location.hash = "foods/recipes";
             }}
           />
         )}
@@ -535,6 +561,7 @@ export function Journal({
               display={display}
             />
             <Diary
+              hideBreakfast={display.hideBreakfast}
               entries={entries}
               display={display}
               onAdd={(meal) => {
@@ -556,7 +583,9 @@ export function Journal({
               {data.meals.length === 0 && <p>{t("emptySavedMeals")}</p>}
               <ul className="item-list">
                 {[...data.meals]
-                  .sort((left, right) => left.name.localeCompare(right.name))
+                  .sort((left, right) =>
+                    foodName(left).localeCompare(foodName(right), language),
+                  )
                   .map((item) => (
                     <li key={item.id} className="saved-row">
                       <button
@@ -566,13 +595,15 @@ export function Journal({
                           setPlan({ kind: "log", record: item, date })
                         }
                       >
-                        <strong>{item.name}</strong>
+                        <strong>{foodName(item)}</strong>
                         <span>{t("logSavedMeal")}</span>
                       </button>
                       <button
                         className="icon-button"
                         type="button"
-                        aria-label={t("editSavedMeal", { name: item.name })}
+                        aria-label={t("editSavedMeal", {
+                          name: foodName(item),
+                        })}
                         onClick={() => setPlan({ kind: "meal", record: item })}
                       >
                         <Icon name="more" />
@@ -580,18 +611,49 @@ export function Journal({
                     </li>
                   ))}
               </ul>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setPlan({ kind: "meal" })}
-              >
-                <Icon name="plus" />
-                {t("newSavedMeal")}
-              </button>
             </section>
           </div>
         )}
       </main>
+      {creating && (
+        <Panel title={t("createNew")} onClose={() => setCreating(false)}>
+          <div className="panel-body stack">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setCreating(false);
+                setAddingFood(true);
+              }}
+            >
+              {t("ingredient")}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setCreating(false);
+                setPlan({ kind: "recipe" });
+              }}
+            >
+              {t("recipe")}
+            </button>
+            <a className="secondary" href={`#${recipeFoodView}`}>
+              {t("aiFromText")}
+            </a>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setCreating(false);
+                setPlan({ kind: "meal" });
+              }}
+            >
+              {t("savedMeal")}
+            </button>
+          </div>
+        </Panel>
+      )}
       {ticket && (
         <MenuConsent
           key={ticket}
@@ -634,6 +696,7 @@ export function Journal({
       )}
       {plan && (
         <PlanEditor
+          defaultMeal={defaultMeal}
           view={plan}
           foods={foods}
           display={display}
@@ -659,6 +722,9 @@ export function Journal({
                   value,
                 })),
               );
+            if (view === "foods" && item.type !== "log")
+              window.location.hash =
+                item.type === "recipe" ? "foods/recipes" : "foods/meals";
             setPlan(undefined);
           }}
           onRemove={() => {
@@ -679,6 +745,7 @@ export function Journal({
               onSave={(value) => {
                 save([{ collection: "foods", id: value.id, value }]);
                 setAddingFood(false);
+                if (view === "foods") window.location.hash = "foods";
               }}
             />
           </div>
@@ -691,8 +758,26 @@ export function Journal({
         >
           <div className="panel-body stack">
             <p>
+              {recipeDetails
+                ? t("wholeRecipe")
+                : t("perQuantity", {
+                    amount: String(details.reference.amount),
+                    unit: ["g", "kg", "ml", "l"].includes(
+                      details.reference.unit,
+                    )
+                      ? details.reference.unit
+                      : labels.units[details.reference.unit],
+                  })}{" "}
               <Macro value={details.nutrients} display={display} />
             </p>
+            {recipeDetails && serving && (
+              <p>
+                {recipeDetails.yield.method === "servings"
+                  ? t("perServing")
+                  : t("perQuantity", { amount: "100", unit: "g" })}{" "}
+                <Macro value={serving.nutrients} display={display} />
+              </p>
+            )}
             <a
               href={`#calculations/${encodeURIComponent(details.id)}`}
               onClick={() => setFoodPanel(undefined)}
@@ -704,7 +789,7 @@ export function Journal({
               className="primary"
               onClick={() => {
                 setFoodPanel(undefined);
-                setDraft({ date: today, meal: "breakfast", food: details });
+                setDraft({ date: today, meal: defaultMeal, food: details });
               }}
             >
               {t("logFood")}

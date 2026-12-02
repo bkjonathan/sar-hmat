@@ -9,10 +9,12 @@ import {
   type PersonalFood,
 } from "@/domain/journal";
 import {
+  availableUnits,
   calculate,
   type Display,
   type Food,
   type Quantity,
+  suggestedAmount,
   type Unit,
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
@@ -66,7 +68,7 @@ export function Logger({
     String(
       previous?.calculation.portion.amount ??
         draft.portion?.amount ??
-        draft.food?.reference.amount ??
+        (draft.food && suggestedAmount(draft.food)) ??
         "",
     ),
   );
@@ -155,6 +157,7 @@ export function Logger({
                   )}
                 </div>
                 <QuantityFields
+                  choices={availableUnits(food)}
                   value={amount}
                   unit={unit}
                   onChange={setAmount}
@@ -268,11 +271,4 @@ export function Logger({
       )}
     </Panel>
   );
-}
-
-function suggestedAmount(food: Food): number {
-  if (food.source.kind !== "recipe") return food.reference.amount;
-  return food.reference.unit === "piece"
-    ? 1
-    : Math.min(100, food.reference.amount);
 }

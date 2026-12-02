@@ -2,14 +2,18 @@
 
 import { FirebaseError } from "firebase/app";
 import { useEffect, useRef, useState } from "react";
-import { requestRecipeFood } from "@/data/food-suggestions";
+import {
+  type RecipeBreakdown,
+  requestRecipeFood,
+} from "@/data/food-suggestions";
 import type { PersonalFood } from "@/domain/journal";
 import type { Display, Food } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { FoodEditor } from "./food-editor";
+import { Macro } from "./food-fields";
 
-type Estimate = { food: Food; notes: string };
+type Estimate = RecipeBreakdown & { food: Food };
 
 export function RecipeFood({
   display,
@@ -37,14 +41,15 @@ export function RecipeFood({
     setError(undefined);
     setWorking(true);
     try {
-      const { food, notes } = await requestRecipeFood(text, language);
+      const { food, ...breakdown } = await requestRecipeFood(text, language);
       const { gramsPerMl, ...values } = food;
       setEstimate({
-        notes,
+        ...breakdown,
         food: {
           ...values,
           id: "",
           aliases: [],
+          recipeFromText: true,
           revision: "",
           source: { kind: "estimate", detail: t("recipeAiSource") },
           ...(gramsPerMl === null ? {} : { gramsPerMl }),
@@ -76,6 +81,20 @@ export function RecipeFood({
           </h2>
           <p className="muted">{t("foodAiReview")}</p>
           <p className="callout">{estimate.notes}</p>
+          <h3>{t("ingredients")}</h3>
+          <ul>
+            {estimate.ingredients.map((row, index) => (
+              <li key={`${index}-${row.name}`}>
+                {row.name} · {row.grams} g ·{" "}
+                <Macro value={row.nutrients} display={display} />
+              </li>
+            ))}
+          </ul>
+          <p>
+            {t("wholeRecipe")} {estimate.yieldAmount}{" "}
+            {estimate.food.reference.unit} ·{" "}
+            <Macro value={estimate.batch} display={display} />
+          </p>
           <FoodEditor
             food={estimate.food}
             display={display}
