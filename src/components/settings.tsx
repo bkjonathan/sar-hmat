@@ -9,6 +9,7 @@ import {
   type Save,
 } from "@/domain/journal";
 import {
+  availableUnits,
   calculate,
   displayNumber,
   type Food,
@@ -16,13 +17,12 @@ import {
   parseAmount,
   type Unit,
 } from "@/domain/nutrition";
-import { recipeSourceDetail } from "@/domain/plans";
-import { labels } from "@/i18n/labels";
+import { sourceDetailText } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
 import { LanguageSwitch } from "./language-switch";
-import { Icon } from "./ui";
+import { Icon, Select } from "./ui";
 
 export function Settings({
   data,
@@ -51,27 +51,41 @@ export function Settings({
     <div className="settings stack">
       {!calculation ? (
         <>
-          <section className="settings-card settings-language">
-            <h2 className="section-title">
-              <span className="section-icon">
-                <Icon name="globe" />
-              </span>
-              {t("language")}
-            </h2>
-            <LanguageSwitch />
+          <section className="group">
+            <h2 className="group-title">{t("preferencesGroup")}</h2>
+            <div className="list">
+              <div className="row settings-language">
+                <span className="row-icon" data-tone="blue">
+                  <Icon name="globe" />
+                </span>
+                <h3 className="row-label">{t("language")}</h3>
+                <LanguageSwitch
+                  onChange={(language) =>
+                    save([
+                      {
+                        collection: "preferences",
+                        id: "display",
+                        value: { ...display, id: "display", language },
+                      },
+                    ])
+                  }
+                />
+              </div>
+              <a className="row row-button settings-link" href="#calculations">
+                <span className="row-icon" data-tone="gray">
+                  <Icon name="chart" />
+                </span>
+                <span className="row-label">{t("calculations")}</span>
+                <Icon name="chevron" />
+              </a>
+            </div>
           </section>
-          <a className="settings-card settings-link" href="#calculations">
-            <span className="section-icon">
-              <Icon name="settings" />
-            </span>
-            {t("calculations")}
-            <Icon name="chevron" />
-          </a>
           <Goals data={data} save={save} today={today} />
         </>
       ) : (
         <>
           <a className="back-link" href="#settings">
+            <Icon name="back" />
             {t("settings")}
           </a>
           <section className="settings-card stack">
@@ -93,16 +107,8 @@ export function Settings({
               <div className="stack">
                 <p>
                   {preparations[food.preparation]} · {sources[food.source.kind]}
-                  {food.source.detail !==
-                    labels.my.sources[food.source.kind] && (
-                    <>
-                      {" · "}
-                      {food.source.kind === "recipe" &&
-                      food.source.detail === recipeSourceDetail
-                        ? t("recipeSourceDetail")
-                        : food.source.detail}
-                    </>
-                  )}
+                  {sourceDetailText(food.source, t) &&
+                    ` · ${sourceDetailText(food.source, t)}`}
                 </p>
                 {food.source.url && (
                   <a href={food.source.url} target="_blank" rel="noreferrer">
@@ -145,31 +151,26 @@ export function Settings({
             <h2>{t("decimalDisplay")}</h2>
             <div className="fields">
               {(["kcal", "protein"] as const).map((key) => (
-                <label className="field" key={key}>
-                  {key === "kcal" ? t("calorieDecimals") : t("proteinDecimals")}
-                  <select
-                    value={display[key]}
-                    onChange={(event) =>
-                      save([
-                        {
-                          collection: "preferences",
-                          id: "display",
-                          value: {
-                            id: "display",
-                            ...display,
-                            [key]: Number(event.target.value) as Precision,
-                          },
-                        },
-                      ])
-                    }
-                  >
-                    {[0, 1, 2].map((places) => (
-                      <option key={places} value={places}>
-                        {places}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  key={key}
+                  label={
+                    key === "kcal" ? t("calorieDecimals") : t("proteinDecimals")
+                  }
+                  value={display[key]}
+                  options={([0, 1, 2] as const).map((places) => ({
+                    value: places,
+                    label: String(places),
+                  }))}
+                  onChange={(places: Precision) =>
+                    save([
+                      {
+                        collection: "preferences",
+                        id: "display",
+                        value: { id: "display", ...display, [key]: places },
+                      },
+                    ])
+                  }
+                />
               ))}
             </div>
             <p>
@@ -197,54 +198,67 @@ function Goals({
 }) {
   const { t } = useLanguage();
   const [date, setDate] = useState("");
-  const effective = date || today;
+  const active = goalOn(data.goals, today);
+  const effective = date || active.id || today;
   const goal = goalOn(data.goals, effective);
   return (
-    <section className="settings-card stack">
-      <h2 className="section-title">
-        <span className="section-icon">
-          <Icon name="seed" />
-        </span>
-        {t("dailyGoals")}
-      </h2>
-      <label className="field">
-        {t("effectiveDate")}
-        <input
-          type="date"
-          value={effective}
-          onChange={(event) => setDate(event.target.value)}
+    <section className="group">
+      <h2 className="group-title">{t("dailyGoals")}</h2>
+      <div className="card stack">
+        <label className="field">
+          {t("effectiveDate")}
+          <input
+            type="date"
+            value={effective}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </label>
+        <p className="muted">
+          {goal.id ? t("storedGoalDate", { date: goal.id }) : t("unsavedGoals")}
+        </p>
+        <GoalForm
+          key={`${effective}/${goal.protein}/${goal.kcal}`}
+          protein={goal.protein}
+          kcal={goal.kcal}
+          onSave={(protein, kcal) => {
+            if (effective)
+              save([
+                {
+                  collection: "goals",
+                  id: effective,
+                  value: { id: effective, protein, kcal },
+                },
+              ]);
+          }}
         />
-      </label>
-      <GoalForm
-        key={`${effective}/${goal.protein}/${goal.kcal}`}
-        protein={goal.protein}
-        kcal={goal.kcal}
-        onSave={(protein, kcal) => {
-          if (effective)
-            save([
-              {
-                collection: "goals",
-                id: effective,
-                value: { id: effective, protein, kcal },
-              },
-            ]);
-        }}
-      />
+      </div>
     </section>
   );
 }
 
-function GoalForm({
+function parseGoal(input: string) {
+  const value = input
+    .trim()
+    .replace(/[၀-၉]/g, (digit) => String(digit.charCodeAt(0) - 0x1040));
+  const amount = parseAmount(
+    /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(value)
+      ? value.replaceAll(",", "")
+      : value,
+  );
+  return amount !== null && amount <= 1_000_000 ? amount : null;
+}
+
+export function GoalForm({
   protein,
   kcal,
   onSave,
 }: {
-  protein: number;
+  protein: number | null;
   kcal: number | null;
   onSave: (protein: number, kcal: number | null) => void;
 }) {
   const { t } = useLanguage();
-  const [p, setP] = useState(String(protein));
+  const [p, setP] = useState(protein?.toString() ?? "");
   const [k, setK] = useState(kcal?.toString() ?? "");
   const [error, setError] = useState(false);
   return (
@@ -252,8 +266,8 @@ function GoalForm({
       className="stack"
       onSubmit={(event) => {
         event.preventDefault();
-        const nextP = parseAmount(p);
-        const nextK = parseAmount(k);
+        const nextP = parseGoal(p);
+        const nextK = parseGoal(k);
         if (nextP === null || (k.trim() && nextK === null)) {
           setError(true);
           return;
@@ -286,7 +300,7 @@ function GoalForm({
           {t("goalError")}
         </p>
       )}
-      <button className="primary" type="submit">
+      <button className="primary block" type="submit">
         {t("saveGoals")}
       </button>
     </form>
@@ -313,6 +327,7 @@ function Trial({
     <div className="callout stack">
       <h3>{foodName(food)}</h3>
       <QuantityFields
+        choices={availableUnits(food)}
         value={amount}
         unit={unit}
         onChange={setAmount}

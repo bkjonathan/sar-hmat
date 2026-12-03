@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { searchFoods } from "@/domain/catalogue";
 import {
   type Display,
   displayNumber,
+  extraNutrients,
   type Food,
   type Nutrients,
   parseAmount,
@@ -13,7 +14,21 @@ import {
   units,
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
-import { Icon } from "./ui";
+import { messages } from "@/i18n/messages";
+import { Icon, Select } from "./ui";
+
+export function foodCategory(food: Food) {
+  if (food.source.kind === "recipe") return "recipe";
+  if (
+    food.recipeFromText ||
+    (food.source.kind === "estimate" &&
+      Object.values(messages.recipeAiSource).some(
+        (detail) => detail === food.source.detail,
+      ))
+  )
+    return "aiFromText";
+  return "ingredient";
+}
 
 export function FoodSearch({
   foods,
@@ -34,13 +49,14 @@ export function FoodSearch({
     labels: { preparations },
     t,
   } = useLanguage();
+  const listId = useId();
   const [query, setQuery] = useState("");
   const matches =
     query.trim() || !recent.length ? searchFoods(foods, query) : recent;
   return (
     <div className="food-search stack">
-      <label className="field">
-        {t("searchFoods")}
+      <label className="field search-field">
+        <span className="visually-hidden">{t("searchFoods")}</span>
         <span className="input-icon">
           <Icon name="search" />
           <input
@@ -60,52 +76,58 @@ export function FoodSearch({
         </output>
       )}
       <ul className="item-list food-results">
-        {matches.map((food) => (
-          <li key={food.id}>
-            <button
-              className="list-button food-result"
-              type="button"
-              onClick={() => onSelect(food)}
-            >
-              <span
-                className="food-result-icon"
-                data-preparation={food.preparation}
+        {matches.map((food) => {
+          const category = foodCategory(food);
+          return (
+            <li key={food.id}>
+              <button
+                className="list-button food-result"
+                aria-labelledby={`${listId}-${food.id}`}
+                type="button"
+                onClick={() => onSelect(food)}
               >
-                <Icon
-                  name={
-                    food.preparation === "cooked"
-                      ? "bowl"
-                      : food.preparation === "raw"
-                        ? "seed"
-                        : "box"
-                  }
-                />
-              </span>
-              <span className="food-result-copy">
-                <strong>{foodName(food)}</strong>
-                <span>
-                  {preparations[food.preparation]}
-                  {language === "my" && food.english && (
-                    <>
-                      {" "}
-                      · <span lang="en">{food.english}</span>
-                    </>
-                  )}
-                  {language === "en" &&
-                    showBurmeseName &&
-                    food.english &&
-                    food.name !== food.english && (
+                <span
+                  className="food-result-icon"
+                  data-preparation={food.preparation}
+                >
+                  <Icon
+                    name={
+                      food.preparation === "cooked"
+                        ? "bowl"
+                        : food.preparation === "raw"
+                          ? "seed"
+                          : "box"
+                    }
+                  />
+                </span>
+                <span className="food-result-copy" id={`${listId}-${food.id}`}>
+                  <strong>{foodName(food)}</strong>
+                  <span>
+                    {category === "ingredient"
+                      ? preparations[food.preparation]
+                      : t(category)}
+                    {language === "my" && food.english && (
                       <>
                         {" "}
-                        · <span lang="my">{food.name}</span>
+                        · <span lang="en">{food.english}</span>
                       </>
                     )}
+                    {language === "en" &&
+                      showBurmeseName &&
+                      food.english &&
+                      food.name !== food.english && (
+                        <>
+                          {" "}
+                          · <span lang="my">{food.name}</span>
+                        </>
+                      )}
+                  </span>
                 </span>
-              </span>
-              <Icon name="chevron" />
-            </button>
-          </li>
-        ))}
+                <Icon name="chevron" />
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -140,20 +162,15 @@ export function QuantityFields({
           onChange={(event) => onChange(event.target.value)}
         />
       </label>
-      <label className="field">
-        {t("unit")}
-        <select
-          aria-label={t("unit")}
-          value={unit}
-          onChange={(event) => onUnit(event.target.value as Unit)}
-        >
-          {choices.map((choice) => (
-            <option key={choice} value={choice}>
-              {unitLabels[choice]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("unit")}
+        value={unit}
+        options={choices.map((choice) => ({
+          value: choice,
+          label: unitLabels[choice],
+        }))}
+        onChange={onUnit}
+      />
     </div>
   );
 }
@@ -175,6 +192,14 @@ export function Macro({
     <span className="macro">
       {displayNumber(value.kcal, display.kcal)} kcal ·{" "}
       {displayNumber(value.protein, display.protein)} {t("gramsProtein")}
+      {extraNutrients.map((key) =>
+        value[key] == null ? null : (
+          <span key={key}>
+            {" "}
+            · {displayNumber(value[key], 1)} g {t(key)}
+          </span>
+        ),
+      )}
     </span>
   );
 }

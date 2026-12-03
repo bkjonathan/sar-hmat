@@ -32,12 +32,12 @@ test("the rice fixture preserves captured portions through edits and resets", ()
   assert.equal(currentFoods([])[0]?.portions.cup?.amount, 158);
 });
 
-test("dated targets apply forward with a 130 g default", () => {
+test("dated targets apply forward, with no goal before the first one", () => {
   const goals = [
     { id: "2026-12-03", protein: 140, kcal: null },
     { id: "2026-12-01", protein: 120, kcal: 2000 },
   ];
-  assert.equal(goalOn(goals, "2026-11-30").protein, 130);
+  assert.equal(goalOn(goals, "2026-11-30").protein, null);
   assert.equal(goalOn(goals, "2026-12-02").kcal, 2000);
   assert.deepEqual(goalOn(goals, "2026-12-04"), goals[0]);
 });

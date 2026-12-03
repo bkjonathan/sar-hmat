@@ -1,12 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { PwaProvider } from "@/components/pwa";
 import { LanguageProvider } from "@/i18n/language";
 import { defaultLanguage } from "@/i18n/messages";
-import {
-  appleStartupImages,
-  appleTouchIcons,
-  pwaThemeColor,
-} from "./pwa-assets";
+import { appleStartupImages, appleTouchIcons } from "./pwa-assets";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -27,8 +24,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: pwaThemeColor },
-    { media: "(prefers-color-scheme: dark)", color: "#171418" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
@@ -39,7 +36,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang={defaultLanguage}>
       <body>
         <LanguageProvider>
-          <PwaProvider>{children}</PwaProvider>
+          <PwaProvider>
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </PwaProvider>
         </LanguageProvider>
       </body>
     </html>

@@ -2,7 +2,7 @@
 
 import type { User } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
 import { preparationKey } from "@/data/offline";
 import {
@@ -12,18 +12,27 @@ import {
   localDate,
   preferences,
 } from "@/domain/journal";
-import { useLanguage } from "@/i18n/language";
+import { calculate } from "@/domain/nutrition";
+import { currentPortion } from "@/domain/plans";
+import { storedLanguage, useLanguage } from "@/i18n/language";
+import { AccountTools } from "./account-tools";
+import { AiSettings, useAiStatus } from "./ai-settings";
 import { Diary, Totals } from "./diary";
 import { FoodEditor } from "./food-editor";
-import { FoodSearch, Macro } from "./food-fields";
+import { Macro } from "./food-fields";
+import { FoodLibrary, type LibraryTab } from "./food-library";
+import { History } from "./history";
+import { LegalLinks } from "./legal-page";
 import { type LogDraft, Logger } from "./logger";
+import { MenuConsent } from "./menu-consent";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { InstallButton, usePwa } from "./pwa";
 import { RecipeFood } from "./recipe-food";
-import { Settings } from "./settings";
+import { GoalForm, Settings } from "./settings";
 import { Brand, Icon, Panel } from "./ui";
+import { PlanningSettings, WeeklyMenu } from "./weekly-menu";
 
-const navigation = ["today", "foods", "history", "settings"] as const;
+const navigation = ["today", "foods", "history", "week", "settings"] as const;
 const recipeFoodView = "recipe-to-food";
 type View = (typeof navigation)[number] | typeof recipeFoodView;
 
@@ -40,8 +49,12 @@ export function Journal({
   persistent: boolean;
   onSignOut: () => Promise<void>;
 }) {
-  const { foodName, language, t } = useLanguage();
+  const { foodName, language, setLanguage, labels, t } = useLanguage();
   const [view, setView] = useState<View>("today");
+  const [tab, setTab] = useState<LibraryTab>("ingredients");
+  const [creating, setCreating] = useState(false);
+  const [choosingMeal, setChoosingMeal] = useState(false);
+  const [ticket, setTicket] = useState<string>();
   const [draft, setDraft] = useState<LogDraft>();
   const [paused, setPaused] = useState<View>();
   const [today, setToday] = useState("");
@@ -55,8 +68,15 @@ export function Journal({
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
-  const store = useJournalStore(database, user.uid, persistent);
+  const [goalSkipped, setGoalSkipped] = useState(false);
+  const store = useJournalStore(
+    database,
+    user.uid,
+    persistent,
+    view === "history" ? history || today : today,
+  );
   const { shell } = usePwa();
+  const ai = useAiStatus(database, user.uid);
   const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
   const [signOutError, setSignOutError] = useState(false);
@@ -67,9 +87,57 @@ export function Journal({
   const entries = data.entries.filter((item) => item.date === date);
   const foods = currentFoods(data.foods, data.recipes);
   const display = preferences(data);
+  const migratedLanguage = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const title = titleRef.current;
+    if (!title || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setScrolled(!entry.isIntersecting),
+      { rootMargin: "-44px 0px 0px 0px" },
+    );
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, []);
+  const pageTitle = t(view === recipeFoodView ? "recipeToFood" : view);
+  useEffect(() => {
+    if (display.language) {
+      setLanguage(display.language);
+    }
+  }, [display.language, setLanguage]);
+  useEffect(() => {
+    if (!store.loaded || store.fromCache || migratedLanguage.current) return;
+    migratedLanguage.current = true;
+    const preferred = storedLanguage();
+    if (!display.language && preferred)
+      save([
+        {
+          collection: "preferences",
+          id: "display",
+          value: { ...display, id: "display", language: preferred },
+        },
+      ]);
+  }, [display, save, store.loaded, store.fromCache]);
+  const defaultMeal = display.hideBreakfast ? "lunch" : "breakfast";
   const details = foods.find((food) => food.id === foodPanel?.id);
   const recipeDetails = data.recipes.find((item) => item.id === foodPanel?.id);
+  const serving =
+    recipeDetails &&
+    details &&
+    calculate(details, {
+      amount: recipeDetails.yield.method === "servings" ? 1 : 100,
+      unit: details.reference.unit,
+    });
   const personalDetails = data.foods.find((item) => item.id === foodPanel?.id);
+  // Archiving hides an ingredient from every recipe and saved meal that uses it.
+  const dependents = personalDetails
+    ? [...data.recipes, ...data.meals]
+        .filter((plan) =>
+          plan.items.some((item) => item.foodId === personalDetails.id),
+        )
+        .map((plan) => foodName(plan))
+    : [];
   const recent = [
     ...new Set(
       [...data.entries]
@@ -84,6 +152,17 @@ export function Journal({
     const readLocation = () => {
       const [name, detail] = window.location.hash.slice(1).split("/");
       if (name === "main-content") return;
+      setFoodPanel(undefined);
+      setPlan(undefined);
+      setCreating(false);
+      setChoosingMeal(false);
+      setAddingFood(false);
+      setTab(
+        name === "foods" && (detail === "recipes" || detail === "meals")
+          ? detail
+          : "ingredients",
+      );
+      setTicket(name === "connect-menu" ? detail : undefined);
       setCalculation(name === "calculations");
       setInitialFood(name === "calculations" ? detail : undefined);
       if (name === "history") {
@@ -100,11 +179,13 @@ export function Journal({
         );
       }
       setView(
-        name === "calculations"
-          ? "settings"
-          : name === recipeFoodView
-            ? recipeFoodView
-            : (navigation.find((item) => item === name) ?? "today"),
+        name === "connect-menu"
+          ? "week"
+          : name === "calculations"
+            ? "settings"
+            : name === recipeFoodView
+              ? recipeFoodView
+              : (navigation.find((item) => item === name) ?? "today"),
       );
     };
     const readDate = () => setToday(localDate());
@@ -215,16 +296,21 @@ export function Journal({
           ))}
         </nav>
       </aside>
-      <main id="main-content" className="main-content" tabIndex={-1}>
+      <div className="top-bar" data-scrolled={scrolled || undefined}>
+        <span aria-hidden="true">{pageTitle}</span>
+      </div>
+      <main
+        id="main-content"
+        className="main-content"
+        data-view={view}
+        tabIndex={-1}
+      >
         <header className="page-heading" data-view={view}>
           <div className="page-heading-copy">
             {diaryView && date && (
-              <p className="page-date">
-                <Icon name="history" />
-                {diaryDateLabel(date, language)}
-              </p>
+              <p className="page-date">{diaryDateLabel(date, language)}</p>
             )}
-            <h1>{t(view === recipeFoodView ? "recipeToFood" : view)}</h1>
+            <h1 ref={titleRef}>{pageTitle}</h1>
             <output
               className="sync-status"
               data-state={
@@ -239,46 +325,77 @@ export function Journal({
               {t(syncMessage)}
             </output>
           </div>
-          {diaryView && (
-            <button
-              className="primary page-add"
-              type="button"
-              onClick={() => {
-                setPaused(undefined);
-                setDraft({ date, meal: "breakfast" });
-              }}
-            >
-              <Icon name="plus" />
-              {t("logFood")}
-            </button>
-          )}
-          {view === "foods" && (
-            <div className="page-tools actions">
-              <a className="secondary" href={`#${recipeFoodView}`}>
-                <Icon name="bowl" />
-                {t("recipeToFood")}
-              </a>
+          <div className="page-tools actions">
+            {diaryView && (
               <button
+                className="primary page-add"
+                type="button"
+                onClick={() => {
+                  setPaused(undefined);
+                  setDraft({ date, meal: defaultMeal });
+                }}
+              >
+                <Icon name="plus" />
+                {t("logFood")}
+              </button>
+            )}
+            {diaryView && data.meals.length > 0 && (
+              <button
+                type="button"
                 className="secondary"
-                type="button"
-                onClick={() => setPlan({ kind: "recipe" })}
+                onClick={() => setChoosingMeal(true)}
               >
-                <Icon name="plus" />
-                {t("newRecipe")}
+                <Icon name="bookmark" />
+                {t("logSavedMeal")}
               </button>
+            )}
+            {(view === "today" || view === "foods") && (
               <button
-                className="primary"
                 type="button"
-                onClick={() => setAddingFood(true)}
+                className="secondary"
+                onClick={() => setCreating(true)}
               >
                 <Icon name="plus" />
-                {t("addNew")}
+                {t("createNew")}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
+        {view === "week" && (
+          <WeeklyMenu
+            key={user.uid}
+            database={database}
+            uid={user.uid}
+            offline={offline}
+            templates={data}
+            onLog={(date, meal, item) => {
+              if (item.kind === "meal") {
+                const record = data.meals.find((m) => m.id === item.templateId);
+                if (record) {
+                  setPlan({ kind: "log", record, date, meal });
+                  return;
+                }
+              }
+              const food =
+                item.kind === "recipe"
+                  ? foods.find(
+                      (r) => r.catalog === "recipe" && r.id === item.templateId,
+                    )
+                  : undefined;
+              setDraft({
+                date,
+                meal,
+                food,
+                portion:
+                  food && item.kind === "recipe"
+                    ? currentPortion(item.portion, food)
+                    : undefined,
+              });
+            }}
+          />
+        )}
         {error && (
-          <div className="callout stack">
+          <div className="callout stack" data-tone="error">
             <p role="alert" className="error">
               {error === "denied" ? t("readDenied") : t("readFailed")}
             </p>
@@ -295,11 +412,13 @@ export function Journal({
           <p className="callout">{t("recoveryWarning")}</p>
         )}
         {store.failed && (
-          <div className="callout stack">
+          <div className="callout stack" data-tone="error">
             <p role="alert" className="error">
-              {store.writeDenied || error === "denied"
-                ? t("writeDenied")
-                : t("writeFailed")}
+              {!store.canRetry && store.loaded && !store.fromCache
+                ? t("reviewLatest")
+                : store.writeDenied || error === "denied"
+                  ? t("writeDenied")
+                  : t("writeFailed")}
             </p>
             <div className="actions">
               {store.canRetry && (
@@ -375,6 +494,7 @@ export function Journal({
               <input
                 type="date"
                 value={date}
+                max={today}
                 onChange={(event) => selectHistoryDate(event.target.value)}
               />
             </label>
@@ -382,12 +502,34 @@ export function Journal({
               type="button"
               className="icon-button"
               aria-label={t("nextDay")}
-              disabled={!date}
+              disabled={!date || date >= today}
               onClick={() => stepHistoryDate(1)}
             >
               <Icon name="chevron" />
             </button>
           </div>
+        )}
+        {view === "history" && store.loaded && date && (
+          <History
+            entries={data.entries}
+            goals={data.goals}
+            date={date}
+            display={display}
+            selectDate={selectHistoryDate}
+          />
+        )}
+        {view === "settings" && !calculation && (
+          <section className="card profile-card" aria-label={t("account")}>
+            <span className="avatar" aria-hidden="true">
+              {(user.email ?? "?").slice(0, 1).toUpperCase()}
+            </span>
+            <span className="profile-copy">
+              <strong className="account-email">{user.email}</strong>
+              <span className="muted">
+                {trusted ? t("trustedDevice") : t("sharedDevice")}
+              </span>
+            </span>
+          </section>
         )}
         {view === "settings" && (
           <Settings
@@ -400,98 +542,195 @@ export function Journal({
           />
         )}
         {view === "settings" && !calculation && (
-          <div className="settings settings-device stack">
-            <section className="settings-card stack">
-              <h2 className="section-title">
-                <span className="section-icon">
-                  <Icon name="cloud" />
-                </span>
-                {t("offlineUse")}
-              </h2>
-              <output>
-                {shell.status === "ready"
-                  ? t("offlineAppReady")
-                  : shell.status === "waiting"
-                    ? t("preparingAppFiles")
-                    : t("offlineAppError")}
-              </output>
-              {shell.status === "error" && (
-                <button
-                  className="secondary"
-                  type="button"
-                  onClick={shell.retry}
-                >
-                  {t("retryAppFiles")}
-                </button>
-              )}
-              <output>
-                {prepared
-                  ? t("offlineDiaryReady")
-                  : trusted && !persistent
-                    ? t("offlineStorageError")
-                    : persistent
-                      ? t("offlineConnect")
-                      : t("offlineDiaryNotSaved")}
-              </output>
+          <div className="settings settings-device">
+            <section className="group" id="ai-settings">
+              <h2 className="group-title">{t("aiSettings")}</h2>
+              <AiSettings
+                database={database}
+                uid={user.uid}
+                offline={offline}
+              />
+            </section>
+            <section className="group">
+              <h2 className="group-title">{t("menuSettings")}</h2>
+              <PlanningSettings
+                hideBreakfast={display.hideBreakfast ?? false}
+                changeBreakfast={(hideBreakfast) =>
+                  save([
+                    {
+                      collection: "preferences",
+                      id: "display",
+                      value: { ...display, id: "display", hideBreakfast },
+                    },
+                  ])
+                }
+                database={database}
+                uid={user.uid}
+                offline={offline}
+              />
+            </section>
+            <section className="group">
+              <h2 className="group-title">{t("offlineUse")}</h2>
+              <div className="list">
+                <output className="row">
+                  <span
+                    className="row-icon"
+                    data-tone={shell.status === "ready" ? "green" : "gray"}
+                  >
+                    <Icon name="cloud" />
+                  </span>
+                  <span className="row-label">
+                    {shell.status === "ready"
+                      ? t("offlineAppReady")
+                      : shell.status === "waiting"
+                        ? t("preparingAppFiles")
+                        : t("offlineAppError")}
+                  </span>
+                </output>
+                <output className="row">
+                  <span
+                    className="row-icon"
+                    data-tone={prepared ? "green" : "gray"}
+                  >
+                    <Icon name="history" />
+                  </span>
+                  <span className="row-label">
+                    {prepared
+                      ? t("offlineDiaryReady")
+                      : trusted && !persistent
+                        ? t("offlineStorageError")
+                        : persistent
+                          ? t("offlineConnect")
+                          : t("offlineDiaryNotSaved")}
+                  </span>
+                </output>
+                {shell.status === "error" && (
+                  <button
+                    className="row row-button"
+                    type="button"
+                    onClick={shell.retry}
+                  >
+                    <span className="row-icon" data-tone="blue">
+                      <Icon name="download" />
+                    </span>
+                    <span className="row-label">{t("retryAppFiles")}</span>
+                  </button>
+                )}
+              </div>
               <InstallButton />
             </section>
-            <section className="settings-card stack">
-              <h2 className="section-title">
-                <span className="section-icon">
-                  <Icon name="person" />
-                </span>
-                {t("account")}
-              </h2>
-              <p className="account-email">{user.email}</p>
-              <p className="muted">
-                {trusted ? t("trustedDevice") : t("sharedDevice")}
-              </p>
-              <p className="muted">{t("syncConflict")}</p>
-              {(store.pending || store.failed || store.checkingRecovery) && (
-                <p>{t("signOutWait")}</p>
-              )}
-              {signOutError && (
-                <p role="alert" className="error">
-                  {t("signOutError")}
-                </p>
-              )}
-              <button
-                type="button"
-                className="secondary"
+            <section className="group">
+              <h2 className="group-title">{t("account")}</h2>
+              <AccountTools
+                user={user}
                 disabled={
+                  offline ||
                   store.pending ||
                   store.failed ||
                   store.checkingRecovery ||
                   signingOut
                 }
-                onClick={() => void exit()}
-              >
-                {t("signOut")}
-              </button>
+                finishPending={store.finishPending}
+                onDeleted={onSignOut}
+                signOut={
+                  <button
+                    type="button"
+                    className="row row-button destructive"
+                    disabled={
+                      store.pending ||
+                      store.failed ||
+                      store.checkingRecovery ||
+                      signingOut
+                    }
+                    onClick={() => void exit()}
+                  >
+                    <span className="row-icon" data-tone="red">
+                      <Icon name="logout" />
+                    </span>
+                    <span className="row-label">{t("signOut")}</span>
+                  </button>
+                }
+              />
+              {(store.pending || store.failed || store.checkingRecovery) && (
+                <p className="group-footer">{t("signOutWait")}</p>
+              )}
+              {signOutError && (
+                <p role="alert" className="group-footer error">
+                  {t("signOutError")}
+                </p>
+              )}
+              <p className="group-footer">{t("syncConflict")}</p>
+              <p className="group-footer">
+                <LegalLinks />
+              </p>
             </section>
           </div>
         )}
         {view === "foods" && (
-          <section className="catalogue">
-            <FoodSearch
-              foods={foods}
-              offline={offline}
-              showBurmeseName
-              onSelect={(food) => setFoodPanel({ id: food.id })}
-            />
-          </section>
+          <FoodLibrary
+            tab={tab}
+            foods={foods}
+            meals={data.meals}
+            entries={data.entries}
+            offline={offline}
+            archived={data.foods.filter((food) => food.archived)}
+            onRestore={({ archived: _archived, ...food }) =>
+              save([{ collection: "foods", id: food.id, value: food }])
+            }
+            selectFood={(food) => setFoodPanel({ id: food.id })}
+            editMeal={(record) => setPlan({ kind: "meal", record })}
+          />
         )}
         {view === recipeFoodView && (
           <RecipeFood
             display={display}
             offline={offline}
+            ai={ai}
             onSave={(value) => {
               save([{ collection: "foods", id: value.id, value }]);
-              setFoodPanel({ id: value.id });
-              window.location.hash = "foods";
+              window.location.hash = "foods/recipes";
             }}
           />
         )}
+        {view === "today" &&
+          store.loaded &&
+          !store.fromCache &&
+          !data.goals.length &&
+          !goalSkipped &&
+          today && (
+            <section
+              className="card stack goal-setup"
+              aria-labelledby="goal-setup-heading"
+            >
+              <h2 id="goal-setup-heading">{t("goalSetupTitle")}</h2>
+              <p className="muted">{t("goalSetupDetail")}</p>
+              <GoalForm
+                protein={null}
+                kcal={null}
+                onSave={(protein, kcal) => {
+                  // Cover diary days already logged, not just today onward.
+                  const since = [today, ...data.entries.map((e) => e.date)]
+                    .sort()
+                    .at(0);
+                  if (!since) return;
+                  save([
+                    {
+                      collection: "goals",
+                      id: since,
+                      value: { id: since, protein, kcal },
+                    },
+                  ]);
+                }}
+              />
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setGoalSkipped(true)}
+              >
+                {t("notNow")}
+              </button>
+            </section>
+          )}
         {diaryView && (
           <div className="today-grid">
             <Totals
@@ -500,6 +739,7 @@ export function Journal({
               display={display}
             />
             <Diary
+              hideBreakfast={display.hideBreakfast}
               entries={entries}
               display={display}
               onAdd={(meal) => {
@@ -511,52 +751,114 @@ export function Journal({
                 setDraft({ date, meal: entry.meal, entry });
               }}
             />
-            <section className="saved" aria-labelledby="saved-heading">
-              <div className="section-title">
-                <span className="section-icon">
-                  <Icon name="bookmark" />
-                </span>
-                <h2 id="saved-heading">{t("savedMeals")}</h2>
-              </div>
-              {data.meals.length === 0 && <p>{t("emptySavedMeals")}</p>}
-              <ul className="item-list">
-                {[...data.meals]
-                  .sort((left, right) => left.name.localeCompare(right.name))
-                  .map((item) => (
-                    <li key={item.id} className="saved-row">
-                      <button
-                        className="list-button"
-                        type="button"
-                        onClick={() =>
-                          setPlan({ kind: "log", record: item, date })
-                        }
-                      >
-                        <strong>{item.name}</strong>
-                        <span>{t("logSavedMeal")}</span>
-                      </button>
-                      <button
-                        className="icon-button"
-                        type="button"
-                        aria-label={t("editSavedMeal", { name: item.name })}
-                        onClick={() => setPlan({ kind: "meal", record: item })}
-                      >
-                        <Icon name="more" />
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setPlan({ kind: "meal" })}
-              >
-                <Icon name="plus" />
-                {t("newSavedMeal")}
-              </button>
-            </section>
           </div>
         )}
       </main>
+      {choosingMeal && (
+        <Panel title={t("logSavedMeal")} onClose={() => setChoosingMeal(false)}>
+          <div className="panel-body">
+            <ul className="item-list list">
+              {[...data.meals]
+                .sort((a, b) =>
+                  foodName(a).localeCompare(foodName(b), language),
+                )
+                .map((record) => (
+                  <li key={record.id}>
+                    <button
+                      className="list-button"
+                      type="button"
+                      onClick={() => {
+                        setChoosingMeal(false);
+                        setPlan({ kind: "log", record, date });
+                      }}
+                    >
+                      <span className="row-icon" data-tone="blue">
+                        <Icon name="bookmark" />
+                      </span>
+                      <span className="row-label">{foodName(record)}</span>
+                      <Icon name="chevron" />
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        </Panel>
+      )}
+      {creating && (
+        <Panel title={t("createNew")} onClose={() => setCreating(false)}>
+          <div className="panel-body">
+            <ul className="item-list list">
+              <li>
+                <button
+                  type="button"
+                  className="list-button"
+                  onClick={() => {
+                    setCreating(false);
+                    setAddingFood(true);
+                  }}
+                >
+                  <span className="row-icon" data-tone="green">
+                    <Icon name="seed" />
+                  </span>
+                  <span className="row-label">{t("ingredient")}</span>
+                  <Icon name="chevron" />
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="list-button"
+                  onClick={() => {
+                    setCreating(false);
+                    setPlan({ kind: "recipe" });
+                  }}
+                >
+                  <span className="row-icon" data-tone="orange">
+                    <Icon name="bowl" />
+                  </span>
+                  <span className="row-label">{t("recipe")}</span>
+                  <Icon name="chevron" />
+                </button>
+              </li>
+              <li>
+                <a className="list-button" href={`#${recipeFoodView}`}>
+                  <span className="row-icon" data-tone="purple">
+                    <Icon name="sparkle" />
+                  </span>
+                  <span className="row-label">{t("aiFromText")}</span>
+                  <Icon name="chevron" />
+                </a>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="list-button"
+                  onClick={() => {
+                    setCreating(false);
+                    setPlan({ kind: "meal" });
+                  }}
+                >
+                  <span className="row-icon" data-tone="blue">
+                    <Icon name="bookmark" />
+                  </span>
+                  <span className="row-label">{t("savedMeal")}</span>
+                  <Icon name="chevron" />
+                </button>
+              </li>
+            </ul>
+          </div>
+        </Panel>
+      )}
+      {ticket && (
+        <MenuConsent
+          key={ticket}
+          user={user}
+          ticket={ticket}
+          onClose={() => {
+            window.location.hash = "week";
+          }}
+        />
+      )}
       {draft && (
         <Logger
           key={draft.entry?.id ?? `${draft.date}/${draft.meal}`}
@@ -565,6 +867,7 @@ export function Journal({
           recent={recent}
           display={display}
           offline={offline}
+          ai={ai}
           visible={!paused}
           onClose={clearDraft}
           onSave={(value) => {
@@ -585,10 +888,15 @@ export function Journal({
             setPaused(view);
             window.location.hash = `calculations/${encodeURIComponent(id)}`;
           }}
+          onAiSettings={() => {
+            setPaused(view);
+            window.location.hash = "settings";
+          }}
         />
       )}
       {plan && (
         <PlanEditor
+          defaultMeal={defaultMeal}
           view={plan}
           foods={foods}
           display={display}
@@ -614,6 +922,9 @@ export function Journal({
                   value,
                 })),
               );
+            if (view === "foods" && item.type !== "log")
+              window.location.hash =
+                item.type === "recipe" ? "foods/recipes" : "foods/meals";
             setPlan(undefined);
           }}
           onRemove={() => {
@@ -634,6 +945,7 @@ export function Journal({
               onSave={(value) => {
                 save([{ collection: "foods", id: value.id, value }]);
                 setAddingFood(false);
+                if (view === "foods") window.location.hash = "foods";
               }}
             />
           </div>
@@ -644,22 +956,46 @@ export function Journal({
           title={foodName(details)}
           onClose={() => setFoodPanel(undefined)}
         >
-          <div className="panel-body stack">
-            <p>
+          <div className="panel-body stack food-details">
+            <p className="detail-row">
+              {recipeDetails
+                ? t("wholeRecipe")
+                : t("perQuantity", {
+                    amount: String(details.reference.amount),
+                    unit: ["g", "kg", "ml", "l"].includes(
+                      details.reference.unit,
+                    )
+                      ? details.reference.unit
+                      : labels.units[details.reference.unit],
+                  })}{" "}
               <Macro value={details.nutrients} display={display} />
             </p>
+            {recipeDetails?.items.some(
+              (item) => !foods.some((food) => food.id === item.foodId),
+            ) && <p className="error">{t("missingIngredient")}</p>}
+            {recipeDetails && serving && (
+              <p className="detail-row">
+                {recipeDetails.yield.method === "servings"
+                  ? t("perServing")
+                  : t("perQuantity", { amount: "100", unit: "g" })}{" "}
+                <Macro value={serving.nutrients} display={display} />
+              </p>
+            )}
             <a
+              className="link-button"
               href={`#calculations/${encodeURIComponent(details.id)}`}
               onClick={() => setFoodPanel(undefined)}
             >
+              <Icon name="chart" />
               {t("calculations")}
             </a>
             <button
               type="button"
-              className="primary"
+              className="primary block"
+              disabled={details.missingIngredients}
               onClick={() => {
                 setFoodPanel(undefined);
-                setDraft({ date: today, meal: "breakfast", food: details });
+                setDraft({ date: today, meal: defaultMeal, food: details });
               }}
             >
               {t("logFood")}
@@ -667,7 +1003,7 @@ export function Journal({
             {recipeDetails ? (
               <button
                 type="button"
-                className="secondary"
+                className="secondary block"
                 onClick={() => {
                   setFoodPanel(undefined);
                   setPlan({ kind: "recipe", record: recipeDetails });
@@ -678,7 +1014,7 @@ export function Journal({
             ) : (
               <button
                 type="button"
-                className="secondary"
+                className="secondary block"
                 onClick={() => setFoodPanel({ id: details.id, mode: "edit" })}
               >
                 {t("editFood")}
@@ -686,7 +1022,7 @@ export function Journal({
             )}
             {personalDetails && foodPanel?.mode !== "archive" && (
               <button
-                className="secondary"
+                className="link-button destructive"
                 type="button"
                 onClick={() =>
                   setFoodPanel({ id: details.id, mode: "archive" })
@@ -698,6 +1034,11 @@ export function Journal({
             {personalDetails && foodPanel?.mode === "archive" && (
               <div className="callout stack">
                 <p>{t("archiveFoodPrompt")}</p>
+                {dependents.length > 0 && (
+                  <p className="error">
+                    {t("archiveFoodUsedIn", { names: dependents.join(", ") })}
+                  </p>
+                )}
                 <button
                   className="danger"
                   type="button"

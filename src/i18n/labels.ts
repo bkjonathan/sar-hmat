@@ -1,6 +1,6 @@
 import type { Meal } from "@/domain/journal";
 import type { Preparation, Source, Unit } from "@/domain/nutrition";
-import type { Language } from "./messages";
+import { type Language, type Message, messages } from "./messages";
 
 type Labels = {
   meals: Record<Meal, string>;
@@ -22,6 +22,7 @@ export const labels = {
       kg: "ကီလိုဂရမ် (kg)",
       ml: "မီလီလီတာ (ml)",
       l: "လီတာ (L)",
+      serving: "တစ်ပွဲစာ",
       piece: "ခု",
       slice: "ချပ်",
       bottle: "ဘူး",
@@ -53,6 +54,7 @@ export const labels = {
       kg: "Kilograms (kg)",
       ml: "Milliliters (ml)",
       l: "Liters (L)",
+      serving: "Serving",
       piece: "Piece",
       slice: "Slice",
       bottle: "Bottle",
@@ -73,3 +75,26 @@ export const labels = {
     },
   },
 } satisfies Record<Language, Labels>;
+
+export function sourceDetailText(source: Source, t: (key: Message) => string) {
+  const { detail, kind } = source;
+  if (
+    detail === kind ||
+    detail === labels.en.sources[kind] ||
+    detail === labels.my.sources[kind]
+  )
+    return "";
+  const codes = {
+    "recipe-computed": "recipeSourceDetail",
+    "food-ai": "foodAiSource",
+    "recipe-ai": "recipeAiSource",
+  } as const;
+  for (const [code, key] of Object.entries(codes)) {
+    if (
+      detail === code ||
+      Object.values(messages[key]).some((value) => value === detail)
+    )
+      return t(key);
+  }
+  return detail;
+}

@@ -1,10 +1,11 @@
 import type { Firestore } from "firebase/firestore";
 import type { Mutation } from "@/domain/journal";
-import { consumeReceipt, hasReceipt } from "./firestore-journal";
+import { type WriteBases, wasCommitted } from "./firestore-journal";
 
 export type JournalAttempt = {
   id: string;
   mutations: Mutation[];
+  bases?: WriteBases;
 };
 
 const prefix = (uid: string) => `sarhmat-pending-write:${uid}:`;
@@ -12,10 +13,7 @@ const key = (uid: string, id: string) => prefix(uid) + id;
 
 export function keepRecovery(uid: string, attempt: JournalAttempt): boolean {
   try {
-    localStorage.setItem(
-      key(uid, attempt.id),
-      JSON.stringify(attempt.mutations),
-    );
+    localStorage.setItem(key(uid, attempt.id), JSON.stringify(attempt));
     return true;
   } catch {
     return false;
@@ -69,12 +67,15 @@ export async function checkRecovery(
           if (!lock) return null;
           const stored = localStorage.getItem(key(uid, id));
           if (!stored) return null;
-          if (await hasReceipt(database, uid, id)) {
+          const parsed = JSON.parse(stored);
+          const attempt: JournalAttempt = Array.isArray(parsed)
+            ? { id, mutations: parsed }
+            : parsed;
+          if (await wasCommitted(database, uid, id, attempt.mutations)) {
             forgetRecovery(uid, id);
-            void consumeReceipt(database, uid, id).catch(() => {});
             return null;
           }
-          return { id, mutations: JSON.parse(stored) as Mutation[] };
+          return attempt;
         },
       ),
     ),

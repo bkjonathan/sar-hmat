@@ -9,15 +9,20 @@ import {
   type PersonalFood,
 } from "@/domain/journal";
 import {
+  availableUnits,
   calculate,
   type Display,
   type Food,
+  nutrientKeys,
+  type Quantity,
+  suggestedAmount,
   type Unit,
 } from "@/domain/nutrition";
+import { currentPortion } from "@/domain/plans";
 import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
-import { Panel } from "./ui";
+import { Panel, Select } from "./ui";
 
 export type LogDraft = {
   date: string;
@@ -25,6 +30,7 @@ export type LogDraft = {
   entry?: DiaryEntry;
   recoveryId?: string;
   food?: Food;
+  portion?: Quantity;
 };
 
 export function Logger({
@@ -34,11 +40,13 @@ export function Logger({
   display,
   visible,
   onClose,
-  onSave,
+  onSave: initialSave,
   onFood,
-  onDelete,
+  onDelete: initialDelete,
   onCalculations,
+  onAiSettings,
   offline,
+  ai,
 }: {
   draft: LogDraft;
   foods: readonly Food[];
@@ -50,25 +58,37 @@ export function Logger({
   onFood: (food: PersonalFood) => void;
   onDelete: (entry: DiaryEntry) => void;
   onCalculations: (foodId: string) => void;
+  onAiSettings: () => void;
   offline: boolean;
+  ai: "ready" | "setup" | "unknown";
 }) {
   const {
     foodName,
     labels: { meals: mealLabels },
     t,
   } = useLanguage();
+  // The write callback captures the Firestore revision that supplied this draft.
+  // Keep it when a listener refreshes the parent while the editor is open.
+  const [{ onSave, onDelete }] = useState(() => ({
+    onSave: initialSave,
+    onDelete: initialDelete,
+  }));
   const previous = draft.entry;
   const [meal, setMeal] = useState(draft.meal);
   const [food, setFood] = useState(previous?.food ?? draft.food);
   const [amount, setAmount] = useState(
     String(
       previous?.calculation.portion.amount ??
-        draft.food?.reference.amount ??
+        draft.portion?.amount ??
+        (draft.food && suggestedAmount(draft.food)) ??
         "",
     ),
   );
   const [unit, setUnit] = useState<Unit>(
-    previous?.calculation.portion.unit ?? draft.food?.reference.unit ?? "g",
+    previous?.calculation.portion.unit ??
+      draft.portion?.unit ??
+      draft.food?.reference.unit ??
+      "g",
   );
   const [addingFood, setAddingFood] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -76,11 +96,21 @@ export function Logger({
   const current =
     food &&
     foods.find(
-      (item) => item.id === food.id && item.revision !== food.revision,
+      (item) =>
+        item.id === food.id &&
+        (item.revision !== food.revision ||
+          (food.source.kind === "recipe" &&
+            (item.reference.unit !== food.reference.unit ||
+              nutrientKeys.some(
+                (key) => item.nutrients[key] !== food.nutrients[key],
+              )))),
     );
   const portion = quantity(amount, unit);
   const result = food && portion ? calculate(food, portion) : null;
-  const updated = current && portion ? calculate(current, portion) : null;
+  const updated =
+    current && portion
+      ? calculate(current, currentPortion(portion, current))
+      : null;
 
   function selectFood(selected: Food) {
     setFood(selected);
@@ -101,7 +131,10 @@ export function Logger({
           <h3>{t("newFood")}</h3>
           <FoodEditor
             display={display}
-            suggestions={offline ? "offline" : "online"}
+            suggestions={
+              offline ? "offline" : ai === "setup" ? "setup" : "online"
+            }
+            onAiSettings={onAiSettings}
             onCancel={() => setAddingFood(false)}
             onSave={(item) => {
               onFood(item);
@@ -121,19 +154,15 @@ export function Logger({
           }}
         >
           <div className="panel-body stack">
-            <label className="field">
-              {t("meal")}
-              <select
-                value={meal}
-                onChange={(event) => setMeal(event.target.value as Meal)}
-              >
-                {meals.map((option) => (
-                  <option key={option} value={option}>
-                    {mealLabels[option]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t("meal")}
+              value={meal}
+              options={meals.map((option) => ({
+                value: option,
+                label: mealLabels[option],
+              }))}
+              onChange={setMeal}
+            />
             {food ? (
               <>
                 <div className="actions">
@@ -149,6 +178,7 @@ export function Logger({
                   )}
                 </div>
                 <QuantityFields
+                  choices={availableUnits(food)}
                   value={amount}
                   unit={unit}
                   onChange={setAmount}
@@ -161,7 +191,13 @@ export function Logger({
                 ) : (
                   (tried || amount) && (
                     <p role="alert" className="error">
-                      {t(portion ? "conversionError" : "amountError")}
+                      {t(
+                        food.missingIngredients
+                          ? "missingIngredient"
+                          : portion
+                            ? "conversionError"
+                            : "amountError",
+                      )}
                     </p>
                   )
                 )}
@@ -196,7 +232,10 @@ export function Logger({
                       className="secondary"
                       type="button"
                       disabled={!updated}
-                      onClick={() => setFood(current)}
+                      onClick={() => {
+                        setFood(current);
+                        if (updated) setUnit(updated.portion.unit);
+                      }}
                     >
                       {t("useCurrentValues")}
                     </button>
@@ -262,11 +301,4 @@ export function Logger({
       )}
     </Panel>
   );
-}
-
-function suggestedAmount(food: Food): number {
-  if (food.source.kind !== "recipe") return food.reference.amount;
-  return food.reference.unit === "piece"
-    ? 1
-    : Math.min(100, food.reference.amount);
 }

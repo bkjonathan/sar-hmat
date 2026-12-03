@@ -3,6 +3,7 @@ export const units = [
   "kg",
   "ml",
   "l",
+  "serving",
   "piece",
   "slice",
   "bottle",
@@ -13,7 +14,13 @@ export const units = [
 export type Unit = (typeof units)[number];
 export type HouseholdUnit = Exclude<Unit, "g" | "kg" | "ml" | "l">;
 export type Quantity = { amount: number; unit: Unit };
-export type Nutrients = { kcal: number | null; protein: number | null };
+export const extraNutrients = ["carbs", "fat", "fiber"] as const;
+export const nutrientKeys = ["kcal", "protein", ...extraNutrients] as const;
+export type Nutrients = {
+  kcal: number | null;
+  protein: number | null;
+} & Partial<Record<(typeof extraNutrients)[number], number | null>>;
+export type Catalog = "starter" | "personal" | "recipe";
 export type Source = {
   kind: "composition" | "label" | "estimate" | "recipe";
   detail: string;
@@ -23,9 +30,13 @@ export type Preparation = "raw" | "cooked" | "packaged";
 export type Equivalents = Partial<Record<HouseholdUnit, Quantity>>;
 export type Food = {
   id: string;
+  catalog?: Catalog;
   name: string;
   english: string;
   aliases: string[];
+  recipeFromText?: boolean;
+  // Set only on a derived recipe whose ingredients cannot currently be resolved.
+  missingIngredients?: true;
   preparation: Preparation;
   reference: Quantity;
   nutrients: Nutrients;
@@ -43,6 +54,7 @@ export type Calculation = {
 };
 
 export const householdUnits = [
+  "serving",
   "piece",
   "slice",
   "bottle",
@@ -120,7 +132,21 @@ export function conversionFactor(
   );
 }
 
+export function availableUnits(food: Food): Unit[] {
+  return units.filter(
+    (unit) => conversionFactor(unit, food.reference.unit, food) !== null,
+  );
+}
+
+export function suggestedAmount(food: Food): number {
+  if (food.source.kind !== "recipe") return food.reference.amount;
+  return food.reference.unit === "piece" || food.reference.unit === "serving"
+    ? 1
+    : Math.min(100, food.reference.amount);
+}
+
 export function calculate(food: Food, portion: Quantity): Calculation | null {
+  if (food.missingIngredients) return null;
   const factor = conversionFactor(portion.unit, food.reference.unit, food);
   if (
     factor === null ||
@@ -149,10 +175,33 @@ export function calculate(food: Food, portion: Quantity): Calculation | null {
 }
 
 export function scaleNutrients(values: Nutrients, scale: number): Nutrients {
-  return {
-    kcal: values.kcal === null ? null : values.kcal * scale,
-    protein: values.protein === null ? null : values.protein * scale,
-  };
+  const result: Nutrients = { kcal: null, protein: null };
+  for (const key of nutrientKeys) {
+    const amount = values[key];
+    if (amount !== undefined)
+      result[key] = amount === null ? null : amount * scale;
+  }
+  return result;
+}
+
+export function roundedNutrients(values: Nutrients): Nutrients {
+  const result = { ...values };
+  for (const key of nutrientKeys) {
+    const amount = result[key];
+    if (typeof amount === "number") result[key] = Number(amount.toFixed(3));
+  }
+  return result;
+}
+
+// A total with any missing ingredient value remains unknown for that nutrient.
+export function completeTotals(items: readonly Nutrients[]): Nutrients {
+  const result: Nutrients = { kcal: null, protein: null };
+  for (const key of nutrientKeys) {
+    result[key] = items.some((item) => item[key] == null)
+      ? null
+      : items.reduce((total, item) => total + (item[key] ?? 0), 0);
+  }
+  return result;
 }
 
 export function totalNutrients(items: readonly Nutrients[]) {

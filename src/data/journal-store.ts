@@ -3,19 +3,19 @@
 import {
   type Firestore,
   onSnapshot,
+  type Query,
+  type QuerySnapshot,
   waitForPendingWrites,
 } from "firebase/firestore";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Mutation } from "@/domain/journal";
 import {
-  emptyJournal,
-  type JournalData,
-  type Mutation,
-} from "@/domain/journal";
-import {
-  consumeReceipt,
-  journalCollection,
+  catalogueQuery,
+  entriesQuery,
   readJournal,
+  receipt,
   recordKey,
+  type WriteBases,
   writeJournal,
 } from "./firestore-journal";
 import {
@@ -39,16 +39,35 @@ function permissionDenied(error: unknown): boolean {
   );
 }
 
+function useJournalQuery(source: Query | null, attempt: number) {
+  const [result, setResult] = useState<{
+    source: Query;
+    snapshot?: QuerySnapshot;
+    error?: "denied" | "read";
+  }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: explicit retry reopens the stream.
+  useEffect(() => {
+    if (!source) return;
+    return onSnapshot(
+      source,
+      { includeMetadataChanges: true },
+      (snapshot) => setResult({ source, snapshot }),
+      (error) =>
+        setResult({
+          source,
+          error: permissionDenied(error) ? "denied" : "read",
+        }),
+    );
+  }, [source, attempt]);
+  return result?.source === source ? result : undefined;
+}
+
 export function useJournalStore(
   database: Firestore,
   uid: string,
   persistent: boolean,
+  endDate: string,
 ) {
-  const [data, setData] = useState<JournalData>(emptyJournal);
-  const [error, setError] = useState<"denied" | "read" | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [fromCache, setFromCache] = useState(true);
-  const [pendingSnapshot, setPendingSnapshot] = useState(false);
   const [inFlight, setInFlight] = useState(0);
   const [awaitingLocal, setAwaitingLocal] = useState<Map<string, string>>(
     () => new Map(),
@@ -60,37 +79,58 @@ export function useJournalStore(
   const latest = useRef(new Map<string, string>());
   const failed = failures[0];
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the retry button restarts a stopped listener.
-  useEffect(() => {
-    return onSnapshot(
-      journalCollection(database, uid),
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        setData(readJournal(snapshot.docs));
-        setFromCache(snapshot.metadata.fromCache);
-        setPendingSnapshot(snapshot.metadata.hasPendingWrites);
-        const visible = new Map(
-          snapshot.docs.map((document) => [
-            document.id,
-            document.get("writeId"),
-          ]),
-        );
-        setAwaitingLocal(
-          (current) =>
-            new Map(
-              [...current].filter(
-                ([key, writeId]) => visible.get(key) !== writeId,
-              ),
-            ),
-        );
-        setLoaded(true);
-        setError(null);
-      },
-      (cause) => {
-        setError(permissionDenied(cause) ? "denied" : "read");
-      },
+  const catalogueSource = useMemo(
+    () => catalogueQuery(database, uid),
+    [database, uid],
+  );
+  const entrySource = useMemo(
+    () => (endDate ? entriesQuery(database, uid, endDate) : null),
+    [database, uid, endDate],
+  );
+  const catalogue = useJournalQuery(catalogueSource, listenerAttempt);
+  const entries = useJournalQuery(entrySource, listenerAttempt);
+  const loaded = Boolean(catalogue?.snapshot && entries?.snapshot);
+  const fromCache =
+    !loaded ||
+    Boolean(
+      catalogue?.snapshot?.metadata.fromCache ||
+        entries?.snapshot?.metadata.fromCache,
     );
-  }, [database, uid, listenerAttempt]);
+  const pendingSnapshot = Boolean(
+    catalogue?.snapshot?.metadata.hasPendingWrites ||
+      entries?.snapshot?.metadata.hasPendingWrites,
+  );
+  const error = catalogue?.error ?? entries?.error;
+  const documents = useMemo(
+    () => [
+      ...(catalogue?.snapshot?.docs ?? []),
+      ...(entries?.snapshot?.docs ?? []),
+    ],
+    [catalogue?.snapshot, entries?.snapshot],
+  );
+  const data = useMemo(() => readJournal(documents), [documents]);
+  const visible = useMemo(() => {
+    const map: WriteBases = {};
+    for (const document of documents) {
+      const { kind, id, revision, writeId, date } = document.data();
+      if (kind && id)
+        map[recordKey({ collection: kind, id })] = {
+          revision: revision ?? 0,
+          writeId: writeId ?? null,
+          ...(date && { date }),
+        };
+    }
+    return map;
+  }, [documents]);
+
+  useEffect(() => {
+    setAwaitingLocal(
+      (current) =>
+        new Map(
+          [...current].filter(([key, id]) => visible[key]?.writeId !== id),
+        ),
+    );
+  }, [visible]);
 
   useEffect(() => {
     if (!persistent) return;
@@ -143,6 +183,28 @@ export function useJournalStore(
     return () => window.removeEventListener("storage", onStorage);
   }, [persistent, uid]);
 
+  // A restored batch may already have been superseded when its asynchronous
+  // receipt is still in transit. Retire it as soon as server proof arrives.
+  const recoveredId = failed?.durable ? failed.id : undefined;
+  useEffect(() => {
+    if (!recoveredId) return;
+    return onSnapshot(
+      receipt(database, uid, recoveredId),
+      (snapshot) => {
+        if (!snapshot.exists()) return;
+        try {
+          forgetRecovery(uid, recoveredId);
+          setFailures((items) =>
+            items.filter((item) => item.id !== recoveredId),
+          );
+        } catch {
+          setRecoveryWarning(true);
+        }
+      },
+      () => setRecoveryWarning(true),
+    );
+  }, [database, uid, recoveredId]);
+
   function dismiss(id = failed?.id) {
     if (!id) return;
     if (failures.some((item) => item.id === id && item.durable)) {
@@ -156,9 +218,21 @@ export function useJournalStore(
     setFailures((items) => items.filter((item) => item.id !== id));
   }
 
-  function save(mutations: Mutation[], replaces?: string) {
+  function save(
+    mutations: Mutation[],
+    replaces?: string,
+    originalBases?: WriteBases,
+  ) {
     const id = crypto.randomUUID();
-    const attempt = { id, mutations };
+    const bases =
+      originalBases ??
+      Object.fromEntries(
+        mutations.map((item) => {
+          const key = recordKey(item);
+          return [key, visible[key] ?? { revision: 0, writeId: null }];
+        }),
+      );
+    const attempt = { id, mutations, bases };
     setAwaitingLocal(
       (current) =>
         new Map([
@@ -176,12 +250,11 @@ export function useJournalStore(
           persistent && Boolean(navigator.locks) && keepRecovery(uid, attempt);
         if (persistent && !durable) setRecoveryWarning(true);
         if (durable && replaces) dismiss(replaces);
-        await writeJournal(database, uid, mutations, id, durable);
+        await writeJournal(database, uid, mutations, id, durable, bases);
         if (replaces && !durable) dismiss(replaces);
         if (durable) {
           try {
             forgetRecovery(uid, id);
-            void consumeReceipt(database, uid, id).catch(() => {});
           } catch {
             setRecoveryWarning(true);
           }
@@ -212,7 +285,14 @@ export function useJournalStore(
 
   const canRetry = failed?.mutations.every((item) => {
     const last = latest.current.get(recordKey(item));
-    return last === undefined || last === failed.id;
+    const key = recordKey(item);
+    const base = failed.bases?.[key];
+    // Old recovery records have no base. Ask for a fresh edit if the record already exists.
+    return (
+      (last === undefined || last === failed.id) &&
+      (visible[key]?.revision ?? 0) === (base?.revision ?? 0) &&
+      (visible[key]?.writeId ?? null) === (base?.writeId ?? null)
+    );
   });
   const firstMutation =
     canRetry && failed.mutations.length === 1 ? failed.mutations[0] : undefined;
@@ -230,7 +310,7 @@ export function useJournalStore(
     writeDenied: failed?.denied ?? false,
     canRetry: Boolean(canRetry),
     retry: () => {
-      if (canRetry) save(failed.mutations, failed.id);
+      if (canRetry) save(failed.mutations, failed.id, failed.bases);
     },
     dismiss: () => dismiss(),
     recoverableEntry:

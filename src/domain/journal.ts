@@ -6,20 +6,28 @@ import {
   defaultDisplay,
   type Food,
   type Quantity,
+  roundedNutrients,
 } from "./nutrition.ts";
 
-import type { Recipe, SavedMeal } from "./plans.ts";
+import { type Recipe, recipeBasis, type SavedMeal } from "./plans.ts";
 
 export const meals = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type Meal = (typeof meals)[number];
 export type DatedGoal = { id: string; protein: number; kcal: number | null };
-export type Preference = { id: "display" } & Display;
+/** The goal in force on a date. Before any goal is saved, both are null. */
+export type Goal = { id: string; protein: number | null; kcal: number | null };
+export type Preference = Display & {
+  id: "display";
+  hideBreakfast?: boolean;
+  language?: "my" | "en";
+};
 export type PersonalFood = Food & { archived?: boolean };
 export type DiaryEntry = {
   id: string;
   date: string;
   meal: Meal;
   food: Food;
+  savedMealId?: string;
   calculation: Calculation;
   createdAt: string;
   updatedAt: string;
@@ -55,8 +63,39 @@ export function currentFoods(
   const merged = new Map<string, PersonalFood>(
     starterFoods.map((item) => [item.id, item]),
   );
-  for (const item of foods) merged.set(item.id, item);
-  for (const recipe of recipes) merged.set(recipe.id, recipe.food);
+  for (const item of foods)
+    merged.set(item.id, {
+      ...item,
+      catalog: merged.has(item.id) ? "starter" : "personal",
+    });
+  const ingredients = [...merged.values()].filter((food) => !food.archived);
+  for (const recipe of recipes) {
+    const basis = recipeBasis(recipe.items, ingredients, recipe.yield, {
+      id: recipe.id,
+      name: recipe.name,
+      english: recipe.english ?? recipe.food.english,
+      revision: recipe.food.revision,
+    });
+    merged.set(
+      recipe.id,
+      basis ?? {
+        ...recipe.food,
+        missingIngredients: true,
+        catalog: "recipe",
+        reference: {
+          amount: recipe.yield.amount,
+          unit: recipe.yield.method === "servings" ? "serving" : "g",
+        },
+        nutrients: {
+          kcal: null,
+          protein: null,
+          carbs: null,
+          fat: null,
+          fiber: null,
+        },
+      },
+    );
+  }
   return [...merged.values()]
     .filter((item) => !item.archived)
     .map(({ archived: _archived, ...food }) => food);
@@ -109,15 +148,52 @@ export function diaryDateLabel(value: string, language: "my" | "en"): string {
   return `${weekdays[date.getDay()]}၊ ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-export function goalOn(goals: readonly DatedGoal[], date: string): DatedGoal {
-  return goals.reduce<DatedGoal>(
+const englishParts = {
+  weekday: new Intl.DateTimeFormat("en-GB", { weekday: "long" }),
+  weekdayShort: new Intl.DateTimeFormat("en-GB", { weekday: "short" }),
+  month: new Intl.DateTimeFormat("en-GB", { month: "long" }),
+  monthShort: new Intl.DateTimeFormat("en-GB", { month: "short" }),
+};
+
+/** Calendar pieces for compact labels such as a week strip or day header. */
+export function dateParts(value: string, language: "my" | "en") {
+  const date = new Date(`${value}T12:00:00`);
+  const valid = Number.isFinite(date.getTime());
+  if (!valid)
+    return {
+      weekday: "",
+      weekdayShort: "",
+      day: "",
+      month: "",
+      monthShort: "",
+      year: "",
+    };
+  const english = language === "en";
+  return {
+    weekday: english
+      ? englishParts.weekday.format(date)
+      : weekdays[date.getDay()],
+    weekdayShort: english
+      ? englishParts.weekdayShort.format(date)
+      : weekdays[date.getDay()],
+    day: String(date.getDate()),
+    month: english ? englishParts.month.format(date) : months[date.getMonth()],
+    monthShort: english
+      ? englishParts.monthShort.format(date)
+      : months[date.getMonth()],
+    year: String(date.getFullYear()),
+  };
+}
+
+export function goalOn(goals: readonly DatedGoal[], date: string): Goal {
+  return goals.reduce<Goal>(
     (previous, goal) =>
       goal.id <= date && goal.id > previous.id ? goal : previous,
-    { id: "", protein: 130, kcal: null },
+    { id: "", protein: null, kcal: null },
   );
 }
 
-export function preferences(data: JournalData): Display {
+export function preferences(data: JournalData): Omit<Preference, "id"> {
   return (
     data.preferences.find((item) => item.id === "display") ?? defaultDisplay
   );
@@ -138,7 +214,11 @@ export function entryFor(
     date,
     meal,
     food: { ...food, aliases: [] },
-    calculation,
+    calculation: {
+      ...calculation,
+      nutrients: roundedNutrients(calculation.nutrients),
+    },
+    ...(previous?.savedMealId && { savedMealId: previous.savedMealId }),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };

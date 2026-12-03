@@ -3,11 +3,11 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useState,
 } from "react";
-import type { Food } from "@/domain/nutrition";
 import { labels } from "./labels";
 import {
   appMetadata,
@@ -18,6 +18,15 @@ import {
 } from "./messages";
 
 const storageKey = "sarhmat-language";
+export function storedLanguage(): Language | undefined {
+  try {
+    const value = localStorage.getItem(storageKey);
+    return value === "en" || value === "my" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const LanguageContext = createContext<{
   language: Language;
   setLanguage: (language: Language) => void;
@@ -28,26 +37,22 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const metadata = appMetadata[language];
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved === "en" || saved === "my") setLanguage(saved);
-    } catch {
-      // The language can still be changed for this session.
-    }
+    const saved = storedLanguage();
+    if (saved) setLanguage(saved);
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
-  function changeLanguage(value: Language) {
+  const changeLanguage = useCallback((value: Language) => {
     setLanguage(value);
     try {
       localStorage.setItem(storageKey, value);
     } catch {
       // Keep the selected language in memory when storage is unavailable.
     }
-  }
+  }, []);
 
   return (
     <LanguageContext value={{ language, setLanguage: changeLanguage }}>
@@ -70,7 +75,7 @@ export function useLanguage() {
       : text;
   }
 
-  function foodName(food: Food) {
+  function foodName(food: { name: string; english?: string }) {
     return language === "en" && food.english ? food.english : food.name;
   }
 
