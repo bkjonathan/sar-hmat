@@ -1,7 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useLanguage } from "@/i18n/language";
 
 const paths = {
@@ -24,6 +32,7 @@ const paths = {
     "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3a16 16 0 0 1 0 18 16 16 0 0 1 0-18Z",
   arrow: "M4 12h15m-6-6 6 6-6 6",
   chevron: "m9 6 6 6-6 6",
+  chevronDown: "m6 9 6 6 6-6",
   mail: "M4 6h16v12H4z M4 7l8 6 8-6",
   lock: "M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3",
   search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-1.7 4.3L20 20",
@@ -35,6 +44,17 @@ const paths = {
   person:
     "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1",
   install: "M12 3v11m-4-4 4 4 4-4M4 14v6h16v-6",
+  back: "m15 6-6 6 6 6",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  key: "M14.5 9.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM13.2 12.7 21 20.5M17.5 17l2-2M15.5 15l1.5-1.5",
+  download: "M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14",
+  logout: "M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
+  sparkle:
+    "M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7ZM19 3v4M17 5h4",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
+  chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
 };
 export type IconName = keyof typeof paths;
 
@@ -123,6 +143,7 @@ export function Panel({
       }}
     >
       <header className="panel-header">
+        <span className="panel-grabber" aria-hidden="true" />
         <h2 id={titleId}>{title}</h2>
         <button
           type="button"
@@ -135,5 +156,486 @@ export function Panel({
       </header>
       {children}
     </dialog>
+  );
+}
+
+export function Segmented<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: A fieldset would add a visible legend; a labelled group of toggle buttons matches the iOS segmented control.
+    <div
+      className={className ? `segmented ${className}` : "segmented"}
+      role="group"
+      aria-label={label}
+    >
+      {options.map((option) => (
+        <button
+          key={String(option.value)}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export type SelectOption<T extends string | number> = {
+  value: T;
+  label: string;
+  /** Consecutive options with the same group are listed under one heading. */
+  group?: string;
+};
+
+// Long lists (time zones, every slot in a week) get a filter box.
+const searchThreshold = 12;
+const sheetQuery = "(max-width: 880px)";
+const matchText = (text: string) =>
+  text.toLocaleLowerCase().replace(/[\s_/·-]+/g, " ");
+const optionText = <T extends string | number>(option: SelectOption<T>) =>
+  option.group ? `${option.group} · ${option.label}` : option.label;
+
+/**
+ * The app's single picker. A labelled trigger opens a listbox that is anchored
+ * to the field on wide screens and slides up as a sheet on phones. It follows
+ * the WAI-ARIA select-only combobox pattern: arrows, Home/End, Page keys,
+ * type-ahead, Enter to choose and Escape to dismiss.
+ */
+export function Select<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder,
+  required,
+  disabled,
+  searchable,
+  inline,
+}: {
+  label: string;
+  value: T;
+  options: readonly SelectOption<T>[];
+  onChange: (value: T) => void;
+  /** Shown when `value` matches no option. */
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+  /** Defaults to on for lists longer than a dozen options. */
+  searchable?: boolean;
+  /** Compact layout for a settings row (`.inline-field`). */
+  inline?: boolean;
+}) {
+  const { t } = useLanguage();
+  const id = useId();
+  const labelId = `${id}label`;
+  const listId = `${id}list`;
+  const optionId = (index: number) => `${id}option${index}`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const dismissedAt = useRef(0);
+  const typed = useRef({ text: "", at: 0 });
+  const [host, setHost] = useState<Element>();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [invalid, setInvalid] = useState(false);
+
+  const selected = options.find((option) => option.value === value);
+  const canSearch = searchable ?? options.length > searchThreshold;
+  const needle = matchText(query.trim());
+  const visible = needle
+    ? options.filter((option) =>
+        matchText(`${optionText(option)} ${option.value}`).includes(needle),
+      )
+    : options;
+
+  function openList(start: "selected" | "first" | "last" = "selected") {
+    if (disabled || !options.length) return;
+    const current = options.findIndex((option) => option.value === value);
+    setQuery("");
+    setActive(
+      start === "first"
+        ? 0
+        : start === "last"
+          ? options.length - 1
+          : Math.max(0, current),
+    );
+    // A modal <dialog> makes everything outside it inert, so the list has to
+    // live inside the nearest dialog; it still renders in the top layer.
+    setHost(triggerRef.current?.closest("dialog") ?? document.body);
+    setOpen(true);
+  }
+
+  function close(restoreFocus = true) {
+    setOpen(false);
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
+  }
+
+  function choose(option: SelectOption<T> | undefined) {
+    if (!option) return;
+    setInvalid(false);
+    if (option.value !== value) onChange(option.value);
+    close();
+  }
+
+  // First option after the active one whose label starts with what was typed.
+  function typeAhead(key: string, from: number) {
+    const now = performance.now();
+    const text = (now - typed.current.at < 700 ? typed.current.text : "") + key;
+    typed.current = { text, at: now };
+    const prefix = matchText(text);
+    const step = text.length === 1 ? 1 : 0;
+    for (let offset = 0; offset < visible.length; offset++) {
+      const index = (from + step + offset) % visible.length;
+      if (matchText(visible[index].label).startsWith(prefix)) return index;
+    }
+    return -1;
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Runs once per opening; placement reads live layout.
+  useEffect(() => {
+    const popover = popoverRef.current;
+    const trigger = triggerRef.current;
+    const list = listRef.current;
+    if (!open || !popover || !trigger || !list) return;
+
+    const place = () => {
+      const viewport = window.visualViewport;
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      popover.style.setProperty(
+        "--select-keyboard",
+        `${Math.max(0, height - (viewport?.height ?? height) - (viewport?.offsetTop ?? 0))}px`,
+      );
+      const box = trigger.getBoundingClientRect();
+      const gap = 6;
+      const margin = 10;
+      const popWidth = Math.min(Math.max(box.width, 224), width - margin * 2);
+      const natural =
+        popover.offsetHeight - list.clientHeight + list.scrollHeight;
+      const below = height - box.bottom - gap - margin;
+      const above = box.top - gap - margin;
+      const down = below >= Math.min(natural, 260) || below >= above;
+      popover.dataset.placement = down ? "below" : "above";
+      popover.style.setProperty(
+        "--select-left",
+        `${Math.min(Math.max(box.left, margin), width - popWidth - margin)}px`,
+      );
+      popover.style.setProperty("--select-width", `${popWidth}px`);
+      popover.style.setProperty(
+        "--select-max-height",
+        `${Math.max(160, Math.min(down ? below : above, 420))}px`,
+      );
+      popover.style.setProperty(
+        "--select-top",
+        down ? `${box.bottom + gap}px` : "auto",
+      );
+      popover.style.setProperty(
+        "--select-bottom",
+        down ? "auto" : `${height - box.top + gap}px`,
+      );
+    };
+
+    if (!popover.matches(":popover-open")) popover.showPopover();
+    place();
+    const typing =
+      canSearch &&
+      !window.matchMedia("(pointer: coarse)").matches &&
+      !window.matchMedia(sheetQuery).matches;
+    (typing ? searchRef.current : list)?.focus({ preventScroll: true });
+    document
+      .getElementById(optionId(active))
+      ?.scrollIntoView({ block: "center" });
+
+    const onToggle = (event: Event) => {
+      if ((event as ToggleEvent).newState !== "closed") return;
+      dismissedAt.current = performance.now();
+      const focus = document.activeElement;
+      close(!focus || focus === document.body || popover.contains(focus));
+    };
+    const reposition = (event: Event) => {
+      if (event.target instanceof Node && popover.contains(event.target))
+        return;
+      place();
+    };
+    popover.addEventListener("toggle", onToggle);
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    window.visualViewport?.addEventListener("resize", reposition);
+    return () => {
+      popover.removeEventListener("toggle", onToggle);
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+      window.visualViewport?.removeEventListener("resize", reposition);
+    };
+  }, [open]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Follows the highlighted option only.
+  useEffect(() => {
+    if (open)
+      document
+        .getElementById(optionId(active))
+        ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  function onTriggerKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (open || disabled) return;
+    const key = event.key;
+    if (
+      key === "ArrowDown" ||
+      key === "ArrowUp" ||
+      key === "Home" ||
+      key === "End"
+    ) {
+      event.preventDefault();
+      openList(key === "Home" ? "first" : key === "End" ? "last" : "selected");
+    } else if (
+      key.length === 1 &&
+      key !== " " &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      openList();
+      if (canSearch) setQuery(key);
+      else {
+        const current = options.findIndex((option) => option.value === value);
+        const index = typeAhead(key, Math.max(0, current));
+        if (index >= 0) setActive(index);
+      }
+    }
+  }
+
+  function onListKey(event: KeyboardEvent<HTMLDivElement>) {
+    const inSearch = event.target === searchRef.current;
+    const last = visible.length - 1;
+    const move = (index: number) => {
+      event.preventDefault();
+      setActive(Math.min(Math.max(index, 0), Math.max(last, 0)));
+    };
+    switch (event.key) {
+      case "ArrowDown":
+        return move(active + 1);
+      case "ArrowUp":
+        return move(active - 1);
+      case "PageDown":
+        return move(active + 8);
+      case "PageUp":
+        return move(active - 8);
+      case "Home":
+        return inSearch ? undefined : move(0);
+      case "End":
+        return inSearch ? undefined : move(last);
+      case "Enter":
+        event.preventDefault();
+        return choose(visible[active]);
+      case " ":
+        if (inSearch) return;
+        event.preventDefault();
+        return choose(visible[active]);
+      case "Escape":
+        // Keep the surrounding dialog open; only the list closes.
+        event.preventDefault();
+        event.stopPropagation();
+        return close();
+      case "Tab":
+        event.preventDefault();
+        return close();
+    }
+    if (
+      !inSearch &&
+      event.key.length === 1 &&
+      !event.metaKey &&
+      !event.ctrlKey
+    ) {
+      const index = typeAhead(event.key, active);
+      if (index >= 0) move(index);
+    }
+  }
+
+  // Consecutive options sharing a group render together under its heading.
+  const chunks: { group?: string; items: number[] }[] = [];
+  visible.forEach((option, index) => {
+    const tail = chunks.at(-1);
+    if (tail && tail.group === option.group) tail.items.push(index);
+    else chunks.push({ group: option.group, items: [index] });
+  });
+
+  const list = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: One handler serves the search box and the listbox inside; a container role would announce an extra dialog.
+    <div
+      ref={popoverRef}
+      popover="auto"
+      className="select-popover"
+      onKeyDown={onListKey}
+    >
+      <div className="select-sheet-header" aria-hidden="true">
+        <span className="select-grabber" />
+        <strong>{label}</strong>
+      </div>
+      {canSearch && (
+        <div className="select-search">
+          <Icon name="search" />
+          <input
+            ref={searchRef}
+            type="search"
+            enterKeyHint="done"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t("selectSearch")}
+            placeholder={t("selectSearch")}
+            aria-controls={listId}
+            aria-activedescendant={
+              visible.length ? optionId(active) : undefined
+            }
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+            }}
+          />
+        </div>
+      )}
+      <div
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        tabIndex={-1}
+        className="select-list"
+        aria-labelledby={labelId}
+        aria-activedescendant={visible.length ? optionId(active) : undefined}
+      >
+        {chunks.map((chunk) => {
+          const options = chunk.items.map((index) => {
+            const option = visible[index];
+            const isSelected = option.value === value;
+            return (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: The popover handles keys for every option through aria-activedescendant.
+              <div
+                key={String(option.value)}
+                id={optionId(index)}
+                role="option"
+                tabIndex={-1}
+                aria-selected={isSelected}
+                data-value={String(option.value)}
+                data-active={index === active || undefined}
+                className="select-option"
+                onPointerMove={() => index !== active && setActive(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(option)}
+              >
+                <span className="select-check" aria-hidden="true">
+                  {isSelected && <Icon name="check" />}
+                </span>
+                <span className="select-option-label">{option.label}</span>
+              </div>
+            );
+          });
+          const key = `${chunk.group ?? ""}${chunk.items[0]}`;
+          if (!chunk.group)
+            return (
+              <div key={key} role="presentation" className="select-chunk">
+                {options}
+              </div>
+            );
+          const groupId = `${id}group${chunk.items[0]}`;
+          return (
+            // biome-ignore lint/a11y/useSemanticElements: A listbox may only contain options and groups; <fieldset> is not allowed there.
+            <div
+              key={key}
+              role="group"
+              aria-labelledby={groupId}
+              className="select-chunk"
+            >
+              <div
+                id={groupId}
+                role="presentation"
+                className="select-group-label"
+              >
+                {chunk.group}
+              </div>
+              {options}
+            </div>
+          );
+        })}
+        {!visible.length && (
+          <p className="select-empty">{t("selectNoMatches")}</p>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className={inline ? "inline-field select-field" : "field select-field"}
+    >
+      <label
+        id={labelId}
+        htmlFor={`${id}trigger`}
+        className={inline ? "row-label" : undefined}
+      >
+        {label}
+      </label>
+      <button
+        ref={triggerRef}
+        id={`${id}trigger`}
+        type="button"
+        role="combobox"
+        className="select-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-required={required || undefined}
+        aria-invalid={invalid || undefined}
+        disabled={disabled}
+        data-value={String(value)}
+        data-placeholder={!selected || undefined}
+        onKeyDown={onTriggerKey}
+        onClick={() => {
+          if (open) return close();
+          // A click on the trigger also light-dismisses the open list; don't
+          // reopen it straight away.
+          if (performance.now() - dismissedAt.current < 250) return;
+          openList();
+        }}
+      >
+        <span className="select-value">
+          {selected ? optionText(selected) : (placeholder ?? "")}
+        </span>
+        <Icon name="chevronDown" />
+      </button>
+      {required && (
+        <input
+          className="select-validity"
+          tabIndex={-1}
+          aria-hidden="true"
+          required
+          value={selected ? String(value) : ""}
+          onChange={() => {}}
+          onInvalid={(event) => {
+            event.preventDefault();
+            setInvalid(true);
+            triggerRef.current?.focus();
+          }}
+        />
+      )}
+      {open && host && createPortal(list, host)}
+    </div>
   );
 }

@@ -191,7 +191,7 @@ test(
           name: "get_week_menu",
           arguments: { weekStart },
         })
-      ).structuredContent.slots[`${weekStart}_lunch`].name,
+      ).structuredContent.slots[`${weekStart}_lunch`][0].name,
       "မုန့်ဟင်းခါး",
     );
     const owner = accountRef(localId);

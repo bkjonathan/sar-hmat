@@ -8,7 +8,7 @@ import { assemblePlan, partId } from "./plan-parts.js";
 import {
   accountRef,
   describeSlots,
-  templateKey,
+  slotTemplateKeys,
   updateMenu,
   updateSchema,
 } from "./weekly-menu.js";
@@ -32,7 +32,7 @@ const storedSlot = z.discriminatedUnion("kind", [
 const weekResult = z.object({
   weekStart: z.string(),
   revision: z.number(),
-  slots: z.record(z.string(), storedSlot),
+  slots: z.record(z.string(), z.array(storedSlot)),
 });
 const templateResult = z.object({
   matches: z.array(
@@ -69,13 +69,7 @@ async function readWeek(uid, requested) {
     throw new HttpsError("invalid-argument", "Choose the Monday of the week.");
   const snap = await owner.collection("weeklyMenus").doc(weekStart).get();
   const slots = snap.get("slots") ?? {};
-  const keys = [
-    ...new Set(
-      Object.values(slots)
-        .filter((item) => item.kind !== "dish")
-        .map(templateKey),
-    ),
-  ];
+  const keys = [...new Set(slotTemplateKeys(slots))];
   const refs = keys.map((key) => owner.collection("journal").doc(key));
   const templates = refs.length ? await owner.firestore.getAll(...refs) : [];
   const values = new Map(
@@ -192,7 +186,7 @@ export function menuTools({ uid, permissions }, writesEnabled) {
   register(
     "get_week_menu",
     "menu:read",
-    "Read this account’s saved menu. Omit weekStart for this week.",
+    "Read this account’s saved menu. Omit weekStart for this week. Each slot key is date_meal and lists up to 4 items in order.",
     z.object({ weekStart: z.iso.date().optional() }),
     weekResult.extend({
       today: z.string(),
@@ -219,7 +213,7 @@ export function menuTools({ uid, permissions }, writesEnabled) {
     register(
       "update_week_menu",
       "menu:write",
-      "Show the dated changes and save only after the user confirms. Retry a timeout with the identical request ID and payload. On aborted, read the latest week and review changes again.",
+      "Show the dated changes and save only after the user confirms. Each meal holds up to 4 items: add appends one; set replaces the whole meal, or one item when given its index; remove deletes the item at index; clear empties the meal; swap exchanges two meals. Indexes refer to the items as last read. Retry a timeout with the identical request ID and payload. On aborted, read the latest week and review changes again.",
       updateSchema,
       weekResult,
       (input) => updateMenu(uid, input),

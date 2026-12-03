@@ -263,13 +263,8 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    match /users/{uid}/settings/planning {
-      allow get: if owner(uid);
-    }
-
-    match /catalogue/{food} {
-      allow read: if true;
-      allow write: if false;
+    match /users/{uid}/settings/{setting} {
+      allow get: if owner(uid) && setting in ['planning', 'ai'];
     }
   }
 }

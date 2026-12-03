@@ -53,7 +53,11 @@ export function historySummary(
   let streak = 0;
   for (const day of days) {
     streak =
-      day.protein !== null && day.protein >= day.goal.protein ? streak + 1 : 0;
+      day.protein !== null &&
+      day.goal.protein !== null &&
+      day.protein >= day.goal.protein
+        ? streak + 1
+        : 0;
   }
   return { days, protein: average("protein"), kcal: average("kcal"), streak };
 }

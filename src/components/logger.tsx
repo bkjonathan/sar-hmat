@@ -22,7 +22,7 @@ import { currentPortion } from "@/domain/plans";
 import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
-import { Panel } from "./ui";
+import { Panel, Select } from "./ui";
 
 export type LogDraft = {
   date: string;
@@ -44,7 +44,9 @@ export function Logger({
   onFood,
   onDelete: initialDelete,
   onCalculations,
+  onAiSettings,
   offline,
+  ai,
 }: {
   draft: LogDraft;
   foods: readonly Food[];
@@ -56,7 +58,9 @@ export function Logger({
   onFood: (food: PersonalFood) => void;
   onDelete: (entry: DiaryEntry) => void;
   onCalculations: (foodId: string) => void;
+  onAiSettings: () => void;
   offline: boolean;
+  ai: "ready" | "setup" | "unknown";
 }) {
   const {
     foodName,
@@ -127,7 +131,10 @@ export function Logger({
           <h3>{t("newFood")}</h3>
           <FoodEditor
             display={display}
-            suggestions={offline ? "offline" : "online"}
+            suggestions={
+              offline ? "offline" : ai === "setup" ? "setup" : "online"
+            }
+            onAiSettings={onAiSettings}
             onCancel={() => setAddingFood(false)}
             onSave={(item) => {
               onFood(item);
@@ -147,19 +154,15 @@ export function Logger({
           }}
         >
           <div className="panel-body stack">
-            <label className="field">
-              {t("meal")}
-              <select
-                value={meal}
-                onChange={(event) => setMeal(event.target.value as Meal)}
-              >
-                {meals.map((option) => (
-                  <option key={option} value={option}>
-                    {mealLabels[option]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t("meal")}
+              value={meal}
+              options={meals.map((option) => ({
+                value: option,
+                label: mealLabels[option],
+              }))}
+              onChange={setMeal}
+            />
             {food ? (
               <>
                 <div className="actions">

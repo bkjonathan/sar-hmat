@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import { warn } from "firebase-functions/logger";
+import { error as logError, warn } from "firebase-functions/logger";
 import { defineSecret } from "firebase-functions/params";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
@@ -10,6 +10,15 @@ import {
   exportAccountPage,
   requestAccountDeletion,
 } from "./account-data.js";
+import {
+  connectServerAi,
+  disconnectServerAi,
+  geminiModel,
+  keyRejected,
+  removeGeminiKey,
+  resolveGeminiKey,
+  saveGeminiKey,
+} from "./ai-access.js";
 import {
   connectorApp,
   disconnectMenu,
@@ -22,6 +31,16 @@ import { setMenuZone, updateMenu } from "./weekly-menu.js";
 setGlobalOptions({ region: "asia-southeast1" });
 
 const apiKey = defineSecret("GEMINI_API_KEY");
+// 32 random bytes in base64. Encrypts saved user keys and fingerprints the PIN.
+const encryptionKey = defineSecret("AI_KEY_ENCRYPTION_KEY");
+// Six digits. Accounts that enter it may use GEMINI_API_KEY; rotating it revokes them.
+const accessPin = defineSecret("AI_ACCESS_PIN");
+const aiSecrets = [apiKey, encryptionKey, accessPin];
+const aiKeys = () => ({
+  serverKey: apiKey.value(),
+  pin: accessPin.value(),
+  encryptionSecret: encryptionKey.value(),
+});
 const foodName = z.string().trim().min(1).max(160);
 const foodFields = z.object({
   name: foodName,
@@ -90,6 +109,7 @@ Use the provided language for notes (my for Burmese, en for English). Briefly st
 ${foodDetails}`;
 
 async function generateFood(
+  uid,
   input,
   systemInstruction,
   response,
@@ -97,13 +117,14 @@ async function generateFood(
 ) {
   const responseJsonSchema = z.toJSONSchema(response, { target: "draft-7" });
   delete responseJsonSchema.$schema;
+  const key = await resolveGeminiKey(uid, aiKeys());
   try {
     const gemini = new GoogleGenAI({
-      apiKey: apiKey.value(),
+      apiKey: key.apiKey,
       httpOptions: { timeout, retryOptions: { attempts: 1 } },
     });
     const result = await gemini.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: geminiModel,
       contents: JSON.stringify(input),
       config: {
         systemInstruction,
@@ -116,8 +137,16 @@ async function generateFood(
       },
     });
     return response.parse(JSON.parse(result.text ?? "")).food;
-  } catch {
-    warn("Gemini did not return a valid food suggestion.");
+  } catch (cause) {
+    // Tell people when their own key is the problem; never expose the server key's state.
+    if (key.owner === "user" && keyRejected(cause))
+      throw new HttpsError("permission-denied", "gemini-key-rejected");
+    if (key.owner === "user" && cause?.status === 429)
+      throw new HttpsError("resource-exhausted", "gemini-key-quota");
+    warn("Gemini did not return a valid food suggestion.", {
+      owner: key.owner,
+      status: cause?.status,
+    });
     throw new HttpsError("unavailable", "A food suggestion is unavailable.");
   }
 }
@@ -142,7 +171,7 @@ function foodSuggestion(food, { kcal, protein, carbs, fat, fiber }) {
 }
 
 export const suggestFood = onCall(
-  { secrets: [apiKey], timeoutSeconds: 30, maxInstances: 3, concurrency: 4 },
+  { secrets: aiSecrets, timeoutSeconds: 30, maxInstances: 10, concurrency: 8 },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError(
@@ -159,6 +188,7 @@ export const suggestFood = onCall(
     }
 
     const food = await generateFood(
+      request.auth.uid,
       { foodName: name.data },
       instructions,
       nameResponse,
@@ -172,7 +202,7 @@ export const suggestFood = onCall(
 );
 
 export const suggestRecipeFood = onCall(
-  { secrets: [apiKey], timeoutSeconds: 45, maxInstances: 3, concurrency: 4 },
+  { secrets: aiSecrets, timeoutSeconds: 45, maxInstances: 10, concurrency: 8 },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError(
@@ -189,6 +219,7 @@ export const suggestRecipeFood = onCall(
     }
 
     const food = await generateFood(
+      request.auth.uid,
       input.data,
       recipeInstructions,
       recipeResponse,
@@ -232,6 +263,44 @@ function accountCallable(handler) {
     return handler(request.auth.uid, request.data);
   });
 }
+
+function aiCallable(handler) {
+  return onCall({ secrets: aiSecrets, maxInstances: 3 }, (request) => {
+    if (!request.auth)
+      throw new HttpsError("unauthenticated", "Sign in to set up AI.");
+    return handler(request.auth.uid, request.data);
+  });
+}
+
+export const saveGeminiApiKey = aiCallable((uid, input) =>
+  saveGeminiKey(uid, input, encryptionKey.value()),
+);
+export const removeGeminiApiKey = aiCallable(removeGeminiKey);
+export const connectServerGemini = aiCallable((uid, input) =>
+  connectServerAi(uid, input, {
+    pin: accessPin.value(),
+    encryptionSecret: encryptionKey.value(),
+  }),
+);
+export const disconnectServerGemini = aiCallable(disconnectServerAi);
+
+const clientError = z.strictObject({
+  message: z.string().max(500),
+  stack: z.string().max(4000).optional(),
+  view: z.string().max(100).optional(),
+});
+// Logged with the stack so Cloud Error Reporting groups client crashes.
+export const reportClientError = onCall({ maxInstances: 1 }, (request) => {
+  if (!request.auth) return { logged: false };
+  const report = clientError.safeParse(request.data);
+  if (!report.success) return { logged: false };
+  const { message, stack, view } = report.data;
+  logError(`Client error: ${message}\n${stack ?? ""}`, {
+    uid: request.auth.uid,
+    view,
+  });
+  return { logged: true };
+});
 
 export const getMenuConnectionStatus = accountCallable(menuConnectionStatus);
 export const exportJournalPage = accountCallable(exportAccountPage);

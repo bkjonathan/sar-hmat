@@ -5,10 +5,12 @@ import { type HistoryMetric, historySummary } from "@/domain/history";
 import {
   type DatedGoal,
   type DiaryEntry,
+  dateParts,
   diaryDateLabel,
 } from "@/domain/journal";
 import { type Display, displayNumber } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
+import { Segmented } from "./ui";
 
 export function History({
   entries,
@@ -27,40 +29,49 @@ export function History({
   const [length, setLength] = useState<7 | 30>(7);
   const [metric, setMetric] = useState<HistoryMetric>("protein");
   const summary = historySummary(entries, goals, date, length);
-  const max = Math.max(1, ...summary.days.map((day) => day[metric] ?? 0));
+  const target = summary.days[summary.days.length - 1].goal[metric];
+  const max = Math.max(
+    1,
+    target ?? 0,
+    ...summary.days.map((day) => day[metric] ?? 0),
+  );
   const unit = metric === "protein" ? "g" : "kcal";
   const start = summary.days[0].date;
+  const short = (value: string) => {
+    const parts = dateParts(value, language);
+    return `${parts.day} ${parts.monthShort}`;
+  };
   return (
     <section
-      className="settings-card history-summary stack"
+      className="card history-summary stack"
       aria-labelledby="history-summary-heading"
     >
       <div className="history-controls">
         <h2 id="history-summary-heading">{t("historyTrends")}</h2>
-        <div className="actions">
-          {([7, 30] as const).map((days) => (
-            <button
-              key={days}
-              type="button"
-              aria-pressed={days === length}
-              className={days === length ? "primary" : "secondary"}
-              onClick={() => setLength(days)}
-            >
-              {t("historyDays", { count: String(days) })}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t("historyTrends")}
+          value={length}
+          options={([7, 30] as const).map((days) => ({
+            value: days,
+            label: t("historyDays", { count: String(days) }),
+          }))}
+          onChange={setLength}
+        />
       </div>
       <dl className="history-stats">
-        <div>
+        <div data-tone="accent">
           <dt>{t("averageProtein")}</dt>
-          <dd>{displayNumber(summary.protein, display.protein)} g</dd>
+          <dd>
+            {displayNumber(summary.protein, display.protein)} <small>g</small>
+          </dd>
         </div>
-        <div>
+        <div data-tone="orange">
           <dt>{t("averageCalories")}</dt>
-          <dd>{displayNumber(summary.kcal, display.kcal)} kcal</dd>
+          <dd>
+            {displayNumber(summary.kcal, display.kcal)} <small>kcal</small>
+          </dd>
         </div>
-        <div>
+        <div data-tone="green">
           <dt>{t("proteinStreak")}</dt>
           <dd>
             {summary.streak === 1
@@ -69,18 +80,17 @@ export function History({
           </dd>
         </div>
       </dl>
-      <p className="muted">{t("historyMethod")}</p>
-      <label className="field history-metric">
-        {t("trendChart")}
-        <select
-          value={metric}
-          onChange={(event) => setMetric(event.target.value as HistoryMetric)}
-        >
-          <option value="protein">{t("protein")}</option>
-          <option value="kcal">{t("caloriesLogged")}</option>
-        </select>
-      </label>
-      <figure className="history-chart">
+      <Segmented
+        className="history-metric"
+        label={t("trendChart")}
+        value={metric}
+        options={[
+          { value: "protein" as const, label: t("protein") },
+          { value: "kcal" as const, label: t("calories") },
+        ]}
+        onChange={setMetric}
+      />
+      <figure className="history-chart" data-metric={metric}>
         <div className="history-plot">
           <div className="history-axis" aria-hidden="true">
             <span>
@@ -88,7 +98,14 @@ export function History({
             </span>
             <span>0</span>
           </div>
-          <div className="history-bars">
+          <div className="history-bars" data-length={length}>
+            {target !== null && (
+              <span
+                className="history-goal"
+                aria-hidden="true"
+                style={{ bottom: `${(target / max) * 100}%` }}
+              />
+            )}
             {summary.days.map((day) => {
               const amount = day[metric];
               const value =
@@ -96,12 +113,19 @@ export function History({
                   ? t(day.logged ? "historyUnknown" : "historyEmptyDay")
                   : `${displayNumber(amount, display[metric])} ${unit}`;
               const label = `${diaryDateLabel(day.date, language)} · ${value}`;
+              const goal = day.goal[metric];
               return (
                 <button
                   key={day.date}
                   type="button"
                   title={label}
                   aria-label={label}
+                  aria-current={day.date === date ? "date" : undefined}
+                  data-met={
+                    amount !== null && goal !== null && amount >= goal
+                      ? true
+                      : undefined
+                  }
                   onClick={() => selectDate(day.date)}
                 >
                   {amount !== null && (
@@ -117,10 +141,11 @@ export function History({
           </div>
         </div>
         <figcaption>
-          <time dateTime={start}>{start}</time>
-          <time dateTime={date}>{date}</time>
+          <time dateTime={start}>{short(start)}</time>
+          <time dateTime={date}>{short(date)}</time>
         </figcaption>
       </figure>
+      <p className="footnote">{t("historyMethod")}</p>
     </section>
   );
 }

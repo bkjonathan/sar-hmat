@@ -3,6 +3,7 @@
 import { FirebaseError } from "firebase/app";
 import { useEffect, useRef, useState } from "react";
 import {
+  aiErrorMessage,
   type RecipeBreakdown,
   requestRecipeFood,
 } from "@/data/food-suggestions";
@@ -18,10 +19,12 @@ type Estimate = RecipeBreakdown & { food: Food };
 export function RecipeFood({
   display,
   offline,
+  ai,
   onSave,
 }: {
   display: Display;
   offline: boolean;
+  ai: "ready" | "setup" | "unknown";
   onSave: (food: PersonalFood) => void;
 }) {
   const { language, t } = useLanguage();
@@ -37,7 +40,7 @@ export function RecipeFood({
 
   async function generate() {
     const text = recipe.trim();
-    if (!text || working || offline) return;
+    if (!text || working || offline || ai === "setup") return;
     setError(undefined);
     setWorking(true);
     try {
@@ -59,7 +62,7 @@ export function RecipeFood({
       setError(
         cause instanceof FirebaseError && cause.code === "functions/not-found"
           ? "recipeAiIncomplete"
-          : "recipeAiError",
+          : aiErrorMessage(cause, "recipeAiError"),
       );
     } finally {
       setWorking(false);
@@ -134,13 +137,19 @@ export function RecipeFood({
           <button
             type="submit"
             className="primary"
-            disabled={working || offline || !recipe.trim()}
+            disabled={working || offline || ai === "setup" || !recipe.trim()}
           >
             {t("recipeAiGenerate")}
           </button>
           {working && <output>{t("foodAiWorking")}</output>}
           {offline && <p className="muted">{t("recipeAiOffline")}</p>}
-          {error && (
+          {!offline && (ai === "setup" || error === "aiSetupRequired") && (
+            <p className="muted">
+              {t("aiSetupRequired")}{" "}
+              <a href="#settings">{t("openAiSettings")}</a>
+            </p>
+          )}
+          {error && error !== "aiSetupRequired" && (
             <p className="error" role="alert">
               {t(error)}
             </p>

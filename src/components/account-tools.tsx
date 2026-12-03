@@ -6,23 +6,26 @@ import {
   sendPasswordResetEmail,
   type User,
 } from "firebase/auth";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { downloadAccount } from "@/data/account-export";
 import { callFunction } from "@/data/call-function";
 import { firebaseAuth } from "@/data/firebase";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
+import { Icon } from "./ui";
 
 export function AccountTools({
   user,
   disabled,
   finishPending,
   onDeleted,
+  signOut,
 }: {
   user: User;
   disabled: boolean;
   finishPending: () => Promise<void>;
   onDeleted: () => Promise<void>;
+  signOut?: ReactNode;
 }) {
   const { t } = useLanguage();
   const [confirming, setConfirming] = useState(false);
@@ -53,10 +56,10 @@ export function AccountTools({
     }
   }
   return (
-    <div className="stack">
-      <div className="actions">
+    <>
+      <div className="list">
         <button
-          className="secondary"
+          className="row row-button"
           type="button"
           disabled={disabled || busy}
           onClick={() =>
@@ -68,11 +71,14 @@ export function AccountTools({
             })
           }
         >
-          {t("resetPassword")}
+          <span className="row-icon" data-tone="gray">
+            <Icon name="key" />
+          </span>
+          <span className="row-label">{t("resetPassword")}</span>
         </button>
         {(["json", "csv"] as const).map((format) => (
           <button
-            className="secondary"
+            className="row row-button"
             key={format}
             type="button"
             disabled={disabled || busy}
@@ -84,80 +90,91 @@ export function AccountTools({
               })
             }
           >
-            {t("exportFormat", { format: format.toUpperCase() })}
+            <span className="row-icon" data-tone="blue">
+              <Icon name="download" />
+            </span>
+            <span className="row-label">
+              {t("exportFormat", { format: format.toUpperCase() })}
+            </span>
           </button>
         ))}
       </div>
-      {confirming ? (
-        <form
-          className="stack callout"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!user.email || !password || busy || disabled) return;
-            const credential = EmailAuthProvider.credential(
-              user.email,
-              password,
-            );
-            setPassword("");
-            void act(async () => {
-              await finishPending();
-              await reauthenticateWithCredential(user, credential);
-              await user.getIdToken(true);
-              await callFunction("deleteJournalAccount", {}, 30000);
-              setNotice("deletionRequested");
-              await onDeleted();
-            });
-          }}
-        >
-          <p>{t("deleteWarning")}</p>
-          <label className="field">
-            {t("password")}
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              required
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <div className="actions">
-            <button
-              className="danger"
-              type="submit"
-              disabled={busy || disabled || !password}
-            >
-              {t("deletePermanently")}
-            </button>
-            <button
-              className="secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setConfirming(false);
-                setPassword("");
-              }}
-            >
-              {t("cancel")}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <button
-          className="link-button"
-          type="button"
-          disabled={busy || disabled}
-          onClick={() => setConfirming(true)}
-        >
-          {t("deleteAccount")}
-        </button>
-      )}
-      {busy && <output>{t("authWorking")}</output>}
-      {notice && <output>{t(notice)}</output>}
+      {busy && <output className="group-footer">{t("authWorking")}</output>}
+      {notice && <output className="group-footer">{t(notice)}</output>}
       {error && (
-        <p role="alert" className="error">
+        <p role="alert" className="group-footer error">
           {t(error)}
         </p>
       )}
-    </div>
+      <div className="list">
+        {signOut}
+        {confirming ? (
+          <form
+            className="row stack delete-confirm"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!user.email || !password || busy || disabled) return;
+              const credential = EmailAuthProvider.credential(
+                user.email,
+                password,
+              );
+              setPassword("");
+              void act(async () => {
+                await finishPending();
+                await reauthenticateWithCredential(user, credential);
+                await user.getIdToken(true);
+                await callFunction("deleteJournalAccount", {}, 30000);
+                setNotice("deletionRequested");
+                await onDeleted();
+              });
+            }}
+          >
+            <p>{t("deleteWarning")}</p>
+            <label className="field">
+              {t("password")}
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                required
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <div className="actions">
+              <button
+                className="danger"
+                type="submit"
+                disabled={busy || disabled || !password}
+              >
+                {t("deletePermanently")}
+              </button>
+              <button
+                className="secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setConfirming(false);
+                  setPassword("");
+                }}
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button
+            className="row row-button destructive"
+            type="button"
+            disabled={busy || disabled}
+            onClick={() => setConfirming(true)}
+          >
+            <span className="row-icon" data-tone="red">
+              <Icon name="trash" />
+            </span>
+            <span className="row-label">{t("deleteAccount")}</span>
+          </button>
+        )}
+      </div>
+    </>
   );
 }

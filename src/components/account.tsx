@@ -26,6 +26,7 @@ import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { Journal } from "./journal";
 import { LanguageSwitch } from "./language-switch";
+import { LegalLinks } from "./legal-page";
 import { InstallButton } from "./pwa";
 import { Brand, Icon } from "./ui";
 
@@ -351,6 +352,10 @@ function SignIn({
       >
         {creating ? t("haveAccount") : t("createNewAccount")}
       </button>
+      <p className="legal-links">
+        {creating && <>{t("createAccountAgreement")} </>}
+        <LegalLinks />
+      </p>
       <InstallButton compact suggest={!creating} />
     </form>
   );

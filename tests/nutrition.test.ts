@@ -128,7 +128,12 @@ test("history averages complete days independently and counts the protein streak
     date,
     calculation: { ...entry.calculation, nutrients: { protein, kcal } },
   }));
-  const goals = [{ id: "2026-12-01", protein: 155, kcal: 1500 }];
+  const goals = [
+    { id: "2026-12-01", protein: 155, kcal: 1500 },
+    { id: "2026-11-01", protein: 130, kcal: null },
+  ];
+  // Without any saved goal there is nothing to meet, so no streak.
+  assert.equal(historySummary(rows, [], "2026-12-01", 7).streak, 0);
   const week = historySummary(rows, goals, "2026-12-01", 7);
   assert.equal(week.kcal, 800);
   assert.equal(week.protein, 95);

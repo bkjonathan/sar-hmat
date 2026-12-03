@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { getApps, initializeApp } from "firebase-admin/app";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { weekOf } from "./menu-calendar.js";
+import { maxSlotItems, packSlot, slotItems } from "./menu-slots.js";
+
+// Long enough for any client retry, short enough that receipts do not pile up.
+export const receiptLifetimeMs = 7 * 24 * 60 * 60000;
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const meal = z.enum(["breakfast", "lunch", "dinner", "snack"]);
@@ -26,7 +30,24 @@ export const updateSchema = z.strictObject({
   changes: z
     .array(
       z.discriminatedUnion("op", [
-        slot.extend({ op: z.literal("set"), content }),
+        // Without an index, set replaces every item in the slot.
+        slot.extend({
+          op: z.literal("set"),
+          content,
+          index: z
+            .int()
+            .min(0)
+            .max(maxSlotItems - 1)
+            .optional(),
+        }),
+        slot.extend({ op: z.literal("add"), content }),
+        slot.extend({
+          op: z.literal("remove"),
+          index: z
+            .int()
+            .min(0)
+            .max(maxSlotItems - 1),
+        }),
         slot.extend({ op: z.literal("clear") }),
         slot.extend({ op: z.literal("swap"), with: slot }),
       ]),
@@ -59,74 +80,118 @@ function slotKey(slot) {
   return `${slot.date}_${slot.meal}`;
 }
 
+function slotContent(item, templates) {
+  if (item.kind === "dish") return item;
+  const template = templates.get(templateKey(item));
+  if (!template)
+    throw new HttpsError(
+      "failed-precondition",
+      "Choose an available template.",
+    );
+  if (
+    item.kind === "recipe" &&
+    ["piece", "serving"].includes(item.portion.unit) !==
+      (template.yield.method === "servings")
+  ) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Choose a portion compatible with the recipe yield.",
+    );
+  }
+  return item.kind === "recipe" && item.portion.unit === "piece"
+    ? { ...item, portion: { ...item.portion, unit: "serving" } }
+    : item;
+}
+
+function missingItem() {
+  return new HttpsError(
+    "failed-precondition",
+    "Choose an item in this meal. Read the latest week first.",
+  );
+}
+
 export function applyChanges(previous, changes, templates) {
-  const slots = { ...previous };
-  function put(key, value) {
-    if (value) slots[key] = value;
-    else delete slots[key];
+  const slots = new Map(
+    Object.entries(previous).map(([key, value]) => [key, slotItems(value)]),
+  );
+  function put(key, items) {
+    if (items.length) slots.set(key, items);
+    else slots.delete(key);
   }
   for (const change of changes) {
     const key = slotKey(change);
+    const items = slots.get(key) ?? [];
     if (change.op === "swap") {
       const other = slotKey(change.with);
-      const saved = slots[key];
-      put(key, slots[other]);
-      put(other, saved);
+      put(key, slots.get(other) ?? []);
+      put(other, items);
     } else if (change.op === "clear") {
-      delete slots[key];
+      put(key, []);
+    } else if (change.op === "remove") {
+      if (change.index >= items.length) throw missingItem();
+      put(
+        key,
+        items.filter((_, index) => index !== change.index),
+      );
     } else {
-      const item = change.content;
-      if (item.kind === "dish") {
-        slots[key] = item;
-        continue;
-      }
-      const template = templates.get(templateKey(item));
-      if (!template)
-        throw new HttpsError(
-          "failed-precondition",
-          "Choose an available template.",
-        );
-      if (
-        item.kind === "recipe" &&
-        ["piece", "serving"].includes(item.portion.unit) !==
-          (template.yield.method === "servings")
-      ) {
-        throw new HttpsError(
-          "invalid-argument",
-          "Choose a portion compatible with the recipe yield.",
+      const item = slotContent(change.content, templates);
+      if (change.op === "add") {
+        if (items.length >= maxSlotItems)
+          throw new HttpsError(
+            "failed-precondition",
+            `A meal holds up to ${maxSlotItems} items.`,
+          );
+        put(key, [...items, item]);
+      } else if (change.index === undefined) {
+        put(key, [item]);
+      } else {
+        if (change.index >= items.length) throw missingItem();
+        put(
+          key,
+          items.map((saved, index) => (index === change.index ? item : saved)),
         );
       }
-      slots[key] =
-        item.kind === "recipe" && item.portion.unit === "piece"
-          ? { ...item, portion: { ...item.portion, unit: "serving" } }
-          : item;
     }
   }
-  return slots;
+  return Object.fromEntries(
+    [...slots].map(([key, list]) => [key, packSlot(list)]),
+  );
 }
 
 export function templateKey(item) {
   return `${item.kind === "recipe" ? "recipes" : "meals"}~${item.templateId}`;
 }
 
+function describeItem(item, templates) {
+  if (item.kind === "dish") return item;
+  const template = templates.get(templateKey(item));
+  return {
+    ...item,
+    ...(template ? { name: template.name } : { unavailable: true }),
+    ...(item.kind === "recipe" &&
+    item.portion.unit === "piece" &&
+    template?.yield.method === "servings"
+      ? { portion: { amount: item.portion.amount, unit: "serving" } }
+      : {}),
+  };
+}
+
+/** Connector output: every slot is a list, whichever form it is stored in. */
 export function describeSlots(slots, templates) {
   return Object.fromEntries(
-    Object.entries(slots).map(([key, item]) => {
-      if (item.kind === "dish") return [key, item];
-      const template = templates.get(templateKey(item));
-      return [
-        key,
-        {
-          ...item,
-          ...(template ? { name: template.name } : { unavailable: true }),
-          ...(item.kind === "recipe" &&
-          item.portion.unit === "piece" &&
-          template?.yield.method === "servings"
-            ? { portion: { amount: item.portion.amount, unit: "serving" } }
-            : {}),
-        },
-      ];
-    }),
+    Object.entries(slots).map(([key, value]) => [
+      key,
+      slotItems(value).map((item) => describeItem(item, templates)),
+    ]),
+  );
+}
+
+/** Saved meal and recipe keys referenced anywhere in the slots. */
+export function slotTemplateKeys(slots) {
+  return Object.values(slots).flatMap((value) =>
+    slotItems(value).flatMap((item) =>
+      item.kind === "dish" ? [] : [templateKey(item)],
+    ),
   );
 }
 
@@ -175,15 +240,14 @@ export async function updateMenu(uid, input) {
     const revision = saved.get("revision") ?? 0;
     if (revision !== update.expectedRevision)
       throw new HttpsError("aborted", "Review the updated week.");
-    const keys = new Set(
-      update.changes.flatMap((c) =>
-        c.op === "set" && c.content.kind !== "dish"
+    const keys = new Set([
+      ...update.changes.flatMap((c) =>
+        (c.op === "set" || c.op === "add") && c.content.kind !== "dish"
           ? [templateKey(c.content)]
           : [],
       ),
-    );
-    for (const item of Object.values(saved.get("slots") ?? {}))
-      if (item.kind !== "dish") keys.add(templateKey(item));
+      ...slotTemplateKeys(saved.get("slots") ?? {}),
+    ]);
     const refs = [...keys].map((key) => owner.collection("journal").doc(key));
     const records = refs.length ? await transaction.getAll(...refs) : [];
     const templates = new Map(
@@ -198,11 +262,16 @@ export async function updateMenu(uid, input) {
     );
     // Template IDs are authoritative. Only free-text dishes store a name.
     const storedSlots = Object.fromEntries(
-      Object.entries(slots).map(([key, item]) => {
-        if (item.kind === "dish") return [key, item];
-        const { name: _name, ...reference } = item;
-        return [key, reference];
-      }),
+      Object.entries(slots).map(([key, value]) => [
+        key,
+        packSlot(
+          slotItems(value).map((item) => {
+            if (item.kind === "dish") return item;
+            const { name: _name, ...reference } = item;
+            return reference;
+          }),
+        ),
+      ]),
     );
     const result = {
       weekStart: update.weekStart,
@@ -215,7 +284,11 @@ export async function updateMenu(uid, input) {
       schemaVersion: 1,
       updatedAt: FieldValue.serverTimestamp(),
     });
-    transaction.create(receipt, { digest, result });
+    transaction.create(receipt, {
+      digest,
+      result,
+      expiresAt: Timestamp.fromMillis(Date.now() + receiptLifetimeMs),
+    });
     return result;
   });
 }

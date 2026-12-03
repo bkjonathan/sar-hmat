@@ -81,6 +81,16 @@ export async function exportAccountPage(uid, input) {
             id: doc.id,
             value: { timeZone: record.timeZone },
           });
+        } else if (doc.id === "ai") {
+          // The sealed key lives elsewhere and is never exported.
+          records.push({
+            section,
+            id: doc.id,
+            value: {
+              ownGeminiKey: Boolean(record.ownKey),
+              serverAccess: Boolean(record.serverAccess),
+            },
+          });
         }
       }
       return {

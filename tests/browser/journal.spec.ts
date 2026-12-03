@@ -1,9 +1,16 @@
 import { readFile } from "node:fs/promises";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 
 const password = "sarhmat-emulator-123";
-const checkpoint = "ဒီစက်မှာ သိမ်းပြီး · Sync စောင့်နေတယ်";
-const synced = "Sync ပြီး";
+const checkpoint = "ဒီစက်မှာ သိမ်းပြီး · အင်တာနက်ရရင် တင်ပါမယ်";
+const synced = "အားလုံး သိမ်းပြီး";
 
 const foodNames = {
   rice: "ထမင်းဖြူ",
@@ -13,6 +20,21 @@ const foodNames = {
 };
 
 const dialog = (page: Page) => page.getByRole("dialog");
+// Opens a Select (role="combobox") and picks an option by value, position or locator.
+async function choose(
+  combobox: Locator,
+  option: string | { index: number } | Locator,
+) {
+  await combobox.click();
+  const options = combobox.page().getByRole("option");
+  await (typeof option === "string"
+    ? options.and(combobox.page().locator(`[data-value="${option}"]`))
+    : "index" in option
+      ? options.nth(option.index)
+      : option
+  ).click();
+  await expect(combobox).toHaveAttribute("aria-expanded", "false");
+}
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const dialogButton = (page: Page, name: string) =>
@@ -39,6 +61,30 @@ async function authenticate(
   await expect(page.locator(".sync-status")).toHaveText(synced);
 }
 
+// AI stays off until an account saves a Gemini key or enters the access PIN.
+// Mark the account as having a key; the AI callables themselves are stubbed.
+async function enableAi(request: APIRequestContext, email: string) {
+  const auth = await request.post(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-sarhmat",
+    { data: { email, password, returnSecureToken: true } },
+  );
+  expect(auth.ok()).toBeTruthy();
+  const { localId } = await auth.json();
+  const response = await request.patch(
+    `http://127.0.0.1:8080/v1/projects/demo-sarhmat/databases/(default)/documents/users/${localId}/settings/ai`,
+    {
+      headers: { Authorization: "Bearer owner" },
+      data: {
+        fields: {
+          ownKey: { booleanValue: true },
+          keyHint: { stringValue: "test" },
+        },
+      },
+    },
+  );
+  expect(response.ok()).toBeTruthy();
+}
+
 async function navigate(page: Page, hash: string) {
   await page.evaluate((target) => {
     window.location.hash = target;
@@ -48,10 +94,10 @@ async function navigate(page: Page, hash: string) {
 async function readyForOffline(page: Page) {
   await navigate(page, "settings");
   await expect(
-    page.getByText("အက်ပ်နဲ့ အစားအစာစာရင်း အဆင်သင့်", { exact: true }),
+    page.getByText("အင်တာနက်မရှိလည်း အက်ပ် ဖွင့်လို့ရပါတယ်", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("ဒီအကောင့်ရဲ့ မှတ်တမ်းတွေ အော့ဖ်လိုင်း ဖွင့်လို့ရပါပြီ", { exact: true }),
+    page.getByText("အင်တာနက်မရှိလည်း မှတ်တမ်း ကြည့်လို့ရပါတယ်", { exact: true }),
   ).toBeVisible();
 }
 
@@ -66,7 +112,7 @@ async function logFood(
   await dialog(page).getByRole("searchbox").fill(query);
   await selectFood(page, name);
   await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill(amount);
-  await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption(unit);
+  await choose(dialog(page).getByLabel("ယူနစ်", { exact: true }), unit);
   await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
   await expect(dialog(page)).toBeHidden();
 }
@@ -76,7 +122,7 @@ async function riceCup(page: Page, grams: string, label?: string) {
   await button(page, "အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်").click();
   if (label) {
     await page.getByLabel("ကယ်လိုရီ (kcal)", { exact: true }).fill(label);
-    await page.getByLabel(/အချက်အလက် ရင်းမြစ်/).selectOption("label");
+    await choose(page.getByLabel(/အချက်အလက် ရင်းမြစ်/), "label");
     await page.getByLabel("ရင်းမြစ် အသေးစိတ်").fill("Emulator fixture label");
   }
   await page.getByLabel(/1 ခွက် နဲ့ ညီမျှတဲ့ ပမာဏ/).fill(grams);
@@ -113,8 +159,11 @@ test("a signed-in refresh loads the journal without rendering the account card",
 
 test("the logger prefills an editable food and logs a converted serving", async ({
   page,
+  request,
 }) => {
-  await authenticate(page, `food-ai-${crypto.randomUUID()}@example.test`, true);
+  const email = `food-ai-${crypto.randomUUID()}@example.test`;
+  await authenticate(page, email, true);
+  await enableAi(request, email);
   await page.evaluate(() => {
     const fetch = window.fetch.bind(window);
     window.fetch = async (input, init) => {
@@ -160,11 +209,14 @@ test("the logger prefills an editable food and logs a converted serving", async 
     dialog(page).getByRole("combobox", { name, exact: true });
   await expect(field("အစားအစာ အမည်")).toHaveValue("အုန်းနို့");
   await expect(field("အင်္ဂလိပ် အမည်")).toHaveValue("Coconut milk");
-  await expect(select("အခြေအနေ")).toHaveValue("packaged");
+  await expect(select("အခြေအနေ")).toHaveAttribute("data-value", "packaged");
   await expect(field("အခြေခံပမာဏ")).toHaveValue("100");
-  await expect(select("ယူနစ်").first()).toHaveValue("ml");
+  await expect(select("ယူနစ်").first()).toHaveAttribute("data-value", "ml");
   await expect(field("ပရိုတင်း (g)")).toHaveValue("2");
-  await expect(select("အချက်အလက် ရင်းမြစ်")).toHaveValue("estimate");
+  await expect(select("အချက်အလက် ရင်းမြစ်")).toHaveAttribute(
+    "data-value",
+    "estimate",
+  );
   await expect(field("ရင်းမြစ် အသေးစိတ်")).toHaveValue("Gemini AI ခန့်မှန်းချက်");
   await expect(field("1 ml နဲ့ ညီမျှတဲ့ ဂရမ်")).toHaveValue("1.01");
   const calories = field("ကယ်လိုရီ (kcal)");
@@ -172,7 +224,7 @@ test("the logger prefills an editable food and logs a converted serving", async 
   await calories.fill("110");
   await dialogButton(page, "သိမ်းမယ်").click();
   await field("ပမာဏ").fill("0.5");
-  await select("ယူနစ်").selectOption("cup");
+  await choose(select("ယူနစ်"), "cup");
   await expect(dialog(page).getByText(/^132 kcal/)).toBeVisible();
   await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
   await expect(entry(page, "အုန်းနို့")).toBeVisible();
@@ -210,9 +262,7 @@ test("a starter food can be edited and restored directly from Foods", async ({
   await expect(calories).toHaveValue("130");
 
   await calories.fill("145");
-  await dialog(page)
-    .getByLabel(/အချက်အလက် ရင်းမြစ်/)
-    .selectOption("estimate");
+  await choose(dialog(page).getByLabel(/အချက်အလက် ရင်းမြစ်/), "estimate");
   await dialogButton(page, "သိမ်းမယ်").click();
   await expect(dialog(page)).toHaveAccessibleName(foodNames.rice);
   await expect(dialog(page).getByText(/^145 kcal/)).toBeVisible();
@@ -235,13 +285,12 @@ test("a starter food can be edited and restored directly from Foods", async ({
 
 test("a full recipe generates an editable food item for the diary", async ({
   page,
+  request,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await authenticate(
-    page,
-    `recipe-ai-${crypto.randomUUID()}@example.test`,
-    true,
-  );
+  const email = `recipe-ai-${crypto.randomUUID()}@example.test`;
+  await authenticate(page, email, true);
+  await enableAi(request, email);
   const recipe =
     "Chicken curry\n400 g chicken, 2 tbsp oil, 1 onion, 1 cup water.\n" +
     "Simmer until cooked. 1 tbsp oil was left in the pan. Finished yield: 500 g.";
@@ -399,7 +448,7 @@ test("English covers the app and persists through an offline launch", async ({
   await page.getByLabel("Password").fill(password);
   await page.getByRole("checkbox").check();
   await button(page, "Create account").click();
-  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await expect(page.locator(".sync-status")).toHaveText("All changes saved");
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Breakfast" })).toBeVisible();
 
@@ -413,7 +462,7 @@ test("English covers the app and persists through an offline launch", async ({
       .getByLabel("Unit", { exact: true })
       .locator('option[value="bottle"]'),
   ).toHaveCount(0);
-  await dialog(page).getByLabel("Unit", { exact: true }).selectOption("g");
+  await choose(dialog(page).getByLabel("Unit", { exact: true }), "g");
   await dialogButton(page, "Save entry").click();
   await expect(button(page, "Edit Cooked white rice entry")).toContainText(
     "130 kcal",
@@ -462,13 +511,11 @@ test("English covers the app and persists through an offline launch", async ({
   await expect(
     page.getByRole("heading", { name: "Daily goals" }),
   ).toBeVisible();
+  await expect(page.getByText("The app opens without internet")).toBeVisible();
   await expect(
-    page.getByText("The app and food catalogue are ready for offline use"),
+    page.getByText("Your diary is available without internet"),
   ).toBeVisible();
-  await expect(
-    page.getByText("This account's diary is ready for offline use"),
-  ).toBeVisible();
-  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await expect(page.locator(".sync-status")).toHaveText("All changes saved");
   await button(page, "Install app").click();
   await expect(
     page.getByRole("dialog", { name: "Install SarHmat" }),
@@ -541,7 +588,7 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await dialog(page).getByRole("searchbox").fill("rice");
     await selectFood(page, foodNames.rice);
     await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("1");
-    await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("cup");
+    await choose(dialog(page).getByLabel("ယူနစ်", { exact: true }), "cup");
     await dialogButton(page, "သိမ်းမယ်").click();
     await expect(button(page, "မှတ်တမ်း ထည့်မယ်")).toBeVisible();
     await expect(page.locator(".sync-status")).toHaveText(synced);
@@ -595,9 +642,7 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
       await dialog(page).getByRole("searchbox").fill(query);
       await selectFood(page, name);
     }
-    await dialog(page)
-      .getByLabel(/တွက်မယ့်ပုံစံ/)
-      .selectOption("weight");
+    await choose(dialog(page).getByLabel(/တွက်မယ့်ပုံစံ/), "weight");
     await dialog(page).getByLabel("ချက်ပြီး စုစုပေါင်း အလေးချိန် (g)").fill("600");
     await expect(dialog(page)).toContainText("1,024 kcal");
     await dialogButton(page, "သိမ်းမယ်").click();
@@ -615,7 +660,7 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await expect(entry(desktop, foodNames.rice)).toContainText("416 kcal");
     await navigate(desktop, "calculations/rice-cooked");
     await desktop.getByLabel("ပမာဏ", { exact: true }).fill("1");
-    await desktop.getByLabel("ယူနစ်", { exact: true }).selectOption("cup");
+    await choose(desktop.getByLabel("ယူနစ်", { exact: true }), "cup");
     await expect(desktop.locator(".formula").first()).toContainText("252");
     await expect(desktop.locator(".formula").first()).toContainText("180");
     await button(desktop, "အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်").click();
@@ -664,7 +709,7 @@ test("two devices reconnect in reverse order, keep distinct entries once and res
     await reconnect(second, b);
     await expect(entry(b, foodNames.rice)).toContainText("234 kcal");
     await first.setOffline(false);
-    await expect(a.locator(".sync-status")).toHaveText("Sync မပြီးသေးပါ");
+    await expect(a.locator(".sync-status")).toHaveText("မသိမ်းရသေးပါ");
     await button(a, "ပယ်မယ်").click();
     for (const page of [a, b]) {
       await expect(entry(page, foodNames.rice)).toContainText("234 kcal");
@@ -683,7 +728,7 @@ test("two devices reconnect in reverse order, keep distinct entries once and res
     ).toContainText("260 kcal");
     await dialog(a).getByLabel("ပမာဏ", { exact: true }).fill("120");
     await dialogButton(a, "မှတ်တမ်း သိမ်းမယ်").click();
-    await expect(a.locator(".sync-status")).toHaveText("Sync မပြီးသေးပါ");
+    await expect(a.locator(".sync-status")).toHaveText("မသိမ်းရသေးပါ");
     await button(a, "ပယ်မယ်").click();
     await expect(entry(a, foodNames.rice)).toContainText("260 kcal");
 
@@ -739,7 +784,7 @@ test("Burmese text and the logger fit mobile and desktop, with only convertible 
   await expect(dialog(page).getByLabel("ပမာဏ", { exact: true })).toHaveValue(
     "၀.၅",
   );
-  await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("g");
+  await choose(dialog(page).getByLabel("ယူနစ်", { exact: true }), "g");
   await dialogButton(page, "မှတ်တမ်း သိမ်းမယ်").click();
   await expect(entry(page, longName)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -802,7 +847,7 @@ test("an offline write rejected after reopening can be corrected without losing 
   await reopened.goto("/#today");
   await assertPending(reopened);
   await context.setOffline(false);
-  const recover = button(reopened, "ထည့်ထားတာ ပြန်ပြင်မယ်");
+  const recover = button(reopened, "မသိမ်းရသေးတာ ပြန်ပြင်မယ်");
   await expect(recover).toBeVisible();
   await expect(entry(reopened, foodNames.rice)).toHaveCount(0);
   await recover.click();
@@ -833,7 +878,7 @@ test("weekly menu saves a Burmese dish, swaps slots, and opens diary logging onl
 }) => {
   await authenticate(page, `week-${crypto.randomUUID()}@example.test`, true);
   await navigate(page, "settings");
-  await page.getByLabel("စားစဉ်အတွက် အချိန်ဇုန်").fill("Asia/Bangkok");
+  await choose(page.getByLabel("စားစဉ်အတွက် အချိန်ဇုန်"), "Asia/Bangkok");
   await button(page, "သိမ်းမယ်").click();
   await expect(button(page, "သိမ်းမယ်")).toBeHidden();
   await navigate(page, "week");
@@ -847,10 +892,10 @@ test("weekly menu saves a Burmese dish, swaps slots, and opens diary logging onl
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator(".menu-slot").nth(1)).toContainText("မုန့်ဟင်းခါး");
   await edit.nth(1).click();
-  await dialog(page).getByLabel("စားစဉ် ပြင်မယ်").selectOption("swap");
-  await dialog(page)
-    .getByRole("combobox", { name: /^နေရာလဲမယ်/ })
-    .selectOption({ index: 5 });
+  await choose(dialog(page).getByLabel("စားစဉ် ပြင်မယ်"), "swap");
+  await choose(dialog(page).getByRole("combobox", { name: /^နေရာလဲမယ်/ }), {
+    index: 4,
+  });
   await dialogButton(page, "သိမ်းမယ်").click();
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator(".menu-slot").nth(1)).not.toContainText("မုန့်ဟင်းခါး");
@@ -974,7 +1019,7 @@ test("seven ingredients survive reload and one serving contributes to the menu g
   }
   await dialog(page).getByLabel("Total number of servings").fill("3");
   await dialogButton(page, "Save").click();
-  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await expect(page.locator(".sync-status")).toHaveText("All changes saved");
   await page.goto("/#foods/recipes");
   await page.getByRole("button", { name: /^Seven ingredients/ }).click();
   await expect(
@@ -990,28 +1035,25 @@ test("seven ingredients survive reload and one serving contributes to the menu g
   await navigate(page, "settings");
   await expect(dialog(page)).toHaveCount(0);
   await page.getByLabel("Hide breakfast slots").check();
-  await page.getByLabel("Planning time zone").fill("Asia/Bangkok");
+  await choose(page.getByLabel("Planning time zone"), "Asia/Bangkok");
   await button(page, "Save").click();
   await expect(button(page, "Save")).toBeHidden();
   await navigate(page, "week");
   const edit = page.getByRole("button", { name: /^Edit slot/ });
   await expect(page.locator(".menu-slot")).toHaveCount(21);
   await edit.first().click();
-  const recipeOption = dialog(page)
-    .locator("option")
-    .filter({ hasText: "Seven ingredients" });
-  const option = await recipeOption.getAttribute("value");
-  expect(option).toBeTruthy();
-  await dialog(page)
-    .getByRole("combobox")
-    .selectOption(option ?? "");
+  await choose(
+    dialog(page).getByRole("combobox"),
+    dialog(page).getByRole("option", { name: "Seven ingredients" }),
+  );
   await dialogButton(page, "Save").click();
-  const firstDay = page.locator("section.settings-card").first();
+  const firstDay = page.locator("section.menu-day").first();
   await expect(firstDay.locator(".menu-slot").first()).toContainText(
     "364 kcal",
   );
   await expect(firstDay.locator("p").first()).toContainText("364 kcal");
-  await expect(firstDay.locator("p").first()).toContainText("/ 130");
+  // A new account has no protein goal, so the day shows totals only.
+  await expect(firstDay.locator("p").first()).not.toContainText(" / ");
 });
 
 test("USDA selection fills an ingredient and keeps its source after saving", async ({
@@ -1041,9 +1083,10 @@ test("USDA selection fills an ingredient and keeps its source after saving", asy
   await navigate(page, "foods");
   await button(page, "New").click();
   await dialogButton(page, "Ingredient").click();
-  await dialog(page)
-    .getByRole("combobox", { name: /^Source/ })
-    .selectOption("composition");
+  await choose(
+    dialog(page).getByRole("combobox", { name: /^Source/ }),
+    "composition",
+  );
   await dialog(page)
     .getByLabel("Food name for USDA search")
     .fill("chicken breast");
@@ -1084,6 +1127,8 @@ test("Settings persists 1,500 kcal, the effective date and language across devic
   await navigate(page, "settings");
   const savedDate = "2026-01-15";
   await page.getByLabel("စသတ်မှတ်မယ့် နေ့").fill(savedDate);
+  // New accounts have no goal, so protein is required alongside calories.
+  await page.getByLabel("တစ်နေ့ ပရိုတင်း (g)").fill("130");
   await page.getByLabel("တစ်နေ့ ကယ်လိုရီ (kcal)").fill("1,500");
   await button(page, "ပန်းတိုင် သိမ်းမယ်").click();
   await page.getByRole("radio", { name: "English" }).click();
@@ -1111,7 +1156,7 @@ test("Settings persists 1,500 kcal, the effective date and language across devic
     .poll(async () => (await getValue("preferences~display"))?.language)
     .toEqual({ stringValue: "en" });
 
-  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  await expect(page.locator(".sync-status")).toHaveText("All changes saved");
   const other = await browser.newContext({ baseURL });
   try {
     await blockExternal(other);

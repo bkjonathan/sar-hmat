@@ -382,6 +382,7 @@ test("weekly menus and settings allow owner reads and reserve writes and receipt
   for (const path of [
     "users/menu-owner/weeklyMenus/2026-11-30",
     "users/menu-owner/settings/planning",
+    "users/menu-owner/settings/ai",
   ]) {
     await assertSucceeds(getDoc(doc(owner, path)));
     await assertFails(getDoc(doc(other, path)));
@@ -393,6 +394,13 @@ test("weekly menus and settings allow owner reads and reserve writes and receipt
     "oauthGrants/grant-id",
     "accountDeletions/menu-owner",
     "menuOAuthTokens/token-id",
+    // Sealed Gemini keys, PIN grants and the shared PIN guard stay server-only.
+    "users/menu-owner/private/geminiKey",
+    "users/menu-owner/private/aiAccess",
+    "users/menu-owner/settings/other",
+    "aiAccessGuard/pin",
+    // The removed public catalogue rule must not grant reads any more.
+    "catalogue/rice",
   ]) {
     for (const client of [owner, other]) {
       await assertFails(getDoc(doc(client, path)));

@@ -14,6 +14,8 @@ import { type Recipe, recipeBasis, type SavedMeal } from "./plans.ts";
 export const meals = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type Meal = (typeof meals)[number];
 export type DatedGoal = { id: string; protein: number; kcal: number | null };
+/** The goal in force on a date. Before any goal is saved, both are null. */
+export type Goal = { id: string; protein: number | null; kcal: number | null };
 export type Preference = Display & {
   id: "display";
   hideBreakfast?: boolean;
@@ -146,11 +148,48 @@ export function diaryDateLabel(value: string, language: "my" | "en"): string {
   return `${weekdays[date.getDay()]}၊ ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-export function goalOn(goals: readonly DatedGoal[], date: string): DatedGoal {
-  return goals.reduce<DatedGoal>(
+const englishParts = {
+  weekday: new Intl.DateTimeFormat("en-GB", { weekday: "long" }),
+  weekdayShort: new Intl.DateTimeFormat("en-GB", { weekday: "short" }),
+  month: new Intl.DateTimeFormat("en-GB", { month: "long" }),
+  monthShort: new Intl.DateTimeFormat("en-GB", { month: "short" }),
+};
+
+/** Calendar pieces for compact labels such as a week strip or day header. */
+export function dateParts(value: string, language: "my" | "en") {
+  const date = new Date(`${value}T12:00:00`);
+  const valid = Number.isFinite(date.getTime());
+  if (!valid)
+    return {
+      weekday: "",
+      weekdayShort: "",
+      day: "",
+      month: "",
+      monthShort: "",
+      year: "",
+    };
+  const english = language === "en";
+  return {
+    weekday: english
+      ? englishParts.weekday.format(date)
+      : weekdays[date.getDay()],
+    weekdayShort: english
+      ? englishParts.weekdayShort.format(date)
+      : weekdays[date.getDay()],
+    day: String(date.getDate()),
+    month: english ? englishParts.month.format(date) : months[date.getMonth()],
+    monthShort: english
+      ? englishParts.monthShort.format(date)
+      : months[date.getMonth()],
+    year: String(date.getFullYear()),
+  };
+}
+
+export function goalOn(goals: readonly DatedGoal[], date: string): Goal {
+  return goals.reduce<Goal>(
     (previous, goal) =>
       goal.id <= date && goal.id > previous.id ? goal : previous,
-    { id: "", protein: 130, kcal: null },
+    { id: "", protein: null, kcal: null },
   );
 }
 

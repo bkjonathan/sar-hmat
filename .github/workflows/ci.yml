@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, unit tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Functions unit tests that need no emulator
+        working-directory: functions
+        run: node --test ai-access.test.js
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_FIREBASE_EMULATORS: "false"
+
+  emulators:
+    name: Security rules, functions and browser tests
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      # The Firebase emulators need Java 21 or newer.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Local-only secrets for the Functions emulator
+        # Test values. AI calls are stubbed in the browser tests and never reach Gemini.
+        run: |
+          {
+            echo "GEMINI_API_KEY=ci-unused"
+            echo "USDA_API_KEY=ci-unused"
+            echo "AI_KEY_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+            echo "AI_ACCESS_PIN=000000"
+          } > functions/.secret.local
+      - name: Emulator build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_FIREBASE_EMULATORS: "true"
+      - name: Rules, functions and Playwright against the emulators
+        run: >
+          npx firebase emulators:exec
+          --only auth,firestore,functions,hosting
+          --project demo-sarhmat
+          'npm run test:rules && GCLOUD_PROJECT=demo-sarhmat npm test --prefix functions && npm run test:e2e'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

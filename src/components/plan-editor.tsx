@@ -24,7 +24,7 @@ import {
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
-import { Icon, Panel } from "./ui";
+import { Icon, Panel, Select } from "./ui";
 
 type DraftRow = { key: string; id: string; amount: string; unit: Unit };
 export type PlanDraft =
@@ -236,19 +236,15 @@ export function PlanEditor({
             </label>
           )}
           {logging && (
-            <label className="field">
-              {t("meal")}
-              <select
-                value={meal}
-                onChange={(event) => setMeal(event.target.value as Meal)}
-              >
-                {meals.map((option) => (
-                  <option value={option} key={option}>
-                    {mealLabels[option]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t("meal")}
+              value={meal}
+              options={meals.map((option) => ({
+                value: option,
+                label: mealLabels[option],
+              }))}
+              onChange={setMeal}
+            />
           )}
           <h3>{isRecipe ? t("ingredients") : t("planFoods")}</h3>
           {isRecipe && <p className="muted">{t("ingredientInstructions")}</p>}
@@ -332,18 +328,15 @@ export function PlanEditor({
           {isRecipe && (
             <section className="subsection stack">
               <h3>{t("recipeYield")}</h3>
-              <label className="field">
-                {t("yieldMethod")}
-                <select
-                  value={method}
-                  onChange={(event) =>
-                    setMethod(event.target.value as RecipeYield["method"])
-                  }
-                >
-                  <option value="servings">{t("equalServings")}</option>
-                  <option value="weight">{t("cookedWeight")}</option>
-                </select>
-              </label>
+              <Select<RecipeYield["method"]>
+                label={t("yieldMethod")}
+                value={method}
+                options={[
+                  { value: "servings", label: t("equalServings") },
+                  { value: "weight", label: t("cookedWeight") },
+                ]}
+                onChange={setMethod}
+              />
               <label className="field">
                 {method === "weight"
                   ? t("totalCookedWeight")

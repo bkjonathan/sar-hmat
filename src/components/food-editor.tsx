@@ -2,7 +2,7 @@
 
 import { FirebaseError } from "firebase/app";
 import { useState } from "react";
-import { requestFoodSuggestion } from "@/data/food-suggestions";
+import { aiErrorMessage, requestFoodSuggestion } from "@/data/food-suggestions";
 import { starterFoods } from "@/domain/catalogue";
 import type { PersonalFood } from "@/domain/journal";
 import {
@@ -25,6 +25,7 @@ import { sourceDetailText } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { Macro, QuantityFields, quantity } from "./food-fields";
+import { Select } from "./ui";
 import { type UsdaFood, UsdaSearch } from "./usda-search";
 
 const metricUnits = ["g", "kg", "ml", "l"] as const;
@@ -33,6 +34,7 @@ export function FoodEditor({
   personal,
   display,
   suggestions,
+  onAiSettings,
   onSave: initialSave,
   onRestore: initialRestore,
   onCancel,
@@ -41,7 +43,9 @@ export function FoodEditor({
   food?: Food;
   personal?: PersonalFood;
   display: Display;
-  suggestions?: "online" | "offline";
+  // "setup" means this account has neither its own Gemini key nor PIN access.
+  suggestions?: "online" | "offline" | "setup";
+  onAiSettings?: () => void;
   onSave: (food: PersonalFood) => void;
   onRestore?: () => void;
   onCancel: () => void;
@@ -96,6 +100,7 @@ export function FoodEditor({
   const [suggestion, setSuggestion] = useState<
     "pending" | "ready" | "notFound" | "error"
   >();
+  const [suggestionError, setSuggestionError] = useState<Message>();
   const suggesting = suggestion === "pending";
 
   const builtIn = starterFoods.find((item) => item.id === food?.id);
@@ -200,11 +205,10 @@ export function FoodEditor({
       setError(undefined);
       setSuggestion("ready");
     } catch (error) {
-      setSuggestion(
-        error instanceof FirebaseError && error.code === "functions/not-found"
-          ? "notFound"
-          : "error",
-      );
+      const notFound =
+        error instanceof FirebaseError && error.code === "functions/not-found";
+      setSuggestionError(aiErrorMessage(error, "foodAiError"));
+      setSuggestion(notFound ? "notFound" : "error");
     }
   }
 
@@ -310,7 +314,7 @@ export function FoodEditor({
           <button
             type="button"
             className="secondary"
-            disabled={!name.trim() || suggestions === "offline"}
+            disabled={!name.trim() || suggestions !== "online"}
             onClick={() => void fillFromName()}
           >
             {t("foodAiFill")}
@@ -324,26 +328,43 @@ export function FoodEditor({
           {suggestions === "offline" && (
             <p className="muted">{t("foodAiOffline")}</p>
           )}
-          {(suggestion === "error" || suggestion === "notFound") && (
-            <p className="error" role="alert">
-              {t(suggestion === "notFound" ? "foodAiNotFound" : "foodAiError")}
+          {(suggestions === "setup" ||
+            (suggestion === "error" &&
+              suggestionError === "aiSetupRequired")) && (
+            <p className="muted">
+              {t("aiSetupRequired")}{" "}
+              {onAiSettings && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={onAiSettings}
+                >
+                  {t("openAiSettings")}
+                </button>
+              )}
             </p>
           )}
+          {(suggestion === "error" || suggestion === "notFound") &&
+            suggestionError !== "aiSetupRequired" && (
+              <p className="error" role="alert">
+                {t(
+                  suggestion === "notFound"
+                    ? "foodAiNotFound"
+                    : (suggestionError ?? "foodAiError"),
+                )}
+              </p>
+            )}
         </>
       )}
-      <label className="field">
-        {t("preparation")}
-        <select
-          value={prep}
-          onChange={(event) => setPrep(event.target.value as Preparation)}
-        >
-          {Object.entries(preparationLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("preparation")}
+        value={prep}
+        options={Object.entries(preparationLabels).map(([value, label]) => ({
+          value: value as Preparation,
+          label,
+        }))}
+        onChange={setPrep}
+      />
       <QuantityFields
         value={amount}
         unit={unit}
@@ -426,31 +447,27 @@ export function FoodEditor({
         ))}
       </div>
       <div className="fields">
-        <label className="field">
-          {t("source")}
-          <select
-            value={kind}
-            onChange={(event) => {
-              setKind(event.target.value as Source["kind"]);
-              setUsda(undefined);
-              setDetail("");
-            }}
-          >
-            {Object.entries(sourceLabels)
-              .filter(
-                ([value]) =>
-                  value === "estimate" ||
-                  value === "label" ||
-                  (!food && value === "composition") ||
-                  value === food?.source.kind,
-              )
-              .map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-          </select>
-        </label>
+        <Select
+          label={t("source")}
+          value={kind}
+          options={Object.entries(sourceLabels)
+            .filter(
+              ([value]) =>
+                value === "estimate" ||
+                value === "label" ||
+                (!food && value === "composition") ||
+                value === food?.source.kind,
+            )
+            .map(([value, label]) => ({
+              value: value as Source["kind"],
+              label,
+            }))}
+          onChange={(next) => {
+            setKind(next);
+            setUsda(undefined);
+            setDetail("");
+          }}
+        />
         <label className="field">
           {t("sourceDetails")}
           <input
@@ -469,21 +486,15 @@ export function FoodEditor({
       <div className="subsection stack">
         <h3>{t("householdMeasurements")}</h3>
         <p className="muted">{t("standardConversions")}</p>
-        <label className="field">
-          {t("householdUnit")}
-          <select
-            value={portionUnit}
-            onChange={(event) =>
-              selectPortion(event.target.value as typeof portionUnit)
-            }
-          >
-            {householdUnits.map((value) => (
-              <option key={value} value={value}>
-                {unitLabels[value]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t("householdUnit")}
+          value={portionUnit}
+          options={householdUnits.map((value) => ({
+            value,
+            label: unitLabels[value],
+          }))}
+          onChange={selectPortion}
+        />
         <QuantityFields
           label={t("equivalentAmount", { unit: unitLabels[portionUnit] })}
           value={portionInput}

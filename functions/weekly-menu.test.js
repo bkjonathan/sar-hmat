@@ -228,12 +228,60 @@ test("linked slots display current names and unavailable status; recipe servings
   });
   templates.get("recipes~curry").name = "Renamed curry";
   assert.equal(
-    describeSlots(stored, templates)["2026-12-02_lunch"].name,
+    describeSlots(stored, templates)["2026-12-02_lunch"][0].name,
     "Renamed curry",
   );
   templates.clear();
   assert.equal(
-    describeSlots(stored, templates)["2026-12-02_lunch"].unavailable,
+    describeSlots(stored, templates)["2026-12-02_lunch"][0].unavailable,
     true,
+  );
+});
+
+test("a meal holds up to four items that can be added, replaced, removed and swapped together", () => {
+  const rice = { kind: "dish", name: "ထမင်း" };
+  const curry = { kind: "dish", name: "ကြက်သားဟင်း" };
+  const soup = { kind: "dish", name: "ဟင်းချို" };
+  const add = (content) => ({ ...lunch, op: "add", content });
+  let slots = applyChanges(
+    { "2026-12-02_lunch": dish },
+    validateUpdate(request([add(rice), add(curry)])).changes,
+    new Map(),
+  );
+  assert.deepEqual(slots["2026-12-02_lunch"], [dish, rice, curry]);
+  slots = applyChanges(
+    slots,
+    [
+      { ...lunch, op: "set", index: 0, content: soup },
+      { ...lunch, op: "remove", index: 1 },
+      { ...lunch, op: "swap", with: dinner },
+    ],
+    new Map(),
+  );
+  assert.equal(slots["2026-12-02_lunch"], undefined);
+  assert.deepEqual(slots["2026-12-03_dinner"], [soup, curry]);
+  // Removing down to one item stores it in the original single-item form.
+  slots = applyChanges(
+    slots,
+    [{ ...dinner, op: "remove", index: 0 }],
+    new Map(),
+  );
+  assert.deepEqual(slots["2026-12-03_dinner"], curry);
+  assert.deepEqual(describeSlots(slots, new Map())["2026-12-03_dinner"], [
+    curry,
+  ]);
+  const full = { "2026-12-02_lunch": [dish, rice, curry, soup] };
+  assert.throws(() => applyChanges(full, [add(rice)], new Map()), {
+    code: "failed-precondition",
+  });
+  for (const change of [
+    { ...dinner, op: "remove", index: 0 },
+    { ...dinner, op: "set", index: 0, content: rice },
+  ])
+    assert.throws(() => applyChanges({}, [change], new Map()), {
+      code: "failed-precondition",
+    });
+  assert.throws(() =>
+    validateUpdate(request([{ ...lunch, op: "remove", index: 4 }])),
   );
 });

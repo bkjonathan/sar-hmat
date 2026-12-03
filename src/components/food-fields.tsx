@@ -15,7 +15,7 @@ import {
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { messages } from "@/i18n/messages";
-import { Icon } from "./ui";
+import { Icon, Select } from "./ui";
 
 export function foodCategory(food: Food) {
   if (food.source.kind === "recipe") return "recipe";
@@ -55,8 +55,8 @@ export function FoodSearch({
     query.trim() || !recent.length ? searchFoods(foods, query) : recent;
   return (
     <div className="food-search stack">
-      <label className="field">
-        {t("searchFoods")}
+      <label className="field search-field">
+        <span className="visually-hidden">{t("searchFoods")}</span>
         <span className="input-icon">
           <Icon name="search" />
           <input
@@ -162,20 +162,15 @@ export function QuantityFields({
           onChange={(event) => onChange(event.target.value)}
         />
       </label>
-      <label className="field">
-        {t("unit")}
-        <select
-          aria-label={t("unit")}
-          value={unit}
-          onChange={(event) => onUnit(event.target.value as Unit)}
-        >
-          {choices.map((choice) => (
-            <option key={choice} value={choice}>
-              {unitLabels[choice]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t("unit")}
+        value={unit}
+        options={choices.map((choice) => ({
+          value: choice,
+          label: unitLabels[choice],
+        }))}
+        onChange={onUnit}
+      />
     </div>
   );
 }
