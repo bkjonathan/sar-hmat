@@ -18,6 +18,16 @@ export function usdaResults(foods) {
     const protein = nutrient([1003], "G");
     return kcal === null && protein === null
       ? []
-      : [{ fdcId, description, kcal, protein }];
+      : [
+          {
+            fdcId,
+            description,
+            kcal,
+            protein,
+            carbs: nutrient([1005], "G"),
+            fat: nutrient([1004], "G"),
+            fiber: nutrient([1079], "G"),
+          },
+        ];
   });
 }

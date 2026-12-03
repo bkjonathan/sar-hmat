@@ -6,6 +6,7 @@ import {
   browserSessionPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
@@ -190,6 +191,7 @@ function SignIn({
   const [trust, setTrust] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<Message>();
+  const [reset, setReset] = useState(false);
 
   async function submit() {
     if (!navigator.onLine) {
@@ -197,6 +199,7 @@ function SignIn({
       return;
     }
     setWorking(true);
+    setReset(false);
     onWorking(true);
     setError(undefined);
     try {
@@ -289,6 +292,31 @@ function SignIn({
           onChange={(event) => setTrust(event.target.checked)}
         />
       </label>
+      {!creating && (
+        <button
+          className="link-button"
+          type="button"
+          disabled={!email.trim() || working}
+          onClick={async () => {
+            setError(undefined);
+            setReset(false);
+            setWorking(true);
+            try {
+              await sendPasswordResetEmail(auth, email.trim());
+              setReset(true);
+            } catch (cause) {
+              if ((cause as { code?: string })?.code === "auth/user-not-found")
+                setReset(true);
+              else setError("resetFailed");
+            } finally {
+              setWorking(false);
+            }
+          }}
+        >
+          {t("resetPassword")}
+        </button>
+      )}
+      {reset && <output>{t("resetSent")}</output>}
       {error && (
         <p className="error" role="alert">
           {t(error)}
@@ -317,6 +345,7 @@ function SignIn({
         disabled={working}
         onClick={() => {
           setCreating(!creating);
+          setReset(false);
           setError(undefined);
         }}
       >

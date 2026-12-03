@@ -5,18 +5,26 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { addDays, todayInZone, weekOf } from "./menu-calendar.js";
 import { assemblePlan, partId } from "./plan-parts.js";
-import { accountRef, updateMenu, updateSchema } from "./weekly-menu.js";
+import {
+  accountRef,
+  describeSlots,
+  templateKey,
+  updateMenu,
+  updateSchema,
+} from "./weekly-menu.js";
 
 const storedSlot = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("dish"), name: z.string() }),
   z.object({
     kind: z.literal("meal"),
-    name: z.string(),
+    name: z.string().optional(),
+    unavailable: z.boolean().optional(),
     templateId: z.string(),
   }),
   z.object({
     kind: z.literal("recipe"),
-    name: z.string(),
+    name: z.string().optional(),
+    unavailable: z.boolean().optional(),
     templateId: z.string(),
     portion: z.object({ amount: z.number(), unit: z.string() }),
   }),
@@ -60,13 +68,28 @@ async function readWeek(uid, requested) {
   if (weekOf(weekStart) !== weekStart)
     throw new HttpsError("invalid-argument", "Choose the Monday of the week.");
   const snap = await owner.collection("weeklyMenus").doc(weekStart).get();
+  const slots = snap.get("slots") ?? {};
+  const keys = [
+    ...new Set(
+      Object.values(slots)
+        .filter((item) => item.kind !== "dish")
+        .map(templateKey),
+    ),
+  ];
+  const refs = keys.map((key) => owner.collection("journal").doc(key));
+  const templates = refs.length ? await owner.firestore.getAll(...refs) : [];
+  const values = new Map(
+    templates
+      .filter((doc) => doc.exists && !doc.get("deleted"))
+      .map((doc) => [doc.id, doc.get("value")]),
+  );
   return {
     today,
     timeZone,
     weekStart,
     weekEnd: addDays(weekStart, 6),
     revision: snap.get("revision") ?? 0,
-    slots: snap.get("slots") ?? {},
+    slots: describeSlots(slots, values),
   };
 }
 

@@ -108,3 +108,32 @@ test("the catalogue has provenance and matches Burmese and English searches", ()
   );
   assert.ok(starterFoods.every((food) => food.source.url && food.revision));
 });
+
+test("history averages complete days independently and counts the protein streak against dated goals", async () => {
+  const { historySummary } = await import("../src/domain/history.ts");
+  const { entryFor } = await import("../src/domain/journal.ts");
+  const entry = entryFor("2026-12-01", "lunch", starterFoods[0], {
+    amount: 100,
+    unit: "g",
+  });
+  assert.ok(entry);
+  const rows = [
+    { date: "2026-11-29", protein: 0, kcal: null },
+    { date: "2026-11-30", protein: 130, kcal: 800 },
+    { date: "2026-12-01", protein: 150, kcal: null },
+    { date: "2026-12-01", protein: 5, kcal: 900 },
+    { date: "2026-11-23", protein: 200, kcal: 1400 },
+  ].map(({ date, protein, kcal }) => ({
+    ...entry,
+    date,
+    calculation: { ...entry.calculation, nutrients: { protein, kcal } },
+  }));
+  const goals = [{ id: "2026-12-01", protein: 155, kcal: 1500 }];
+  const week = historySummary(rows, goals, "2026-12-01", 7);
+  assert.equal(week.kcal, 800);
+  assert.equal(week.protein, 95);
+  assert.equal(week.streak, 2);
+  assert.equal(week.days[0].date, "2026-11-25");
+  assert.equal(historySummary(rows, goals, "2026-12-02", 30).streak, 0);
+  assert.equal(historySummary(rows, goals, "2026-12-02", 30).kcal, 1100);
+});

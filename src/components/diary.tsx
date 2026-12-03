@@ -7,8 +7,10 @@ import {
   meals,
 } from "@/domain/journal";
 import {
+  completeTotals,
   type Display,
   displayNumber,
+  extraNutrients,
   totalNutrients,
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
@@ -34,6 +36,9 @@ export function Totals({
   const { t } = useLanguage();
   const totals = totalNutrients(
     entries.map((item) => item.calculation.nutrients),
+  );
+  const full = completeTotals(
+    entries.map((entry) => entry.calculation.nutrients),
   );
   const delta = goal.protein - totals.protein;
   const percent = Math.min(100, (totals.protein / goal.protein) * 100);
@@ -98,6 +103,14 @@ export function Totals({
           </small>
         </strong>
       </div>
+      <div className="fields">
+        {extraNutrients.map((key) => (
+          <div key={key}>
+            <span>{t(key)}</span>{" "}
+            <strong>{displayNumber(full[key] ?? null, 1)} g</strong>
+          </div>
+        ))}
+      </div>
       {(totals.unknownKcal > 0 || totals.unknownProtein > 0) && (
         <p className="remaining">{t("unknownNutrients")}</p>
       )}
@@ -143,6 +156,17 @@ export function Diary({
               </span>
               <div className="meal-label">
                 <h3>{mealLabels[meal]}</h3>
+                {items.length > 0 && (
+                  <p className="empty-meal">
+                    {displayNumber(
+                      completeTotals(
+                        items.map((entry) => entry.calculation.nutrients),
+                      ).kcal,
+                      display.kcal,
+                    )}{" "}
+                    kcal
+                  </p>
+                )}
                 {items.length === 0 && (
                   <p className="empty-meal">{t("emptyMeal")}</p>
                 )}

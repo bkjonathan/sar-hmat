@@ -17,18 +17,30 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import {
+  catalogueQuery,
+  entriesQuery,
   journalCollection,
   readJournal,
   writeJournal,
 } from "../src/data/firestore-journal.ts";
 import { starterFoods } from "../src/domain/catalogue.ts";
-import { entryFor } from "../src/domain/journal.ts";
+import { entryFor, type Mutation } from "../src/domain/journal.ts";
 import type { Food } from "../src/domain/nutrition.ts";
 import { recipeBasis } from "../src/domain/plans.ts";
 
 let environment: RulesTestEnvironment;
 const projectId = "demo-sarhmat";
 const validationUid = crypto.randomUUID();
+
+function metadata(revision = 1, previousWriteId: string | null = null) {
+  return {
+    schemaVersion: 2,
+    revision,
+    previousWriteId,
+    writeId: crypto.randomUUID(),
+    updatedAt: serverTimestamp(),
+  };
+}
 
 before(async () => {
   const [host, port] = (
@@ -57,8 +69,10 @@ test("two signed-in users and an anonymous client are isolated on the complete j
     unit: "g",
   });
   assert.ok(entry);
-  const path = `users/alice/journal/entries~${entry.id}`;
+  const path = `users/alice/entries/${entry.id}`;
   const record = {
+    ...metadata(),
+    date: entry.date,
     kind: "entries",
     id: entry.id,
     deleted: false,
@@ -72,10 +86,17 @@ test("two signed-in users and an anonymous client are isolated on the complete j
   await assertFails(setDoc(doc(bob, "catalogue", "test"), { name: "change" }));
   await assertSucceeds(getDoc(doc(alice, path)));
   await assertSucceeds(
-    setDoc(doc(alice, path), { kind: "entries", id: entry.id, deleted: true }),
+    setDoc(doc(alice, path), {
+      ...metadata(2, record.writeId),
+      date: entry.date,
+      kind: "entries",
+      id: entry.id,
+      deleted: true,
+      deletedAt: serverTimestamp(),
+    }),
   );
   assert.equal((await getDoc(doc(alice, path))).data()?.deleted, true);
-  await assertSucceeds(deleteDoc(doc(alice, path)));
+  await assertFails(deleteDoc(doc(alice, path)));
 });
 
 test("ownership does not bypass validation and an invalid batch applies none of its mutations", async () => {
@@ -83,6 +104,7 @@ test("ownership does not bypass validation and an invalid batch applies none of 
   const day = "2026-12-01";
   const goal = doc(alice, "users", validationUid, "journal", `goals~${day}`);
   const valid = {
+    ...metadata(),
     kind: "goals",
     id: day,
     deleted: false,
@@ -100,6 +122,7 @@ test("ownership does not bypass validation and an invalid batch applies none of 
   const batch = writeBatch(alice);
   batch.set(goal, valid);
   batch.set(malformed, {
+    ...metadata(),
     kind: "meals",
     id: "m1",
     deleted: false,
@@ -115,7 +138,8 @@ test("ownership does not bypass validation and an invalid batch applies none of 
 });
 
 test("personal labels, preferences, saved meals and recipes pass with valid zero and unknown nutrients", async () => {
-  const alice = environment.authenticatedContext("alice").firestore();
+  const uid = crypto.randomUUID();
+  const alice = environment.authenticatedContext(uid).firestore();
   const food: Food = {
     ...starterFoods[0],
     nutrients: { kcal: null, protein: 0 },
@@ -133,31 +157,29 @@ test("personal labels, preferences, saved meals and recipes pass with valid zero
     revision: "v1",
   });
   assert.ok(basis);
-  const records = [
-    { kind: "foods", id: food.id, value: food },
+  const records: Mutation[] = [
+    { collection: "foods", id: food.id, value: food },
     {
-      kind: "preferences",
+      collection: "preferences",
       id: "display",
       value: { id: "display", protein: 1, kcal: 2 },
     },
     {
-      kind: "meals",
+      collection: "meals",
       id: "meal",
       value: { id: "meal", name: "Breakfast", items },
     },
     {
-      kind: "recipes",
+      collection: "recipes",
       id,
       value: { id, name: "recipe", items, yield: yieldInfo, food: basis },
     },
   ];
   for (const record of records) {
+    const db = doc(alice, "probe/example").firestore;
     await assert.doesNotReject(
-      setDoc(
-        doc(alice, "users", "alice", "journal", `${record.kind}~${record.id}`),
-        { ...record, deleted: false },
-      ),
-      record.kind,
+      writeJournal(db, uid, [record], crypto.randomUUID(), false),
+      record.collection,
     );
   }
 });
@@ -188,14 +210,26 @@ test("a thirty-ingredient bilingual recipe persists atomically and reloads in or
     yield: yieldInfo,
     food,
   };
-  const save = (value: typeof recipe) =>
-    writeJournal(
+  const save = async (value: typeof recipe) => {
+    const parent = await getDoc(
+      doc(journalCollection(db, uid), "recipes~curry"),
+    );
+    return writeJournal(
       db,
       uid,
       [{ collection: "recipes", id: food.id, value }],
       crypto.randomUUID(),
       true,
+      parent.exists()
+        ? {
+            "recipes~curry": {
+              revision: parent.get("revision"),
+              writeId: parent.get("writeId"),
+            },
+          }
+        : {},
     );
+  };
   const read = async () =>
     readJournal((await getDocs(journalCollection(db, uid))).docs).recipes[0];
   await assertSucceeds(save(recipe));
@@ -241,54 +275,105 @@ test("all supported household equivalents remain writable and can be captured in
     ["entries", entry],
   ] as const) {
     await assert.doesNotReject(
-      setDoc(doc(owner, "users", uid, "journal", `${kind}~${value.id}`), {
-        kind,
-        id: value.id,
-        deleted: false,
-        value,
-        writeId: crypto.randomUUID(),
-      }),
+      setDoc(
+        doc(
+          owner,
+          "users",
+          uid,
+          kind === "entries" ? "entries" : "journal",
+          kind === "entries" ? value.id : `${kind}~${value.id}`,
+        ),
+        {
+          ...metadata(),
+          ...(kind === "entries" && { date: entry.date }),
+          kind,
+          id: value.id,
+          deleted: false,
+          value,
+          writeId: crypto.randomUUID(),
+        },
+      ),
       kind,
     );
   }
 });
 
-test("write receipts are private, immutable and atomic with journal changes", async () => {
+test("only the service can create, change or delete receipts", async () => {
   const uid = crypto.randomUUID();
   const owner = environment.authenticatedContext(uid).firestore();
-  const visitor = environment.authenticatedContext("visitor").firestore();
-  const id = crypto.randomUUID();
-  const path = `users/${uid}/journalReceipts/${id}`;
+  const other = environment.authenticatedContext("other").firestore();
+  const path = `users/${uid}/journalReceipts/write`;
   const receipt = doc(owner, path);
-  const goalDay = "2026-12-01";
-  const goal = doc(owner, "users", uid, "journal", `goals~${goalDay}`);
-  const baseline = {
-    kind: "goals",
-    id: goalDay,
-    deleted: false,
-    value: { id: goalDay, protein: 130, kcal: null },
-  };
-  const badWrite = writeBatch(owner);
-  badWrite.set(goal, {
-    ...baseline,
-    value: { ...baseline.value, protein: -1 },
-  });
-  badWrite.set(receipt, { committedAt: serverTimestamp() });
-  await assertFails(badWrite.commit());
-  assert.equal((await getDoc(receipt)).exists(), false);
-  assert.equal((await getDoc(goal)).exists(), false);
-
-  const goodWrite = writeBatch(owner);
-  goodWrite.set(goal, baseline);
-  goodWrite.set(receipt, { committedAt: serverTimestamp() });
-  await assertSucceeds(goodWrite.commit());
-  assert.equal((await getDoc(receipt)).exists(), true);
-  assert.equal((await getDoc(goal)).exists(), true);
-  await assertFails(getDoc(doc(visitor, path)));
-  await assertFails(deleteDoc(doc(visitor, path)));
   await assertFails(setDoc(receipt, { committedAt: serverTimestamp() }));
-  await assertSucceeds(deleteDoc(receipt));
-  assert.equal((await getDoc(goal)).exists(), true);
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), {
+      committedAt: serverTimestamp(),
+    });
+  });
+  await assertSucceeds(getDoc(receipt));
+  await assertFails(setDoc(receipt, { changed: true }));
+  await assertFails(deleteDoc(receipt));
+  await assertFails(getDoc(doc(other, path)));
+});
+
+test("bounded diary reads and revision checks protect concurrent edits", async () => {
+  const uid = crypto.randomUUID();
+  const db = doc(
+    environment.authenticatedContext(uid).firestore(),
+    "probe/example",
+  ).firestore;
+  const newest = entryFor("2026-12-02", "lunch", starterFoods[0], {
+    amount: 100,
+    unit: "g",
+  });
+  assert.ok(newest);
+  const dates = ["2026-11-02", "2026-11-03", newest.date, "2026-12-03"];
+  await writeJournal(
+    db,
+    uid,
+    dates.map((date) => ({
+      collection: "entries",
+      id: date,
+      value: { ...newest, id: date, date },
+    })),
+    "initial",
+    true,
+  );
+  assert.deepEqual(
+    (await getDocs(entriesQuery(db, uid, newest.date))).docs.map((d) => d.id),
+    dates.slice(1, 3),
+  );
+  assert.equal((await getDocs(catalogueQuery(db, uid))).empty, true);
+  const base = {
+    [`entries~${newest.date}`]: {
+      revision: 1,
+      writeId: "initial",
+      date: newest.date,
+    },
+  };
+  const edit = {
+    collection: "entries" as const,
+    id: newest.date,
+    value: { ...newest, id: newest.date },
+  };
+  await assertSucceeds(writeJournal(db, uid, [edit], "winner", false, base));
+  await assertFails(writeJournal(db, uid, [edit], "older", false, base));
+  await assertFails(
+    writeJournal(
+      db,
+      uid,
+      [{ collection: "entries", id: newest.date }],
+      "older-delete",
+      false,
+      base,
+    ),
+  );
+  assert.equal(
+    (await getDoc(doc(db, "users", uid, "entries", newest.date))).get(
+      "writeId",
+    ),
+    "winner",
+  );
 });
 
 test("weekly menus and settings allow owner reads and reserve writes and receipts for the service", async () => {
@@ -297,14 +382,121 @@ test("weekly menus and settings allow owner reads and reserve writes and receipt
   for (const path of [
     "users/menu-owner/weeklyMenus/2026-11-30",
     "users/menu-owner/settings/planning",
-    "users/menu-owner/menuConnections/chatgpt",
   ]) {
     await assertSucceeds(getDoc(doc(owner, path)));
     await assertFails(getDoc(doc(other, path)));
     await assertFails(setDoc(doc(owner, path), { revision: 10 }));
     await assertFails(deleteDoc(doc(owner, path)));
   }
+  for (const path of [
+    "users/menu-owner/menuConnections/chatgpt",
+    "oauthGrants/grant-id",
+    "accountDeletions/menu-owner",
+    "menuOAuthTokens/token-id",
+  ]) {
+    for (const client of [owner, other]) {
+      await assertFails(getDoc(doc(client, path)));
+      await assertFails(setDoc(doc(client, path), { connected: true }));
+      await assertFails(deleteDoc(doc(client, path)));
+    }
+  }
   await assertFails(
     getDoc(doc(owner, "users/menu-owner/weeklyMenus/2026-11-30/receipts/test")),
+  );
+});
+
+test("entry snapshots validate every nutrient and household conversion, including unused ones", async () => {
+  const uid = crypto.randomUUID();
+  const db = doc(
+    environment.authenticatedContext(uid).firestore(),
+    "probe/example",
+  ).firestore;
+  const food = {
+    ...starterFoods[0],
+    aliases: ["a", "b", "c", "d", "e", "f"],
+    gramsPerMl: 1.05,
+    portions: {
+      piece: { amount: 9, unit: "g" as const },
+      slice: { amount: 10, unit: "g" as const },
+      serving: { amount: 12, unit: "g" as const },
+      cup: { amount: 100, unit: "g" as const },
+      tbsp: { amount: 8, unit: "g" as const },
+      tsp: { amount: 3, unit: "g" as const },
+      bottle: { amount: 15, unit: "g" as const },
+    },
+  };
+  const entry = entryFor("2026-12-01", "dinner", food, {
+    amount: 1,
+    unit: "cup",
+  });
+  assert.ok(entry);
+  await assertSucceeds(
+    writeJournal(
+      db,
+      uid,
+      [{ collection: "foods", id: food.id, value: food }],
+      crypto.randomUUID(),
+      false,
+    ),
+  );
+  const firstId = crypto.randomUUID();
+  const save = (value: typeof entry, writeId = crypto.randomUUID()) =>
+    writeJournal(
+      db,
+      uid,
+      [{ collection: "entries", id: value.id, value }],
+      writeId,
+      true,
+    );
+  entry.savedMealId = "lunch";
+  await assertSucceeds(save(entry, firstId));
+  await assertSucceeds(
+    writeJournal(
+      db,
+      uid,
+      [{ collection: "entries", id: entry.id, value: entry }],
+      crypto.randomUUID(),
+      true,
+      {
+        [`entries~${entry.id}`]: {
+          revision: 1,
+          writeId: firstId,
+          date: entry.date,
+        },
+      },
+    ),
+  );
+  await assertFails(
+    save({
+      ...entry,
+      id: crypto.randomUUID(),
+      food: {
+        ...entry.food,
+        portions: { ...food.portions, tbsp: { amount: -5, unit: "g" } },
+      },
+    }),
+  );
+  await assertFails(
+    save({
+      ...entry,
+      id: crypto.randomUUID(),
+      calculation: {
+        ...entry.calculation,
+        nutrients: {
+          ...entry.calculation.nutrients,
+          carbs: "1" as unknown as number,
+        },
+      },
+    }),
+  );
+  await assertFails(
+    save({
+      ...entry,
+      id: crypto.randomUUID(),
+      calculation: {
+        ...entry.calculation,
+        nutrients: { ...entry.calculation.nutrients, fat: -1 },
+      },
+    }),
   );
 });

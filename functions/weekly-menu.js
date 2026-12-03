@@ -12,7 +12,7 @@ const slot = z.strictObject({ date, meal });
 const name = z.string().trim().min(1).max(160);
 const portion = z.strictObject({
   amount: z.number().positive().max(100000000),
-  unit: z.enum(["g", "kg", "piece"]),
+  unit: z.enum(["g", "kg", "serving", "piece"]),
 });
 const content = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("dish"), name }),
@@ -88,7 +88,7 @@ export function applyChanges(previous, changes, templates) {
         );
       if (
         item.kind === "recipe" &&
-        (item.portion.unit === "piece") !==
+        ["piece", "serving"].includes(item.portion.unit) !==
           (template.yield.method === "servings")
       ) {
         throw new HttpsError(
@@ -96,23 +96,63 @@ export function applyChanges(previous, changes, templates) {
           "Choose a portion compatible with the recipe yield.",
         );
       }
-      slots[key] = { ...item, name: template.name };
+      slots[key] =
+        item.kind === "recipe" && item.portion.unit === "piece"
+          ? { ...item, portion: { ...item.portion, unit: "serving" } }
+          : item;
     }
   }
   return slots;
 }
 
-function templateKey(item) {
+export function templateKey(item) {
   return `${item.kind === "recipe" ? "recipes" : "meals"}~${item.templateId}`;
 }
 
+export function describeSlots(slots, templates) {
+  return Object.fromEntries(
+    Object.entries(slots).map(([key, item]) => {
+      if (item.kind === "dish") return [key, item];
+      const template = templates.get(templateKey(item));
+      return [
+        key,
+        {
+          ...item,
+          ...(template ? { name: template.name } : { unavailable: true }),
+          ...(item.kind === "recipe" &&
+          item.portion.unit === "piece" &&
+          template?.yield.method === "servings"
+            ? { portion: { amount: item.portion.amount, unit: "serving" } }
+            : {}),
+        },
+      ];
+    }),
+  );
+}
+
 export function menuDatabase() {
-  const app = getApps()[0] ?? initializeApp();
+  const app =
+    getApps().find((candidate) => candidate.name === "[DEFAULT]") ??
+    initializeApp();
   return getFirestore(app);
 }
 
 export function accountRef(uid) {
   return menuDatabase().collection("users").doc(uid);
+}
+
+export function deletionRef(uid) {
+  return menuDatabase().collection("accountDeletions").doc(uid);
+}
+
+export async function assertAccountActive(uid, transaction) {
+  const ref = deletionRef(uid);
+  const deletion = transaction ? await transaction.get(ref) : await ref.get();
+  if (deletion.exists)
+    throw new HttpsError(
+      "failed-precondition",
+      "Account deletion is in progress.",
+    );
 }
 
 export async function updateMenu(uid, input) {
@@ -125,6 +165,7 @@ export async function updateMenu(uid, input) {
     .update(JSON.stringify(update))
     .digest("hex");
   return owner.firestore.runTransaction(async (transaction) => {
+    await assertAccountActive(uid, transaction);
     const [saved, recorded] = await transaction.getAll(menu, receipt);
     if (recorded.exists) {
       if (recorded.get("digest") !== digest)
@@ -141,6 +182,8 @@ export async function updateMenu(uid, input) {
           : [],
       ),
     );
+    for (const item of Object.values(saved.get("slots") ?? {}))
+      if (item.kind !== "dish") keys.add(templateKey(item));
     const refs = [...keys].map((key) => owner.collection("journal").doc(key));
     const records = refs.length ? await transaction.getAll(...refs) : [];
     const templates = new Map(
@@ -153,13 +196,22 @@ export async function updateMenu(uid, input) {
       update.changes,
       templates,
     );
+    // Template IDs are authoritative. Only free-text dishes store a name.
+    const storedSlots = Object.fromEntries(
+      Object.entries(slots).map(([key, item]) => {
+        if (item.kind === "dish") return [key, item];
+        const { name: _name, ...reference } = item;
+        return [key, reference];
+      }),
+    );
     const result = {
       weekStart: update.weekStart,
       revision: revision + 1,
-      slots,
+      slots: describeSlots(slots, templates),
     };
     transaction.set(menu, {
       ...result,
+      slots: storedSlots,
       schemaVersion: 1,
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -182,9 +234,11 @@ export async function setMenuZone(uid, input) {
   } catch {
     throw new HttpsError("invalid-argument", "Choose a valid time zone.");
   }
-  await accountRef(uid)
-    .collection("settings")
-    .doc("planning")
-    .set({ timeZone });
+  await menuDatabase().runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    tx.set(accountRef(uid).collection("settings").doc("planning"), {
+      timeZone,
+    });
+  });
   return { timeZone };
 }

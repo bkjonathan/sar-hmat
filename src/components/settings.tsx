@@ -17,8 +17,7 @@ import {
   parseAmount,
   type Unit,
 } from "@/domain/nutrition";
-import { recipeSourceDetail } from "@/domain/plans";
-import { labels } from "@/i18n/labels";
+import { sourceDetailText } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
@@ -59,7 +58,17 @@ export function Settings({
               </span>
               {t("language")}
             </h2>
-            <LanguageSwitch />
+            <LanguageSwitch
+              onChange={(language) =>
+                save([
+                  {
+                    collection: "preferences",
+                    id: "display",
+                    value: { ...display, id: "display", language },
+                  },
+                ])
+              }
+            />
           </section>
           <a className="settings-card settings-link" href="#calculations">
             <span className="section-icon">
@@ -94,16 +103,8 @@ export function Settings({
               <div className="stack">
                 <p>
                   {preparations[food.preparation]} · {sources[food.source.kind]}
-                  {food.source.detail !==
-                    labels.my.sources[food.source.kind] && (
-                    <>
-                      {" · "}
-                      {food.source.kind === "recipe" &&
-                      food.source.detail === recipeSourceDetail
-                        ? t("recipeSourceDetail")
-                        : food.source.detail}
-                    </>
-                  )}
+                  {sourceDetailText(food.source, t) &&
+                    ` · ${sourceDetailText(food.source, t)}`}
                 </p>
                 {food.source.url && (
                   <a href={food.source.url} target="_blank" rel="noreferrer">
@@ -198,7 +199,8 @@ function Goals({
 }) {
   const { t } = useLanguage();
   const [date, setDate] = useState("");
-  const effective = date || today;
+  const active = goalOn(data.goals, today);
+  const effective = date || active.id || today;
   const goal = goalOn(data.goals, effective);
   return (
     <section className="settings-card stack">
@@ -216,6 +218,9 @@ function Goals({
           onChange={(event) => setDate(event.target.value)}
         />
       </label>
+      <p className="muted">
+        {goal.id ? t("storedGoalDate", { date: goal.id }) : t("unsavedGoals")}
+      </p>
       <GoalForm
         key={`${effective}/${goal.protein}/${goal.kcal}`}
         protein={goal.protein}
@@ -233,6 +238,18 @@ function Goals({
       />
     </section>
   );
+}
+
+function parseGoal(input: string) {
+  const value = input
+    .trim()
+    .replace(/[၀-၉]/g, (digit) => String(digit.charCodeAt(0) - 0x1040));
+  const amount = parseAmount(
+    /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(value)
+      ? value.replaceAll(",", "")
+      : value,
+  );
+  return amount !== null && amount <= 1_000_000 ? amount : null;
 }
 
 function GoalForm({
@@ -253,8 +270,8 @@ function GoalForm({
       className="stack"
       onSubmit={(event) => {
         event.preventDefault();
-        const nextP = parseAmount(p);
-        const nextK = parseAmount(k);
+        const nextP = parseGoal(p);
+        const nextK = parseGoal(k);
         if (nextP === null || (k.trim() && nextK === null)) {
           setError(true);
           return;

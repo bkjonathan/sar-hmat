@@ -1,28 +1,34 @@
-// grams is the edible amount of each ingredient retained in the finished batch.
+// Grams are the edible amount retained from each ingredient in the finished batch.
 export function recipeNutrition(ingredients, yieldAmount) {
-  const rows = ingredients.map(
-    ({ name, grams, kcalPer100g, proteinPer100g }) => ({
-      name,
-      grams,
-      nutrients: {
-        kcal: kcalPer100g === null ? null : (grams * kcalPer100g) / 100,
-        protein:
-          proteinPer100g === null ? null : (grams * proteinPer100g) / 100,
-      },
-    }),
-  );
-  function sum(key) {
-    return rows.some((row) => row.nutrients[key] === null)
+  const keys = ["kcal", "protein", "carbs", "fat", "fiber"];
+  const rows = ingredients.map((item) => {
+    const nutrients = {};
+    for (const key of keys) {
+      const per100 = item[`${key}Per100g`];
+      nutrients[key] = per100 == null ? null : (item.grams * per100) / 100;
+    }
+    return { name: item.name, grams: item.grams, nutrients };
+  });
+  /** @type {Record<string, number|null>} */
+  const batch = {};
+  /** @type {Record<string, number|null>} */
+  const normalized = {};
+  for (const key of keys) {
+    batch[key] = rows.some((row) => row.nutrients[key] === null)
       ? null
       : rows.reduce((total, row) => total + row.nutrients[key], 0);
+    normalized[key] =
+      batch[key] === null
+        ? null
+        : Number(((100 * batch[key]) / yieldAmount).toFixed(3));
   }
-  const batch = { kcal: sum("kcal"), protein: sum("protein") };
-  const per100 = (total) =>
-    total === null ? null : Number(((100 * total) / yieldAmount).toFixed(2));
   return {
     ingredients: rows,
     batch,
-    kcal: per100(batch.kcal),
-    protein: per100(batch.protein),
+    kcal: normalized.kcal,
+    protein: normalized.protein,
+    carbs: normalized.carbs,
+    fat: normalized.fat,
+    fiber: normalized.fiber,
   };
 }

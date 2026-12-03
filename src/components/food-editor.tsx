@@ -9,15 +9,19 @@ import {
   calculate,
   type Display,
   type Equivalents,
+  extraNutrients,
   type Food,
   householdUnits,
+  type Nutrients,
+  nutrientKeys,
   type Preparation,
   parseAmount,
   type Quantity,
+  roundedNutrients,
   type Source,
   type Unit,
 } from "@/domain/nutrition";
-import { labels } from "@/i18n/labels";
+import { sourceDetailText } from "@/i18n/labels";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { Macro, QuantityFields, quantity } from "./food-fields";
@@ -29,8 +33,8 @@ export function FoodEditor({
   personal,
   display,
   suggestions,
-  onSave,
-  onRestore,
+  onSave: initialSave,
+  onRestore: initialRestore,
   onCancel,
   cancelLabel = "cancel",
 }: {
@@ -51,6 +55,12 @@ export function FoodEditor({
     },
     t,
   } = useLanguage();
+  // The write callback captures the Firestore revision that supplied this draft.
+  // Keep it when a listener refreshes the parent while the editor is open.
+  const [{ onSave, onRestore }] = useState(() => ({
+    onSave: initialSave,
+    onRestore: initialRestore,
+  }));
   const [usda, setUsda] = useState<UsdaFood>();
   const [name, setName] = useState(food?.name ?? "");
   const [english, setEnglish] = useState(food?.english ?? "");
@@ -63,13 +73,12 @@ export function FoodEditor({
   const [protein, setProtein] = useState(
     food?.nutrients.protein?.toString() ?? "",
   );
+  const [extra, setExtra] = useState(() => extraInputs(food?.nutrients));
   const [kind, setKind] = useState<Source["kind"]>(
     food?.source.kind ?? "label",
   );
   const [detail, setDetail] = useState(
-    food && food.source.detail !== labels.my.sources[food.source.kind]
-      ? food.source.detail
-      : "",
+    food ? sourceDetailText(food.source, t) : "",
   );
   const [portions, setPortions] = useState<Equivalents>(food?.portions ?? {});
   const [portionUnit, setPortionUnit] =
@@ -94,6 +103,9 @@ export function FoodEditor({
   const numbers = {
     kcal: parseAmount(kcal, true),
     protein: parseAmount(protein, true),
+    carbs: parseAmount(extra.carbs, true),
+    fat: parseAmount(extra.fat, true),
+    fiber: parseAmount(extra.fiber, true),
   };
   const gramsPerMl = parseAmount(density);
   const baseline = food
@@ -113,16 +125,23 @@ export function FoodEditor({
   const before = food && existing && example ? calculate(food, example) : null;
 
   function makeFood(basis: Quantity): Food {
-    const sourceDetail = detail.trim() || labels.my.sources[kind];
+    const text = detail.trim();
+    const sourceDetail =
+      text === t("recipeAiSource")
+        ? "recipe-ai"
+        : text === t("foodAiSource")
+          ? "food-ai"
+          : text || kind;
     return {
       id: food?.id ?? "",
+      catalog: builtIn ? "starter" : "personal",
       name: name.trim(),
       english: english.trim(),
       aliases: food?.aliases ?? [],
       ...(food?.recipeFromText && { recipeFromText: true }),
       preparation: prep,
       reference: basis,
-      nutrients: numbers,
+      nutrients: roundedNutrients(numbers),
       source:
         kind === "composition" && usda
           ? {
@@ -170,6 +189,7 @@ export function FoodEditor({
       setUnit(result.reference.unit);
       setKcal(result.nutrients.kcal?.toString() ?? "");
       setProtein(result.nutrients.protein?.toString() ?? "");
+      setExtra(extraInputs(result.nutrients));
       setKind("estimate");
       setDetail(t("foodAiSource"));
       setPortions(result.portions);
@@ -199,6 +219,7 @@ export function FoodEditor({
     setUnit("g");
     setKcal(result.kcal?.toString() ?? "");
     setProtein(result.protein?.toString() ?? "");
+    setExtra(extraInputs(result));
     setPortions({});
     setDensity("");
     setPortionInput("");
@@ -220,6 +241,9 @@ export function FoodEditor({
       !draft.name ||
       (kcal.trim() && numbers.kcal === null) ||
       (protein.trim() && numbers.protein === null) ||
+      extraNutrients.some(
+        (key) => extra[key].trim() && numbers[key] === null,
+      ) ||
       (density.trim() && gramsPerMl === null)
     ) {
       setError("foodValuesError");
@@ -230,8 +254,7 @@ export function FoodEditor({
       usda &&
       (unit !== "g" ||
         reference?.amount !== 100 ||
-        numbers.kcal !== usda.kcal ||
-        numbers.protein !== usda.protein)
+        nutrientKeys.some((key) => numbers[key] !== (usda[key] ?? null)))
     ) {
       setError("sourceError");
       return;
@@ -248,8 +271,9 @@ export function FoodEditor({
       kind === "composition" &&
       food &&
       (!converted ||
-        converted.nutrients.kcal !== numbers.kcal ||
-        converted.nutrients.protein !== numbers.protein)
+        nutrientKeys.some(
+          (key) => (converted.nutrients[key] ?? null) !== numbers[key],
+        ))
     ) {
       setError("sourceError");
       return;
@@ -342,6 +366,7 @@ export function FoodEditor({
             onClick={() => {
               setKcal(converted?.nutrients.kcal?.toString() ?? "");
               setProtein(converted?.nutrients.protein?.toString() ?? "");
+              setExtra(extraInputs(converted?.nutrients));
               setBasisReviewed(true);
               setError(undefined);
             }}
@@ -354,6 +379,7 @@ export function FoodEditor({
             onClick={() => {
               setKcal("");
               setProtein("");
+              setExtra(extraInputs());
               setKind(kind === "estimate" ? "estimate" : "label");
               setDetail("");
               setBasisReviewed(true);
@@ -383,6 +409,21 @@ export function FoodEditor({
             onChange={(event) => setProtein(event.target.value)}
           />
         </label>
+      </div>
+      <div className="fields">
+        {extraNutrients.map((key) => (
+          <label className="field" key={key}>
+            {t(key)} (g)
+            <input
+              inputMode="decimal"
+              placeholder={t("unknown")}
+              value={extra[key]}
+              onChange={(event) =>
+                setExtra({ ...extra, [key]: event.target.value })
+              }
+            />
+          </label>
+        ))}
       </div>
       <div className="fields">
         <label className="field">
@@ -561,4 +602,12 @@ function examplePortion(food: Food, portions: Equivalents): Quantity {
     (key) => portions[key] || food.portions[key],
   );
   return unit ? { amount: 1, unit } : food.reference;
+}
+
+function extraInputs(nutrients?: Nutrients) {
+  return {
+    carbs: nutrients?.carbs?.toString() ?? "",
+    fat: nutrients?.fat?.toString() ?? "",
+    fiber: nutrients?.fiber?.toString() ?? "",
+  };
 }

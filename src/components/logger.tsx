@@ -13,10 +13,12 @@ import {
   calculate,
   type Display,
   type Food,
+  nutrientKeys,
   type Quantity,
   suggestedAmount,
   type Unit,
 } from "@/domain/nutrition";
+import { currentPortion } from "@/domain/plans";
 import { useLanguage } from "@/i18n/language";
 import { FoodEditor } from "./food-editor";
 import { FoodSearch, Macro, QuantityFields, quantity } from "./food-fields";
@@ -38,9 +40,9 @@ export function Logger({
   display,
   visible,
   onClose,
-  onSave,
+  onSave: initialSave,
   onFood,
-  onDelete,
+  onDelete: initialDelete,
   onCalculations,
   offline,
 }: {
@@ -61,6 +63,12 @@ export function Logger({
     labels: { meals: mealLabels },
     t,
   } = useLanguage();
+  // The write callback captures the Firestore revision that supplied this draft.
+  // Keep it when a listener refreshes the parent while the editor is open.
+  const [{ onSave, onDelete }] = useState(() => ({
+    onSave: initialSave,
+    onDelete: initialDelete,
+  }));
   const previous = draft.entry;
   const [meal, setMeal] = useState(draft.meal);
   const [food, setFood] = useState(previous?.food ?? draft.food);
@@ -84,11 +92,21 @@ export function Logger({
   const current =
     food &&
     foods.find(
-      (item) => item.id === food.id && item.revision !== food.revision,
+      (item) =>
+        item.id === food.id &&
+        (item.revision !== food.revision ||
+          (food.source.kind === "recipe" &&
+            (item.reference.unit !== food.reference.unit ||
+              nutrientKeys.some(
+                (key) => item.nutrients[key] !== food.nutrients[key],
+              )))),
     );
   const portion = quantity(amount, unit);
   const result = food && portion ? calculate(food, portion) : null;
-  const updated = current && portion ? calculate(current, portion) : null;
+  const updated =
+    current && portion
+      ? calculate(current, currentPortion(portion, current))
+      : null;
 
   function selectFood(selected: Food) {
     setFood(selected);
@@ -170,7 +188,13 @@ export function Logger({
                 ) : (
                   (tried || amount) && (
                     <p role="alert" className="error">
-                      {t(portion ? "conversionError" : "amountError")}
+                      {t(
+                        food.missingIngredients
+                          ? "missingIngredient"
+                          : portion
+                            ? "conversionError"
+                            : "amountError",
+                      )}
                     </p>
                   )
                 )}
@@ -205,7 +229,10 @@ export function Logger({
                       className="secondary"
                       type="button"
                       disabled={!updated}
-                      onClick={() => setFood(current)}
+                      onClick={() => {
+                        setFood(current);
+                        if (updated) setUnit(updated.portion.unit);
+                      }}
                     >
                       {t("useCurrentValues")}
                     </button>

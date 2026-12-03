@@ -5,6 +5,7 @@ import { searchFoods } from "@/domain/catalogue";
 import {
   type Display,
   displayNumber,
+  extraNutrients,
   type Food,
   type Nutrients,
   parseAmount,
@@ -196,6 +197,14 @@ export function Macro({
     <span className="macro">
       {displayNumber(value.kcal, display.kcal)} kcal ·{" "}
       {displayNumber(value.protein, display.protein)} {t("gramsProtein")}
+      {extraNutrients.map((key) =>
+        value[key] == null ? null : (
+          <span key={key}>
+            {" "}
+            · {displayNumber(value[key], 1)} g {t(key)}
+          </span>
+        ),
+      )}
     </span>
   );
 }

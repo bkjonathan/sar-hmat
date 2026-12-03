@@ -2,7 +2,7 @@
 
 import type { User } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
 import { preparationKey } from "@/data/offline";
 import {
@@ -13,11 +13,14 @@ import {
   preferences,
 } from "@/domain/journal";
 import { calculate } from "@/domain/nutrition";
-import { useLanguage } from "@/i18n/language";
+import { currentPortion } from "@/domain/plans";
+import { storedLanguage, useLanguage } from "@/i18n/language";
+import { AccountTools } from "./account-tools";
 import { Diary, Totals } from "./diary";
 import { FoodEditor } from "./food-editor";
 import { Macro } from "./food-fields";
 import { FoodLibrary, type LibraryTab } from "./food-library";
+import { History } from "./history";
 import { type LogDraft, Logger } from "./logger";
 import { MenuConsent } from "./menu-consent";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
@@ -44,10 +47,11 @@ export function Journal({
   persistent: boolean;
   onSignOut: () => Promise<void>;
 }) {
-  const { foodName, language, labels, t } = useLanguage();
+  const { foodName, language, setLanguage, labels, t } = useLanguage();
   const [view, setView] = useState<View>("today");
   const [tab, setTab] = useState<LibraryTab>("ingredients");
   const [creating, setCreating] = useState(false);
+  const [choosingMeal, setChoosingMeal] = useState(false);
   const [ticket, setTicket] = useState<string>();
   const [draft, setDraft] = useState<LogDraft>();
   const [paused, setPaused] = useState<View>();
@@ -62,7 +66,12 @@ export function Journal({
   const [calculation, setCalculation] = useState(false);
   const [initialFood, setInitialFood] = useState<string>();
   const [offline, setOffline] = useState(false);
-  const store = useJournalStore(database, user.uid, persistent);
+  const store = useJournalStore(
+    database,
+    user.uid,
+    persistent,
+    view === "history" ? history || today : today,
+  );
   const { shell } = usePwa();
   const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
@@ -74,14 +83,34 @@ export function Journal({
   const entries = data.entries.filter((item) => item.date === date);
   const foods = currentFoods(data.foods, data.recipes);
   const display = preferences(data);
+  const migratedLanguage = useRef(false);
+  useEffect(() => {
+    if (display.language) {
+      setLanguage(display.language);
+    }
+  }, [display.language, setLanguage]);
+  useEffect(() => {
+    if (!store.loaded || store.fromCache || migratedLanguage.current) return;
+    migratedLanguage.current = true;
+    const preferred = storedLanguage();
+    if (!display.language && preferred)
+      save([
+        {
+          collection: "preferences",
+          id: "display",
+          value: { ...display, id: "display", language: preferred },
+        },
+      ]);
+  }, [display, save, store.loaded, store.fromCache]);
   const defaultMeal = display.hideBreakfast ? "lunch" : "breakfast";
   const details = foods.find((food) => food.id === foodPanel?.id);
   const recipeDetails = data.recipes.find((item) => item.id === foodPanel?.id);
   const serving =
     recipeDetails &&
-    calculate(recipeDetails.food, {
+    details &&
+    calculate(details, {
       amount: recipeDetails.yield.method === "servings" ? 1 : 100,
-      unit: recipeDetails.food.reference.unit,
+      unit: details.reference.unit,
     });
   const personalDetails = data.foods.find((item) => item.id === foodPanel?.id);
   const recent = [
@@ -101,6 +130,7 @@ export function Journal({
       setFoodPanel(undefined);
       setPlan(undefined);
       setCreating(false);
+      setChoosingMeal(false);
       setAddingFood(false);
       setTab(
         name === "foods" && (detail === "recipes" || detail === "meals")
@@ -279,6 +309,15 @@ export function Journal({
                 {t("logFood")}
               </button>
             )}
+            {diaryView && data.meals.length > 0 && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setChoosingMeal(true)}
+              >
+                {t("logSavedMeal")}
+              </button>
+            )}
             {(view === "today" || view === "foods") && (
               <button
                 type="button"
@@ -308,14 +347,18 @@ export function Journal({
               }
               const food =
                 item.kind === "recipe"
-                  ? data.recipes.find((r) => r.id === item.templateId)?.food
+                  ? foods.find(
+                      (r) => r.catalog === "recipe" && r.id === item.templateId,
+                    )
                   : undefined;
               setDraft({
                 date,
                 meal,
                 food,
                 portion:
-                  food && item.kind === "recipe" ? item.portion : undefined,
+                  food && item.kind === "recipe"
+                    ? currentPortion(item.portion, food)
+                    : undefined,
               });
             }}
           />
@@ -340,9 +383,11 @@ export function Journal({
         {store.failed && (
           <div className="callout stack">
             <p role="alert" className="error">
-              {store.writeDenied || error === "denied"
-                ? t("writeDenied")
-                : t("writeFailed")}
+              {!store.canRetry && store.loaded && !store.fromCache
+                ? t("reviewLatest")
+                : store.writeDenied || error === "denied"
+                  ? t("writeDenied")
+                  : t("writeFailed")}
             </p>
             <div className="actions">
               {store.canRetry && (
@@ -432,6 +477,15 @@ export function Journal({
             </button>
           </div>
         )}
+        {view === "history" && store.loaded && date && (
+          <History
+            entries={data.entries}
+            goals={data.goals}
+            date={date}
+            display={display}
+            selectDate={selectHistoryDate}
+          />
+        )}
         {view === "settings" && (
           <Settings
             key={`${calculation}/${initialFood ?? ""}`}
@@ -507,6 +561,18 @@ export function Journal({
               <p className="muted">
                 {trusted ? t("trustedDevice") : t("sharedDevice")}
               </p>
+              <AccountTools
+                user={user}
+                disabled={
+                  offline ||
+                  store.pending ||
+                  store.failed ||
+                  store.checkingRecovery ||
+                  signingOut
+                }
+                finishPending={store.finishPending}
+                onDeleted={onSignOut}
+              />
               <p className="muted">{t("syncConflict")}</p>
               {(store.pending || store.failed || store.checkingRecovery) && (
                 <p>{t("signOutWait")}</p>
@@ -573,48 +639,35 @@ export function Journal({
                 setDraft({ date, meal: entry.meal, entry });
               }}
             />
-            <section className="saved" aria-labelledby="saved-heading">
-              <div className="section-title">
-                <span className="section-icon">
-                  <Icon name="bookmark" />
-                </span>
-                <h2 id="saved-heading">{t("savedMeals")}</h2>
-              </div>
-              {data.meals.length === 0 && <p>{t("emptySavedMeals")}</p>}
-              <ul className="item-list">
-                {[...data.meals]
-                  .sort((left, right) =>
-                    foodName(left).localeCompare(foodName(right), language),
-                  )
-                  .map((item) => (
-                    <li key={item.id} className="saved-row">
-                      <button
-                        className="list-button"
-                        type="button"
-                        onClick={() =>
-                          setPlan({ kind: "log", record: item, date })
-                        }
-                      >
-                        <strong>{foodName(item)}</strong>
-                        <span>{t("logSavedMeal")}</span>
-                      </button>
-                      <button
-                        className="icon-button"
-                        type="button"
-                        aria-label={t("editSavedMeal", {
-                          name: foodName(item),
-                        })}
-                        onClick={() => setPlan({ kind: "meal", record: item })}
-                      >
-                        <Icon name="more" />
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-            </section>
           </div>
         )}
       </main>
+      {choosingMeal && (
+        <Panel title={t("logSavedMeal")} onClose={() => setChoosingMeal(false)}>
+          <div className="panel-body">
+            <ul className="item-list">
+              {[...data.meals]
+                .sort((a, b) =>
+                  foodName(a).localeCompare(foodName(b), language),
+                )
+                .map((record) => (
+                  <li key={record.id}>
+                    <button
+                      className="list-button"
+                      type="button"
+                      onClick={() => {
+                        setChoosingMeal(false);
+                        setPlan({ kind: "log", record, date });
+                      }}
+                    >
+                      {foodName(record)}
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        </Panel>
+      )}
       {creating && (
         <Panel title={t("createNew")} onClose={() => setCreating(false)}>
           <div className="panel-body stack">
@@ -770,6 +823,9 @@ export function Journal({
                   })}{" "}
               <Macro value={details.nutrients} display={display} />
             </p>
+            {recipeDetails?.items.some(
+              (item) => !foods.some((food) => food.id === item.foodId),
+            ) && <p className="error">{t("missingIngredient")}</p>}
             {recipeDetails && serving && (
               <p>
                 {recipeDetails.yield.method === "servings"
@@ -787,6 +843,7 @@ export function Journal({
             <button
               type="button"
               className="primary"
+              disabled={details.missingIngredients}
               onClick={() => {
                 setFoodPanel(undefined);
                 setDraft({ date: today, meal: defaultMeal, food: details });

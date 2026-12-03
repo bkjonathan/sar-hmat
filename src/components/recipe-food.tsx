@@ -51,7 +51,7 @@ export function RecipeFood({
           aliases: [],
           recipeFromText: true,
           revision: "",
-          source: { kind: "estimate", detail: t("recipeAiSource") },
+          source: { kind: "estimate", detail: "recipe-ai" },
           ...(gramsPerMl === null ? {} : { gramsPerMl }),
         },
       });

@@ -17,6 +17,14 @@ export const appMetadata = {
 } satisfies Record<Language, Record<string, string>>;
 
 export const messages = {
+  carbs: { my: "ကာဗိုဟိုက်ဒရိတ်", en: "Carbs" },
+  fat: { my: "အဆီ", en: "Fat" },
+  fiber: { my: "အမျှင်ဓာတ်", en: "Fiber" },
+  missingTemplate: { my: "မူရင်းအစားအစာကို ဖျက်ထားသည်", en: "Template removed" },
+  missingIngredient: {
+    my: "ပါဝင်ပစ္စည်း သို့မဟုတ် ပမာဏ ပြောင်းထားသည်။ ချက်နည်းတွင် ပြင်ပေးပါ။",
+    en: "An ingredient or its portion is unavailable. Edit the recipe to update it.",
+  },
   plannedWeek: { my: "တစ်ပတ်စာ စားစဉ်စုစုပေါင်း", en: "Planned week total" },
   weeklyGoalBasis: { my: "တစ်ပတ်စာ ပန်းတိုင်နှင့် နှိုင်းယှဉ်ထားသည်", en: "of weekly goal" },
   searching: { my: "ရှာနေပါတယ်…", en: "Searching…" },
@@ -87,6 +95,54 @@ export const messages = {
   menuAllow: { my: "ခွင့်ပြုမယ်", en: "Allow access" },
   menuReadOnly: { my: "ကြည့်ဖို့ပဲ ခွင့်ပြုမယ်", en: "Allow read access only" },
   menuDisconnect: { my: "{client} ချိတ်ဆက်မှု ဖြုတ်မယ်", en: "Disconnect {client}" },
+  menuConnectionsTitle: { my: "ချိတ်ဆက်ထားသော အက်ပ်များ", en: "Connected apps" },
+  menuDisconnected: {
+    my: "{client} နှင့် မချိတ်ရသေးပါ",
+    en: "{client} is disconnected",
+  },
+  connectionOffline: {
+    my: "ချိတ်ဆက်မှုများ ကြည့်ရန် အင်တာနက် ချိတ်ပါ။",
+    en: "Connect to check your linked apps.",
+  },
+  connectionFailed: {
+    my: "ချိတ်ဆက်မှုအခြေအနေ မရရှိပါ။ ထပ်စမ်းပါ။",
+    en: "Couldn’t check the connection. Try again.",
+  },
+  resetPassword: { my: "စကားဝှက် ပြန်သတ်မှတ်မယ်", en: "Reset password" },
+  resetSent: {
+    my: "အကောင့်ရှိပါက စကားဝှက်ပြန်သတ်မှတ်ရန် အီးမေးလ် ပေးပို့ထားပါတယ်။",
+    en: "If this email has an account, check your inbox for a password reset link.",
+  },
+  resetFailed: {
+    my: "အီးမေးလ်လိပ်စာနှင့် အင်တာနက်ကို စစ်ပြီး ပြန်စမ်းပါ။",
+    en: "Check your email address and connection, then try again.",
+  },
+  exportFormat: { my: "{format} ဖိုင် ထုတ်မယ်", en: "Export {format}" },
+  downloadReady: {
+    my: "ဖိုင်ကို ဒေါင်းလုဒ် လုပ်ထားပါတယ်။",
+    en: "Your export is ready to download.",
+  },
+  deleteAccount: { my: "အကောင့်ဖျက်မယ်", en: "Delete account" },
+  deleteWarning: {
+    my: "အကောင့်၊ စားသောက်မှတ်တမ်းအားလုံး၊ စားစဉ်များနှင့် အက်ပ်ချိတ်ဆက်မှုများ အပြီးအပိုင် ပျက်သွားပါမယ်။ လိုအပ်ပါက ဖိုင်အရင်ထုတ်ထားပါ။ ဖျက်ရန် စကားဝှက် ဖြည့်ပါ။",
+    en: "Deleting your account permanently erases your diary, foods, plans and app connections. Export a copy first if you want to keep it. Enter your password to confirm.",
+  },
+  deletePermanently: {
+    my: "အကောင့်ကို အပြီးအပိုင် ဖျက်မယ်",
+    en: "Permanently delete account",
+  },
+  deletionRequested: {
+    my: "အကောင့်ဖျက်ခြင်း စတင်ပါပြီ။",
+    en: "Account deletion has started.",
+  },
+  reauthFailed: {
+    my: "စကားဝှက် စစ်ပြီး ပြန်စမ်းပါ။",
+    en: "Check your password and try again.",
+  },
+  accountActionFailed: {
+    my: "လုပ်ဆောင်ချက် မပြီးမြောက်ပါ။ အင်တာနက်စစ်ပြီး ပြန်စမ်းပါ။",
+    en: "Couldn’t finish. Check your connection and try again.",
+  },
   menuZone: { my: "စားစဉ်အတွက် အချိန်ဇုန်", en: "Planning time zone" },
   menuPrev: { my: "အရင်အပတ်", en: "Previous week" },
   menuNext: { my: "နောက်အပတ်", en: "Next week" },
@@ -116,6 +172,19 @@ export const messages = {
   },
   today: { my: "ယနေ့", en: "Today" },
   foods: { my: "အစားအစာ", en: "Foods" },
+  historyTrends: { my: "စားသောက်မှတ်တမ်း အနှစ်ချုပ်", en: "Nutrition trends" },
+  oneDay: { my: "၁ ရက်", en: "1 day" },
+  historyDays: { my: "{count} ရက်", en: "{count} days" },
+  averageProtein: { my: "တစ်ရက် ပျမ်းမျှ ပရိုတင်း", en: "Average daily protein" },
+  averageCalories: { my: "တစ်ရက် ပျမ်းမျှ ကယ်လိုရီ", en: "Average daily calories" },
+  proteinStreak: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်တဲ့ ရက်ဆက်", en: "Protein goal streak" },
+  historyMethod: {
+    my: "ပျမ်းမျှတွက်ရာမှာ အာဟာရတန်ဖိုး အစုံပါသော မှတ်တမ်းရှိရက်များကို သုံးပါတယ်။ ရက်ဆက်ကို ရွေးထားတဲ့ ကာလထဲမှာ နောက်ဆုံးရက်ကနေ ပြန်ရေတွက်ပါတယ်။",
+    en: "Each average uses logged days with a complete value for that nutrient. The streak counts consecutive days up to the selected date within this period.",
+  },
+  trendChart: { my: "နေ့အလိုက် အာဟာရပမာဏ", en: "Daily intake chart" },
+  historyEmptyDay: { my: "မှတ်တမ်းမရှိ", en: "No entries" },
+  historyUnknown: { my: "အာဟာရပမာဏ မပြည့်စုံပါ", en: "Incomplete nutrient data" },
   history: { my: "မှတ်တမ်း", en: "History" },
   settings: { my: "သတ်မှတ်ချက်များ", en: "Settings" },
   settingsTab: { my: "ဆက်တင်", en: "Settings" },
@@ -354,6 +423,10 @@ export const messages = {
     my: "ပြန်ယူဖို့ သိမ်းထားတဲ့ ပြောင်းလဲမှုတွေကို ဒီစက်မှာ သိမ်းတာ၊ ဖွင့်တာ အဆင်မပြေပါ။ ဒီစာမျက်နှာကို ဖွင့်ထားပြီး Sync ပြီးအောင် စောင့်ပါ။",
     en: "Couldn't save or load recovery data on this device. Keep this page open until syncing finishes.",
   },
+  reviewLatest: {
+    my: "ဒီမှတ်တမ်း ပြောင်းသွားပါပြီ။ သိမ်းဖို့ ကြိုးစားထားတာကို ပယ်ပြီး လက်ရှိမှတ်တမ်းကို ကြည့်ကာ ပြန်ပြင်ပါ။",
+    en: "This record has changed. Dismiss the pending edit and review the current record before editing again.",
+  },
   writeDenied: {
     my: "Firestore က ဒီပြောင်းလဲမှုကို လက်မခံပါ။ ပြန်စမ်းနိုင်သလို ထည့်ထားတာကိုလည်း ပြန်ပြင်နိုင်ပါတယ်။",
     en: "Firestore rejected this change. You can try again or edit the entry.",
@@ -473,8 +546,8 @@ export const messages = {
     en: "Offline storage is disabled on this shared device.",
   },
   syncConflict: {
-    my: "မှတ်တမ်းတစ်ခုကို စက်နှစ်လုံးက ပြင်ရင် ဆာဗာဆီ နောက်ဆုံးရောက်တဲ့ ပြောင်းလဲမှုကို သုံးပါတယ်။",
-    en: "If two devices edit the same entry, the app uses the last change received by the server.",
+    my: "တခြားစက်က မှတ်တမ်းတစ်ခုကို အရင်ပြင်ပြီးရင် ဒီစက်က မူဟောင်းနဲ့ သိမ်းတာကို ပယ်ချပါမယ်။ လက်ရှိမှတ်တမ်းကို ကြည့်ပြီး ပြန်ပြင်နိုင်ပါတယ်။",
+    en: "If another device has already changed a record, review the current version before editing again.",
   },
   signOutWait: {
     my: "အကောင့်မထွက်ခင် Sync လုပ်တာ ပြီးအောင် စောင့်ပါ။",
@@ -559,8 +632,8 @@ export const messages = {
     en: "Nutrition value on the label × (serving amount converted to the label unit ÷ label reference amount)",
   },
   roundingDescription: {
-    my: "ကယ်လိုရီနဲ့ ပရိုတင်းကို သီးခြား တွက်ပါတယ်။ မှတ်တမ်းမှာ တန်ဖိုးအပြည့် သိမ်းပြီး ပြတဲ့အခါမှ ဒဿမကို ဝိုင်းပါတယ်။",
-    en: "Calories and protein are calculated separately. The diary stores the full values and rounds them for display.",
+    my: "အာဟာရဓာတ်တစ်မျိုးစီကို သီးခြားတွက်ပြီး ဒဿမ သုံးနေရာအထိ သိမ်းပါတယ်။",
+    en: "Each nutrient is calculated separately and stored to three decimal places.",
   },
   chooseTestFood: {
     my: "စမ်းတွက်မယ့် အစားအစာ ရွေးမယ်",
@@ -576,6 +649,14 @@ export const messages = {
   calorieDecimals: { my: "ကယ်လိုရီ ဒဿမ", en: "Calorie decimal places" },
   proteinDecimals: { my: "ပရိုတင်း ဒဿမ", en: "Protein decimal places" },
   displayExample: { my: "ပြမယ့်ပုံစံ ·", en: "Display example ·" },
+  storedGoalDate: {
+    my: "{date} မှစပြီး သတ်မှတ်ထားတဲ့ ပန်းတိုင်",
+    en: "Saved goal effective {date}",
+  },
+  unsavedGoals: {
+    my: "ဒီရက်အတွက် ပန်းတိုင် မသိမ်းရသေးပါ။ ကယ်လိုရီ ပန်းတိုင်ထားချင်ရင် အောက်မှာ ထည့်ပါ။",
+    en: "No saved goal for this date. Enter a calorie target if you want to track one.",
+  },
   dailyGoals: { my: "နေ့စဉ် ပန်းတိုင်", en: "Daily goals" },
   effectiveDate: { my: "စသတ်မှတ်မယ့် နေ့", en: "Start date" },
   dailyProtein: { my: "တစ်နေ့ ပရိုတင်း (g)", en: "Daily protein (g)" },

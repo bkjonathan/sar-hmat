@@ -2,11 +2,16 @@
 
 import { useId } from "react";
 import { useLanguage } from "@/i18n/language";
+import type { Language } from "@/i18n/messages";
 import { Icon } from "./ui";
 
 const options = { my: "မြန်မာ", en: "English" } as const;
 
-export function LanguageSwitch() {
+export function LanguageSwitch({
+  onChange,
+}: {
+  onChange?: (language: Language) => void;
+}) {
   const { language, setLanguage, t } = useLanguage();
   const name = useId();
 
@@ -26,7 +31,10 @@ export function LanguageSwitch() {
               name={name}
               value={option}
               checked={language === option}
-              onChange={() => setLanguage(option)}
+              onChange={() => {
+                if (onChange) onChange(option);
+                else setLanguage(option);
+              }}
             />
             <span>{options[option]}</span>
           </label>

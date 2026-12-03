@@ -10,7 +10,7 @@ import express from "express";
 import { getAuth } from "firebase-admin/auth";
 import { Timestamp } from "firebase-admin/firestore";
 import { handleToolRequest, menuTools } from "./menu-mcp.js";
-import { menuDatabase } from "./weekly-menu.js";
+import { accountRef, deletionRef, menuDatabase } from "./weekly-menu.js";
 
 const menuScopes = ["menu:read", "templates:read", "menu:write"];
 const minute = 60000;
@@ -24,12 +24,52 @@ const tokenRecord = (value) =>
   menuDatabase().collection("menuOAuthTokens").doc(hash(value));
 const pendingRecord = (value) =>
   menuDatabase().collection("menuOAuthRequests").doc(hash(value));
+const menuClients = ["chatgpt", "claude"];
 const connection = (uid, clientId) =>
   menuDatabase()
-    .collection("users")
-    .doc(uid)
-    .collection("menuConnections")
-    .doc(clientId);
+    .collection("oauthGrants")
+    .doc(hash(JSON.stringify([uid, clientId])));
+const legacyConnection = (uid, clientId) =>
+  accountRef(uid).collection("menuConnections").doc(clientId);
+
+async function readGrant(tx, uid, clientId) {
+  const ref = connection(uid, clientId);
+  const legacyRef = legacyConnection(uid, clientId);
+  const [current, legacy, deletion] = await tx.getAll(
+    ref,
+    legacyRef,
+    deletionRef(uid),
+  );
+  if (deletion.exists) return undefined;
+  // Never replace a newer grant with an older grant or revive a revoked grant.
+  const old = legacy.data();
+  if (legacy.exists) tx.delete(legacyRef);
+  if (current.exists) return current.data();
+  if (old?.uid !== uid || old.clientId !== clientId || !live(old))
+    return undefined;
+  tx.set(ref, old);
+  return old;
+}
+
+export function migrateMenuConnection(legacyRef) {
+  const uid = legacyRef.parent.parent.id;
+  if (!menuClients.includes(legacyRef.id)) return legacyRef.delete();
+  return menuDatabase().runTransaction((tx) =>
+    readGrant(tx, uid, legacyRef.id),
+  );
+}
+
+export async function menuConnectionStatus(uid) {
+  const states = await Promise.all(
+    menuClients.map(async (clientId) => {
+      const grant = await menuDatabase().runTransaction((tx) =>
+        readGrant(tx, uid, clientId),
+      );
+      return [clientId, Boolean(live(grant))];
+    }),
+  );
+  return Object.fromEntries(states);
+}
 
 function registeredClients(config) {
   const clients = new Map();
@@ -160,7 +200,7 @@ function oauthProvider(origin, clients, writesEnabled) {
         if (redirect !== record.redirect || record.resource !== resource)
           throw new InvalidGrantError();
         const grantRef = connection(record.uid, record.clientId);
-        const grant = (await tx.get(grantRef)).data();
+        const grant = await readGrant(tx, record.uid, record.clientId);
         if (!live(grant) || grant.version !== record.version)
           throw new InvalidGrantError();
         tx.delete(ref);
@@ -173,7 +213,7 @@ function oauthProvider(origin, clients, writesEnabled) {
         const record = (await tx.get(tokenRecord(refresh))).data();
         requireBinding(record, "refresh", client, requestedResource);
         const ref = connection(record.uid, record.clientId);
-        const grant = (await tx.get(ref)).data();
+        const grant = await readGrant(tx, record.uid, record.clientId);
         if (
           !live(grant) ||
           grant.version !== record.version ||
@@ -200,9 +240,9 @@ function oauthProvider(origin, clients, writesEnabled) {
         !clients.has(record.clientId)
       )
         throw new InvalidTokenError();
-      const grant = (
-        await connection(record.uid, record.clientId).get()
-      ).data();
+      const grant = await menuDatabase().runTransaction((tx) =>
+        readGrant(tx, record.uid, record.clientId),
+      );
       if (!live(grant) || grant.version !== record.version)
         throw new InvalidTokenError();
       let user;
@@ -230,7 +270,10 @@ function oauthProvider(origin, clients, writesEnabled) {
         )
           return;
         const ref = connection(record.uid, record.clientId);
-        if ((await tx.get(ref)).get("version") === record.version)
+        if (
+          (await readGrant(tx, record.uid, record.clientId))?.version ===
+          record.version
+        )
           tx.delete(ref);
       });
     },
@@ -263,7 +306,9 @@ async function consent(req, res, origin, clients) {
   }
   const result = await menuDatabase().runTransaction(async (tx) => {
     const ref = pendingRecord(ticket);
-    const request = (await tx.get(ref)).data();
+    const [ticketSnap, deletion] = await tx.getAll(ref, deletionRef(user.uid));
+    if (deletion.exists) return null;
+    const request = ticketSnap.data();
     const client = clients.get(request?.clientId);
     if (
       !live(request) ||
@@ -294,6 +339,7 @@ async function consent(req, res, origin, clients) {
         resource: request.resource,
         scopes,
       };
+      tx.delete(legacyConnection(user.uid, request.clientId));
       tx.set(connection(user.uid, request.clientId), {
         ...grant,
         expiresAt: lifetime(30 * 24 * 60 * minute),
@@ -386,8 +432,10 @@ export function connectorApp(config) {
 }
 
 export async function disconnectMenu(uid, clientId) {
-  if (!["chatgpt", "claude"].includes(clientId))
-    throw new InvalidRequestError();
-  await connection(uid, clientId).delete();
+  if (!menuClients.includes(clientId)) throw new InvalidRequestError();
+  const batch = menuDatabase().batch();
+  batch.delete(connection(uid, clientId));
+  batch.delete(legacyConnection(uid, clientId));
+  await batch.commit();
   return { disconnected: true };
 }

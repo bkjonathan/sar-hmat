@@ -20,7 +20,7 @@ import {
   type Quantity,
   totalNutrients,
 } from "@/domain/nutrition";
-import { resolvePlan } from "@/domain/plans";
+import { currentPortion, resolvePlan } from "@/domain/plans";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { addDays, todayInZone, weekOf } from "../../functions/menu-calendar.js";
@@ -28,8 +28,8 @@ import { Panel } from "./ui";
 
 type Item =
   | { kind: "dish"; name: string }
-  | { kind: "meal"; name: string; templateId: string }
-  | { kind: "recipe"; name: string; templateId: string; portion: Quantity };
+  | { kind: "meal"; name?: string; templateId: string }
+  | { kind: "recipe"; name?: string; templateId: string; portion: Quantity };
 type Week = { revision: number; slots: Record<string, Item> };
 type Slot = { date: string; meal: Meal };
 type Props = {
@@ -179,17 +179,7 @@ export function PlanningSettings({
         )}
         {error && <span role="alert">{t("menuFailed")}</span>}
       </form>
-      <div className="actions">
-        {(["chatgpt", "claude"] as const).map((clientId) => (
-          <MenuConnection
-            key={clientId}
-            clientId={clientId}
-            database={database}
-            uid={uid}
-            offline={offline}
-          />
-        ))}
-      </div>
+      <MenuConnections offline={offline} />
     </div>
   );
 }
@@ -235,7 +225,19 @@ function WeekView({
         return {
           meal,
           item,
+          missing: item && item.kind !== "dish" && !template,
+          incomplete:
+            item?.kind === "recipe" &&
+            foods.find((food) => food.id === item.templateId)
+              ?.missingIngredients,
           name: template ? foodName(template) : item?.name,
+          portion:
+            item?.kind === "recipe"
+              ? currentPortion(
+                  item.portion,
+                  foods.find((f) => f.id === item.templateId),
+                )
+              : undefined,
           nutrients: item ? slotNutrients(item, templates, foods) : undefined,
         };
       });
@@ -297,52 +299,64 @@ function WeekView({
                   <strong>{t("plannedDay")}</strong> ·{" "}
                   <MenuNutrition value={total} goal={goal} display={display} />
                 </p>
-                {slots.map(({ meal, item, name, nutrients }) => {
-                  return (
-                    <div className="menu-slot" key={meal}>
-                      <span>
-                        <strong>{labels.meals[meal]}</strong>
-                        <br />
-                        {name ?? t("menuOpen")}
-                        {item?.kind === "recipe" &&
-                          ` · ${item.portion.amount} ${labels.units[item.portion.unit]}`}
-                        {nutrients && (
-                          <>
-                            <br />
-                            <MenuNutrition
-                              value={nutrients}
-                              goal={goal}
-                              display={display}
-                            />
-                          </>
-                        )}
-                      </span>
-                      <div className="actions">
-                        {item && (
+                {slots.map(
+                  ({
+                    meal,
+                    item,
+                    name,
+                    nutrients,
+                    missing,
+                    incomplete,
+                    portion,
+                  }) => {
+                    return (
+                      <div className="menu-slot" key={meal}>
+                        <span>
+                          <strong>{labels.meals[meal]}</strong>
+                          <br />
+                          {name ?? (missing ? "" : t("menuOpen"))}
+                          {missing && <em> {t("missingTemplate")}</em>}
+                          {incomplete && <em> {t("missingIngredient")}</em>}
+                          {portion &&
+                            ` · ${portion.amount} ${labels.units[portion.unit]}`}
+                          {nutrients && (
+                            <>
+                              <br />
+                              <MenuNutrition
+                                value={nutrients}
+                                goal={goal}
+                                display={display}
+                              />
+                            </>
+                          )}
+                        </span>
+                        <div className="actions">
+                          {item && !missing && !incomplete && (
+                            <button
+                              type="button"
+                              className="link-button"
+                              aria-label={`${t("menuLog")} · ${name} · ${labels.meals[meal]} · ${date}`}
+                              onClick={() => onLog(date, meal, item)}
+                            >
+                              {t("menuLog")}
+                            </button>
+                          )}
                           <button
+                            className="secondary"
                             type="button"
-                            className="link-button"
-                            aria-label={`${t("menuLog")} · ${name} · ${labels.meals[meal]} · ${date}`}
-                            onClick={() => onLog(date, meal, item)}
+                            disabled={cached}
+                            aria-label={`${t("menuEdit")} · ${date} · ${labels.meals[meal]}`}
+                            onClick={() =>
+                              setEditing({ slot: { date, meal }, week })
+                            }
                           >
-                            {t("menuLog")}
+                            {t("menuEdit")}
                           </button>
-                        )}
-                        <button
-                          className="secondary"
-                          type="button"
-                          disabled={cached}
-                          aria-label={`${t("menuEdit")} · ${date} · ${labels.meals[meal]}`}
-                          onClick={() =>
-                            setEditing({ slot: { date, meal }, week })
-                          }
-                        >
-                          {t("menuEdit")}
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  },
+                )}
               </section>
             );
           })}
@@ -378,9 +392,12 @@ function slotNutrients(
   foods: Food[],
 ): Nutrients {
   if (item.kind === "recipe") {
-    const recipe = templates.recipes.find((r) => r.id === item.templateId);
+    const recipe = foods.find(
+      (r) => r.catalog === "recipe" && r.id === item.templateId,
+    );
     return (
-      (recipe && calculate(recipe.food, item.portion)?.nutrients) ||
+      (recipe &&
+        calculate(recipe, currentPortion(item.portion, recipe))?.nutrients) ||
       unknownNutrition
     );
   }
@@ -463,8 +480,12 @@ function SlotEditor({
   const recipe = templates.recipes.find((r) => r.id === templateId);
   const unit =
     original?.kind === "recipe" && original.templateId === templateId
-      ? original.portion.unit
-      : recipe?.food.reference.unit;
+      ? recipe?.yield.method === "servings" && original.portion.unit === "piece"
+        ? "serving"
+        : original.portion.unit
+      : recipe?.yield.method === "servings"
+        ? "serving"
+        : recipe?.food.reference.unit;
   async function save() {
     if (disabled || busy || stale) return;
     const [date, meal] = target.split("_");
@@ -617,45 +638,86 @@ function SlotEditor({
   );
 }
 
-function MenuConnection({
-  database,
-  uid,
-  offline,
-  clientId,
-}: Pick<Props, "database" | "uid" | "offline"> & {
-  clientId: "chatgpt" | "claude";
-}) {
+type ClientId = "chatgpt" | "claude";
+
+function MenuConnections({ offline }: { offline: boolean }) {
   const { t } = useLanguage();
-  const connection = useAccountDocument<{
-    expiresAt: { toMillis: () => number };
-  }>(database, `users/${uid}/menuConnections/${clientId}`);
+  const [status, setStatus] = useState<Record<ClientId, boolean>>();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  if (!connection?.value || connection.value.expiresAt.toMillis() <= Date.now())
-    return null;
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry performs a fresh status request.
+  useEffect(() => {
+    if (offline) return;
+    let active = true;
+    async function refresh() {
+      try {
+        const latest = await callFunction<
+          Record<string, never>,
+          Record<ClientId, boolean>
+        >("getMenuConnectionStatus", {}, 15000);
+        if (active) {
+          setStatus(latest);
+          setError(false);
+        }
+      } catch {
+        if (active) setError(true);
+      }
+    }
+    void refresh();
+    return () => {
+      active = false;
+    };
+  }, [offline, attempt]);
+
+  async function disconnect(clientId: ClientId) {
+    setBusy(true);
+    try {
+      await callFunction("disconnectMenuClient", { clientId }, 15000);
+      setStatus((current) => current && { ...current, [clientId]: false });
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div>
-      <button
-        type="button"
-        className="secondary"
-        disabled={busy || offline}
-        onClick={async () => {
-          setBusy(true);
-          setFailed(false);
-          try {
-            await callFunction("disconnectMenuClient", { clientId }, 15000);
-          } catch {
-            setFailed(true);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {t("menuDisconnect", {
-          client: clientId === "chatgpt" ? "ChatGPT" : "Claude",
+    <div className="stack">
+      <h3>{t("menuConnectionsTitle")}</h3>
+      {offline && <p>{t("connectionOffline")}</p>}
+      {!offline && !status && !error && <output>{t("appLoading")}</output>}
+      {status &&
+        (["chatgpt", "claude"] as const).map((id) => {
+          const client = id === "chatgpt" ? "ChatGPT" : "Claude";
+          return status[id] ? (
+            <button
+              className="secondary"
+              key={id}
+              type="button"
+              disabled={busy || offline}
+              onClick={() => void disconnect(id)}
+            >
+              {t("menuDisconnect", { client })}
+            </button>
+          ) : (
+            <p key={id}>{t("menuDisconnected", { client })}</p>
+          );
         })}
-      </button>
-      {failed && <p role="alert">{t("menuFailed")}</p>}
+      {error && (
+        <div className="actions">
+          <p role="alert">{t("connectionFailed")}</p>
+          <button
+            className="secondary"
+            type="button"
+            disabled={offline || busy}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            {t("retry")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

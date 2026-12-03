@@ -2,7 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function owner(uid) {
-      return request.auth != null && request.auth.uid == uid;
+      return request.auth != null && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/accountDeletions/$(uid));
     }
 
     function boundedText(value, max) {
@@ -14,45 +15,46 @@ service cloud.firestore {
     }
 
     function id(value) {
-      return value is string && value.matches('^[A-Za-z0-9_-]{1,100}$');
+      return value.matches('^[A-Za-z0-9_-]{1,100}$');
     }
 
     function date(value) {
-      return value is string && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+      return value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
     }
 
     function iso(value) {
-      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$');
+      return value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$');
     }
 
     function positive(value, max) {
-      return value is number && value > 0 && value <= max;
+      return value > 0 && value <= max;
     }
 
     function nutrient(value) {
-      return value == null || (value is number && value >= 0 && value <= 1000000000);
+      return value == null || (value >= 0 && value <= 1000000000);
     }
 
     function nutrients(value) {
-      return value is map && value.keys().hasOnly(['kcal', 'protein'])
-        && nutrient(value.kcal) && nutrient(value.protein);
+      return value.keys().hasOnly(['kcal', 'protein', 'carbs', 'fat', 'fiber'])
+        && nutrient(value.kcal) && nutrient(value.protein)
+        && nutrient(value.get('carbs', null)) && nutrient(value.get('fat', null)) && nutrient(value.get('fiber', null));
     }
 
     function unit(value) {
-      return value in ['g', 'kg', 'ml', 'l', 'piece', 'slice', 'bottle', 'tsp', 'tbsp', 'cup'];
+      return value.matches('^(g|kg|ml|l|serving|piece|slice|bottle|tsp|tbsp|cup)$');
     }
 
     function quantity(value) {
       let amount = value.amount;
-      return value.keys().hasOnly(['amount', 'unit'])
-        && amount is number && amount > 0 && amount <= 100000000 && unit(value.unit);
+      return value.size() == 2
+        && amount > 0 && amount <= 100000000 && unit(value.unit);
     }
 
     function metricPortion(value) {
       let amount = value.amount;
-      return value.keys().hasOnly(['amount', 'unit'])
-        && amount is number && amount > 0 && amount <= 100000000
-        && value.unit in ['g', 'kg', 'ml', 'l'];
+      return value.size() == 2
+        && amount > 0 && amount <= 100000000
+        && value.unit.matches('^(g|kg|ml|l)$');
     }
 
     function optionalPortion(values, unit) {
@@ -60,20 +62,20 @@ service cloud.firestore {
     }
 
     function portions(value) {
-      return optionalPortion(value, 'piece') && optionalPortion(value, 'slice')
+      return optionalPortion(value, 'serving') && optionalPortion(value, 'piece') && optionalPortion(value, 'slice')
         && optionalPortion(value, 'bottle') && optionalPortion(value, 'tsp')
         && optionalPortion(value, 'tbsp') && optionalPortion(value, 'cup');
     }
 
     function source(value) {
-      return value is map && value.keys().hasOnly(['kind', 'detail', 'url'])
-        && value.kind in ['composition', 'label', 'estimate', 'recipe']
-        && text(value.detail, 240)
-        && (!('url' in value) || (boundedText(value.url, 300) && value.url.matches('^https://.+$')));
+      return value.keys().hasOnly(['kind', 'detail', 'url'])
+        && value.kind.matches('^(composition|label|estimate|recipe)$')
+        && value.detail.matches('(?s)^.{1,240}$')
+        && (!('url' in value) || value.url.matches('^https://.{1,292}$'));
     }
 
     function aliasAt(items, index) {
-      return index >= items.size() || items[index] is string;
+      return index >= items.size() || boundedText(items[index], 160);
     }
 
     function aliases(items) {
@@ -82,15 +84,16 @@ service cloud.firestore {
         && aliasAt(items, 4) && aliasAt(items, 5);
     }
 
-    function foodBasis(value) {
+    function foodBasis(value, snapshot) {
       let keys = value.keys();
-      return keys.hasOnly(['id', 'name', 'english', 'aliases', 'preparation', 'reference', 'nutrients', 'source', 'revision', 'portions', 'gramsPerMl', 'archived', 'recipeFromText'])
-        && id(value.id) && text(value.name, 160) && boundedText(value.english, 160)
-        && aliases(value.aliases)
-        && value.preparation in ['raw', 'cooked', 'packaged']
+      return keys.hasOnly(['id', 'name', 'english', 'aliases', 'preparation', 'reference', 'nutrients', 'source', 'revision', 'portions', 'gramsPerMl', 'archived', 'recipeFromText', 'catalog'])
+        && value.get('catalog', 'personal').matches('^(starter|personal|recipe)$')
+        && id(value.id) && value.name.matches('(?s)^.{1,160}$') && value.english.matches('(?s)^.{0,160}$')
+        && (snapshot ? value.aliases == [] : aliases(value.aliases))
+        && value.preparation.matches('^(raw|cooked|packaged)$')
         && quantity(value.reference) && nutrients(value.nutrients)
-        && source(value.source) && text(value.revision, 100)
-        && value.portions.keys().hasOnly(['piece', 'slice', 'bottle', 'tsp', 'tbsp', 'cup'])
+        && source(value.source) && value.revision.matches('(?s)^.{1,100}$')
+        && value.portions.keys().hasOnly(['serving', 'piece', 'slice', 'bottle', 'tsp', 'tbsp', 'cup'])
         && positive(value.get('gramsPerMl', 1), 100)
         && value.get('recipeFromText', false) is bool && value.get('archived', false) is bool;
     }
@@ -99,18 +102,17 @@ service cloud.firestore {
       let factor = value.factor;
       let normalized = value.normalized;
       return value.keys().hasOnly(['portion', 'normalized', 'factor', 'nutrients'])
-        && quantity(value.portion) && normalized.keys().hasOnly(['amount', 'unit'])
+        && quantity(value.portion) && normalized.size() == 2
         && positive(normalized.amount, 100000000) && normalized.unit == basisUnit
-        && factor is number && factor > 0 && factor <= 100000000 && nutrients(value.nutrients);
+        && factor > 0 && factor <= 100000000 && nutrients(value.nutrients);
     }
 
     function entry(value) {
       let basis = value.food;
       return value.keys().hasOnly(['id', 'date', 'meal', 'food', 'calculation', 'createdAt', 'updatedAt', 'savedMealId'])
-        && (!('savedMealId' in value) || id(value.savedMealId)) && date(value.date) && value.meal in ['breakfast', 'lunch', 'dinner', 'snack']
-        && foodBasis(basis) && calculation(value.calculation, basis.reference.unit)
-        && optionalPortion(basis.portions, value.calculation.portion.unit)
-        && optionalPortion(basis.portions, basis.reference.unit)
+        && (!('savedMealId' in value) || id(value.savedMealId)) && date(value.date) && value.meal.matches('^(breakfast|lunch|dinner|snack)$')
+        && foodBasis(basis, true) && calculation(value.calculation, basis.reference.unit)
+        && portions(basis.portions)
         && iso(value.createdAt) && iso(value.updatedAt);
     }
 
@@ -118,7 +120,8 @@ service cloud.firestore {
       let row = index >= items.size() ? null : items[index];
       let portion = row == null ? null : row.portion;
       return index >= items.size() || (
-        row.keys().hasOnly(['foodId', 'portion']) && row.foodId is string
+        row.keys().hasOnly(['foodId', 'portion', 'catalog', 'foodRevision']) && id(row.foodId)
+        && row.get('catalog', 'personal') in ['starter', 'personal', 'recipe'] && text(row.get('foodRevision', 'legacy'), 100)
         && portion.keys().hasOnly(['amount', 'unit'])
         && portion.amount is number && portion.amount > 0 && portion.amount <= 100000000
         && unit(portion.unit)
@@ -137,7 +140,7 @@ service cloud.firestore {
         && positive(value.amount, 100000000) && basis.amount == value.amount
         && (
           (value.method == 'weight' && basis.unit == 'g')
-          || (value.method == 'servings' && value.amount is int && basis.unit == 'piece')
+          || (value.method == 'servings' && value.amount is int && basis.unit in ['piece', 'serving'])
         );
     }
 
@@ -146,67 +149,118 @@ service cloud.firestore {
       let yieldInfo = value.yield;
       let names = value.get('english', '');
       return value.keys().hasOnly(['id', 'name', 'english', 'items', 'yield', 'food'])
-        && boundedText(names, 160) && text(value.name, 160) && (request.resource.data.get('partCount', 0) > 0 ? value.items == [] : planItems(value.items))
+        && boundedText(names, 160) && text(value.name, 160) && (request.resource.data.partCount > 0 && value.items == [])
         && nutrients(basis.nutrients) && text(basis.revision, 100)
         && text(basis.source.detail, 240) && yielded(yieldInfo, basis.reference)
-        && basis == {
+        && basis.get('catalog', 'recipe') == 'recipe'
+        && basis.diff({
           'id': key, 'name': value.name, 'english': names, 'aliases': [],
           'preparation': 'cooked', 'portions': {}, 'nutrients': basis.nutrients,
           'revision': basis.revision, 'source': {'kind': 'recipe', 'detail': basis.source.detail},
           'reference': {'amount': yieldInfo.amount, 'unit': basis.reference.unit}
-        };
+        }).affectedKeys().hasOnly(['catalog']);
     }
 
     function valueMatches(kind, value, key) {
       return value.id == key && (
         kind == 'entries' ? entry(value) :
-        kind == 'foods' ? foodBasis(value) && portions(value.portions) && value.source.kind != 'recipe' :
+        kind == 'foods' ? foodBasis(value, false) && portions(value.portions) && value.source.kind != 'recipe' :
         kind == 'goals' ? value.keys().hasOnly(['id', 'protein', 'kcal'])
           && date(key) && positive(value.protein, 1000000)
           && (value.kcal == null || positive(value.kcal, 1000000)) :
-        kind == 'preferences' ? key == 'display' && value.keys().hasOnly(['id', 'protein', 'kcal', 'hideBreakfast']) && value.get('hideBreakfast', false) is bool
+        kind == 'preferences' ? key == 'display' && value.keys().hasOnly(['id', 'protein', 'kcal', 'hideBreakfast', 'language']) && value.get('hideBreakfast', false) is bool
+          && value.get('language', 'my') in ['en', 'my']
           && value.protein in [0, 1, 2] && value.kcal in [0, 1, 2] :
         kind == 'meals' ? value.keys().hasOnly(['id', 'name', 'english', 'items'])
-          && boundedText(value.get('english', ''), 160) && text(value.name, 160) && (request.resource.data.get('partCount', 0) > 0 ? value.items == [] : planItems(value.items)) :
+          && boundedText(value.get('english', ''), 160) && text(value.name, 160) && (request.resource.data.partCount > 0 && value.items == []) :
         kind == 'recipes' && recipe(value, key)
       );
     }
 
-    function validRecord(record, path) {
-      return record.keys().hasOnly(['kind', 'id', 'deleted', 'value', 'writeId', 'partCount'])
-        && record.kind in ['entries', 'foods', 'goals', 'preferences', 'meals', 'recipes']
-        && id(record.id) && path == record.kind + '~' + record.id
-        && (!('partCount' in record) || (record.kind in ['recipes', 'meals'] && !record.deleted && id(record.writeId) && record.partCount is int && record.partCount >= 1 && record.partCount <= 5))
-        && record.get('writeId', '') is string && record.deleted is bool
-        && (record.deleted ? !('value' in record) : valueMatches(record.kind, record.value, record.id));
+    function revisioned(record) {
+      return id(record.writeId) && record.schemaVersion == 2
+        && record.updatedAt == request.time && record.revision is int
+        && (resource == null
+          ? record.revision == 1 && record.previousWriteId == null
+          : record.revision == resource.data.get('revision', 0) + 1
+            && record.previousWriteId == resource.data.get('writeId', null)
+            && record.writeId != record.previousWriteId);
     }
 
-    function validPart(part, path) {
-      return part.keys().hasOnly(['parent', 'index', 'writeId', 'items'])
+    function savedPart(uid, path, record, index) {
+      let key = 'part~' + path + '~' + string(index);
+      return index > record.partCount ||
+        getAfter(/databases/$(database)/documents/users/$(uid)/journal/$(key)).data.writeId == record.writeId;
+    }
+
+    function validRecord(record, path, uid) {
+      return record.keys().hasOnly(['kind', 'id', 'deleted', 'value', 'writeId', 'previousWriteId',
+          'partCount', 'schemaVersion', 'revision', 'updatedAt', 'deletedAt', 'receiptRequested'])
+        && revisioned(record) && id(record.id) && record.get('receiptRequested', false) is bool
+        && record.kind in ['foods', 'goals', 'preferences', 'meals', 'recipes']
+        && path == record.kind + '~' + record.id
+        && (!('partCount' in record) || (record.kind in ['recipes', 'meals'] && !record.deleted
+          && record.partCount is int && record.partCount >= 1 && record.partCount <= 5
+          && savedPart(uid, path, record, 1) && savedPart(uid, path, record, 2)
+          && savedPart(uid, path, record, 3) && savedPart(uid, path, record, 4) && savedPart(uid, path, record, 5)))
+        && record.deleted is bool && (record.deleted
+          ? resource != null && !('value' in record) && record.deletedAt == request.time
+          : !('deletedAt' in record) && valueMatches(record.kind, record.value, record.id));
+    }
+
+    function validEntry(record, path) {
+      return record.keys().hasOnly(['kind','id','deleted','value','writeId','previousWriteId',
+        'schemaVersion','revision','updatedAt','deletedAt','date','receiptRequested'])
+        && record.kind == 'entries' && record.id == path && id(path) && revisioned(record)
+        && record.get('receiptRequested', false) is bool && record.deleted is bool
+        && (record.deleted ? resource != null && record.date == resource.data.date
+            && !('value' in record) && record.deletedAt == request.time
+          : !('deletedAt' in record) && record.date == record.value.date
+            && record.id == record.value.id && entry(record.value));
+    }
+
+    function validPart(part, path, uid) {
+      let ref = /databases/$(database)/documents/users/$(uid)/journal/$(part.parent);
+      let parent = getAfter(ref).data;
+      return part.keys().hasOnly(['parent', 'index', 'writeId', 'items', 'schemaVersion', 'revision', 'updatedAt'])
         && part.parent.matches('^(meals|recipes)~[A-Za-z0-9_-]{1,100}$')
         && part.index in [1, 2, 3, 4, 5] && path == 'part~' + part.parent + '~' + string(part.index)
-        && id(part.writeId) && planItems(part.items);
+        && part.schemaVersion == 2 && part.updatedAt == request.time
+        && part.writeId == parent.writeId && part.revision == parent.revision && part.index <= parent.partCount
+        && (!exists(ref) || get(ref).data.get('writeId', '') != part.writeId) && planItems(part.items);
+    }
+
+    function obsoletePart(uid, record) {
+      return resource == null || getAfter(/databases/$(database)/documents/users/$(uid)/journal/$(resource.data.parent)).data.get('partCount', 0) < resource.data.index;
     }
 
     match /users/{uid}/journal/{record} {
-      allow read, delete: if owner(uid);
+      allow read: if owner(uid);
       allow create, update: if owner(uid) && (record.matches('^part~.*')
-        ? validPart(request.resource.data, record) : validRecord(request.resource.data, record));
+        ? validPart(request.resource.data, record, uid) : validRecord(request.resource.data, record, uid));
+      allow delete: if owner(uid) && record.matches('^part~.*') && obsoletePart(uid, record);
+    }
+
+    match /users/{uid}/entries/{record} {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid) && validEntry(request.resource.data, record);
     }
 
     match /users/{uid}/journalReceipts/{writeId} {
-      allow get, delete: if owner(uid);
-      allow create: if owner(uid) && id(writeId)
-        && request.resource.data.keys().hasOnly(['committedAt'])
-        && request.resource.data.committedAt == request.time;
+      allow get: if owner(uid);
+      allow write: if false;
     }
 
     match /users/{uid}/weeklyMenus/{weekStart} {
       allow get: if owner(uid);
     }
 
+    match /oauthGrants/{grant} {
+      allow read, write: if false;
+    }
+
     match /users/{uid}/menuConnections/{client} {
-      allow get: if owner(uid);
+      allow read, write: if false;
     }
 
     match /users/{uid}/settings/planning {

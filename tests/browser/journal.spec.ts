@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 const password = "sarhmat-emulator-123";
@@ -542,9 +543,7 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("1");
     await dialog(page).getByLabel("ယူနစ်", { exact: true }).selectOption("cup");
     await dialogButton(page, "သိမ်းမယ်").click();
-    await expect(
-      page.getByRole("button", { name: `${template} မှတ်တမ်း ထည့်မယ်` }),
-    ).toBeVisible();
+    await expect(button(page, "မှတ်တမ်း ထည့်မယ်")).toBeVisible();
     await expect(page.locator(".sync-status")).toHaveText(synced);
 
     await page.close();
@@ -559,7 +558,8 @@ test("a cold offline launch preserves settings, recipe, saved meal and nutrient 
     await navigate(page, "today");
     await expect(page.locator(".protein-number")).toContainText("/ 145 g");
 
-    await page.getByRole("button", { name: `${template} မှတ်တမ်း ထည့်မယ်` }).click();
+    await button(page, "မှတ်တမ်း ထည့်မယ်").click();
+    await dialogButton(page, template).click();
     await expect(dialog(page)).toContainText("234 kcal");
     await dialog(page).getByLabel("ပမာဏ", { exact: true }).fill("2");
     await expect(dialog(page)).toContainText("468 kcal");
@@ -663,12 +663,29 @@ test("two devices reconnect in reverse order, keep distinct entries once and res
     }
     await reconnect(second, b);
     await expect(entry(b, foodNames.rice)).toContainText("234 kcal");
-    await reconnect(first, a);
+    await first.setOffline(false);
+    await expect(a.locator(".sync-status")).toHaveText("Sync မပြီးသေးပါ");
+    await button(a, "ပယ်မယ်").click();
     for (const page of [a, b]) {
-      await expect(entry(page, foodNames.rice)).toContainText("208 kcal");
+      await expect(entry(page, foodNames.rice)).toContainText("234 kcal");
       await expect(entry(page, foodNames.egg)).toHaveCount(1);
       await expect(entry(page, foodNames.butter)).toHaveCount(1);
     }
+
+    // A remote refresh while the editor is open must not silently rebase its draft.
+    await entry(a, foodNames.rice).click();
+    await entry(b, foodNames.rice).click();
+    await dialog(b).getByLabel("ပမာဏ", { exact: true }).fill("200");
+    await dialogButton(b, "မှတ်တမ်း သိမ်းမယ်").click();
+    await expect(entry(b, foodNames.rice)).toContainText("260 kcal");
+    await expect(
+      a.locator(".entry-button").filter({ hasText: foodNames.rice }),
+    ).toContainText("260 kcal");
+    await dialog(a).getByLabel("ပမာဏ", { exact: true }).fill("120");
+    await dialogButton(a, "မှတ်တမ်း သိမ်းမယ်").click();
+    await expect(a.locator(".sync-status")).toHaveText("Sync မပြီးသေးပါ");
+    await button(a, "ပယ်မယ်").click();
+    await expect(entry(a, foodNames.rice)).toContainText("260 kcal");
 
     await second.setOffline(true);
     await entry(b, foodNames.egg).click();
@@ -1045,4 +1062,107 @@ test("USDA selection fills an ingredient and keeps its source after saving", asy
   await expect(dialog(page).getByLabel("Source details")).toHaveValue(
     /FDC 2646170/,
   );
+});
+
+test("Settings persists 1,500 kcal, the effective date and language across devices", async ({
+  browser,
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "http://127.0.0.1:5052");
+  expect(origin.hostname).toBe("127.0.0.1");
+  const email = `settings-${crypto.randomUUID()}@example.test`;
+  const blockExternal = (context: BrowserContext) =>
+    context.route("**/*", (route) =>
+      new URL(route.request().url()).hostname === origin.hostname
+        ? route.continue()
+        : route.abort(),
+    );
+  await blockExternal(page.context());
+  await authenticate(page, email, true);
+  await navigate(page, "settings");
+  const savedDate = "2026-01-15";
+  await page.getByLabel("စသတ်မှတ်မယ့် နေ့").fill(savedDate);
+  await page.getByLabel("တစ်နေ့ ကယ်လိုရီ (kcal)").fill("1,500");
+  await button(page, "ပန်းတိုင် သိမ်းမယ်").click();
+  await page.getByRole("radio", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  const auth = await request.post(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-sarhmat",
+    {
+      data: { email, password, returnSecureToken: true },
+    },
+  );
+  expect(auth.ok()).toBeTruthy();
+  const { localId, idToken } = await auth.json();
+  const journal = `http://127.0.0.1:8080/v1/projects/demo-sarhmat/databases/(default)/documents/users/${localId}/journal`;
+  const getValue = async (id: string) => {
+    const response = await request.get(`${journal}/${id}`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    return (await response.json()).fields?.value.mapValue.fields;
+  };
+  await expect
+    .poll(async () => (await getValue(`goals~${savedDate}`))?.kcal)
+    .toEqual({ integerValue: "1500" });
+  await expect
+    .poll(async () => (await getValue("preferences~display"))?.language)
+    .toEqual({ stringValue: "en" });
+
+  await expect(page.locator(".sync-status")).toHaveText("Synced");
+  const other = await browser.newContext({ baseURL });
+  try {
+    await blockExternal(other);
+    const second = await other.newPage();
+    await second.goto("/");
+    await second.getByLabel("အီးမေးလ်").fill(email);
+    await second.getByLabel("စကားဝှက်").fill(password);
+    await button(second, "အကောင့် ဝင်မယ်").click();
+    await expect(second.locator("html")).toHaveAttribute("lang", "en");
+    await expect(second.locator(".energy")).toContainText("1,500");
+    await navigate(second, "settings");
+    await expect(second.getByLabel("Daily calories (kcal)")).toHaveValue(
+      "1500",
+    );
+    await expect(second.getByLabel("Start date")).toHaveValue(savedDate);
+    await navigate(second, "history");
+    await expect(
+      second.getByRole("heading", { name: "Nutrition trends" }),
+    ).toBeVisible();
+    await button(second, "30 days").click();
+    await expect(second.locator(".history-bars button")).toHaveCount(30);
+  } finally {
+    await other.close();
+  }
+});
+
+test("Settings exports the full diary to JSON and CSV, including dates outside the listener", async ({
+  page,
+}) => {
+  await authenticate(page, `export-${crypto.randomUUID()}@example.test`, true);
+  await navigate(page, "history/2023-05-12");
+  await logFood(page, foodNames.rice, "rice", "100", "g");
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+  await navigate(page, "settings");
+  for (const format of ["JSON", "CSV"]) {
+    const completed = page.waitForEvent("download");
+    await button(page, `${format} ဖိုင် ထုတ်မယ်`).click();
+    const download = await completed;
+    const file = await download.path();
+    if (!file) throw new Error("The export did not produce a file");
+    const content = await readFile(file, "utf8");
+    if (format === "JSON") {
+      expect(JSON.parse(content).records).toContainEqual(
+        expect.objectContaining({
+          section: "entries",
+          value: expect.objectContaining({ date: "2023-05-12" }),
+        }),
+      );
+    } else {
+      expect(content).toContain('"entries"');
+      expect(content).toContain('"2023-05-12"');
+    }
+  }
 });

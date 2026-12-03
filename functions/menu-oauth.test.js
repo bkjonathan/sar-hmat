@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
-import { connectorApp, disconnectMenu } from "./menu-oauth.js";
-import { setMenuZone } from "./weekly-menu.js";
+import {
+  connectorApp,
+  disconnectMenu,
+  menuConnectionStatus,
+} from "./menu-oauth.js";
+import { accountRef, setMenuZone } from "./weekly-menu.js";
 
 test(
   "OAuth discovery, Firebase consent, PKCE, scoped HTTP tools and disconnect",
@@ -190,6 +194,24 @@ test(
       ).structuredContent.slots[`${weekStart}_lunch`].name,
       "မုန့်ဟင်းခါး",
     );
+    const owner = accountRef(localId);
+    const existing = await owner.firestore
+      .collection("oauthGrants")
+      .where("uid", "==", localId)
+      .get();
+    assert.equal(existing.size, 2);
+    assert.deepEqual(await menuConnectionStatus(localId), {
+      chatgpt: true,
+      claude: true,
+    });
+    const previous = existing.docs.find(
+      (doc) => doc.get("clientId") === "chatgpt",
+    );
+    const legacy = owner.collection("menuConnections").doc("chatgpt");
+    const move = owner.firestore.batch();
+    move.set(legacy, previous.data());
+    move.delete(previous.ref);
+    await move.commit();
     const refresh = {
       grant_type: "refresh_token",
       client_id: "chatgpt",
@@ -201,6 +223,8 @@ test(
       400,
     );
     assert.equal((await exchange(refresh)).status, 200);
+    assert.equal((await legacy.get()).exists, false);
+    assert.equal((await previous.ref.get()).exists, true);
     assert.equal((await exchange(refresh)).status, 400);
     const check = (token) =>
       fetch(`${base}/mcp`, {
@@ -209,6 +233,10 @@ test(
       });
     assert.equal((await check(writer.access_token)).status, 401);
     await disconnectMenu(localId, "claude");
+    assert.deepEqual(await menuConnectionStatus(localId), {
+      chatgpt: false,
+      claude: false,
+    });
     assert.equal((await check(reader.access_token)).status, 401);
     await link("chatgpt", callback, "deny");
   },

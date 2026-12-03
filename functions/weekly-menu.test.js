@@ -7,6 +7,7 @@ import { partId } from "./plan-parts.js";
 import {
   accountRef,
   applyChanges,
+  describeSlots,
   setMenuZone,
   updateMenu,
   validateUpdate,
@@ -205,3 +206,34 @@ test(
     }
   },
 );
+
+test("linked slots display current names and unavailable status; recipe servings have a distinct unit", () => {
+  const templates = new Map([
+    ["recipes~curry", { name: "Curry", yield: { method: "servings" } }],
+  ]);
+  const change = {
+    ...lunch,
+    op: "set",
+    content: {
+      kind: "recipe",
+      templateId: "curry",
+      portion: { amount: 1, unit: "piece" },
+    },
+  };
+  const stored = applyChanges({}, [change], templates);
+  assert.deepEqual(stored["2026-12-02_lunch"], {
+    kind: "recipe",
+    templateId: "curry",
+    portion: { amount: 1, unit: "serving" },
+  });
+  templates.get("recipes~curry").name = "Renamed curry";
+  assert.equal(
+    describeSlots(stored, templates)["2026-12-02_lunch"].name,
+    "Renamed curry",
+  );
+  templates.clear();
+  assert.equal(
+    describeSlots(stored, templates)["2026-12-02_lunch"].unavailable,
+    true,
+  );
+});

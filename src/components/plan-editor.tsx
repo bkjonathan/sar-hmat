@@ -4,6 +4,7 @@ import { useState } from "react";
 import { entryFor, type Meal, meals } from "@/domain/journal";
 import {
   availableUnits,
+  calculate,
   type Display,
   type Food,
   parseAmount,
@@ -11,6 +12,7 @@ import {
   type Unit,
 } from "@/domain/nutrition";
 import {
+  currentPortion,
   maxPlanItems,
   type PlanItem,
   type Recipe,
@@ -35,8 +37,8 @@ export function PlanEditor({
   foods,
   display,
   onClose,
-  onSave,
-  onRemove,
+  onSave: initialSave,
+  onRemove: initialRemove,
   defaultMeal,
 }: {
   view: PlanDraft;
@@ -57,6 +59,12 @@ export function PlanEditor({
     labels: { meals: mealLabels },
     t,
   } = useLanguage();
+  // The write callback captures the Firestore revision that supplied this draft.
+  // Keep it when a listener refreshes the parent while the editor is open.
+  const [{ onSave, onRemove }] = useState(() => ({
+    onSave: initialSave,
+    onRemove: initialRemove,
+  }));
   const isRecipe = view.kind === "recipe";
   const logging = view.kind === "log";
   const initialYield = isRecipe ? view.record?.yield : undefined;
@@ -70,7 +78,10 @@ export function PlanEditor({
       key: String(index),
       id: item.foodId,
       amount: String(item.portion.amount),
-      unit: item.portion.unit,
+      unit: currentPortion(
+        item.portion,
+        foods.find((food) => food.id === item.foodId),
+      ).unit,
     })),
   );
   const [choosing, setChoosing] = useState<string>();
@@ -87,7 +98,17 @@ export function PlanEditor({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const items: PlanItem[] = rows.flatMap((row) => {
     const portion = quantity(row.amount, row.unit);
-    return portion ? [{ foodId: row.id, portion }] : [];
+    const food = available.find((item) => item.id === row.id);
+    return portion && food
+      ? [
+          {
+            foodId: row.id,
+            catalog: food.catalog ?? "personal",
+            foodRevision: food.revision,
+            portion,
+          },
+        ]
+      : [];
   });
   const resolved = resolvePlan(items, available);
   const yieldInfo = { amount: parseAmount(yieldAmount) ?? 0, method };
@@ -100,6 +121,13 @@ export function PlanEditor({
           revision: "",
         })
       : null;
+
+  const perServing =
+    basis &&
+    calculate(basis, {
+      amount: method === "servings" ? 1 : 100,
+      unit: basis.reference.unit,
+    });
 
   function choose(food: Food) {
     const amount = suggestedAmount(food);
@@ -326,6 +354,14 @@ export function PlanEditor({
                   onChange={(event) => setYieldAmount(event.target.value)}
                 />
               </label>
+              {perServing && (
+                <p>
+                  {method === "servings"
+                    ? t("perServing")
+                    : t("perQuantity", { amount: "100", unit: "g" })}{" "}
+                  <Macro value={perServing.nutrients} display={display} />
+                </p>
+              )}
               {basis && (
                 <p className="callout">
                   {t("wholeRecipe")}{" "}
