@@ -24,13 +24,13 @@ import { FoodEditor } from "./food-editor";
 import { Macro } from "./food-fields";
 import { FoodLibrary, type LibraryTab } from "./food-library";
 import { History } from "./history";
-import { LegalLinks } from "./legal-page";
 import { type LogDraft, Logger } from "./logger";
 import { MenuConsent } from "./menu-consent";
 import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { InstallButton, usePwa } from "./pwa";
 import { RecipeFood } from "./recipe-food";
 import { GoalForm, Settings } from "./settings";
+import { DocumentLinks } from "./subpage";
 import { type Notice, Toast } from "./toast";
 import { Brand, Icon, Panel } from "./ui";
 import { PlanningSettings, WeeklyMenu } from "./weekly-menu";
@@ -118,7 +118,13 @@ export function Journal({
     observer.observe(title);
     return () => observer.disconnect();
   }, []);
-  const pageTitle = t(view === recipeFoodView ? "recipeToFood" : view);
+  const pageTitle = t(
+    view === recipeFoodView
+      ? "recipeToFood"
+      : view === "settings" && calculation
+        ? "calculations"
+        : view,
+  );
   useEffect(() => {
     if (display.language) {
       setLanguage(display.language);
@@ -330,6 +336,12 @@ export function Journal({
       >
         <header className="page-heading" data-view={view}>
           <div className="page-heading-copy">
+            {view === "settings" && calculation && (
+              <a className="back-link page-back" href="#settings">
+                <Icon name="back" />
+                {t("settings")}
+              </a>
+            )}
             {diaryView && date && (
               <p className="page-date">{diaryDateLabel(date, language)}</p>
             )}
@@ -718,9 +730,10 @@ export function Journal({
                     </p>
                   )}
                   <p className="group-footer">{t("syncConflict")}</p>
-                  <p className="group-footer">
-                    <LegalLinks />
-                  </p>
+                </section>
+                <section className="group">
+                  <h2 className="group-title">{t("helpAndLegal")}</h2>
+                  <DocumentLinks fromSettings />
                 </section>
               </div>
             )}

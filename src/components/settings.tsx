@@ -44,6 +44,7 @@ export function Settings({
   const foods = currentFoods(data.foods, data.recipes);
   const [foodId, setFoodId] = useState(initialFood ?? foods[0]?.id);
   const [editing, setEditing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const food = foods.find((item) => item.id === foodId);
   const display = preferences(data);
 
@@ -78,109 +79,146 @@ export function Settings({
                 <span className="row-label">{t("calculations")}</span>
                 <Icon name="chevron" />
               </a>
-              <a className="row row-button settings-link" href="/guide">
-                <span className="row-icon" data-tone="blue">
-                  <Icon name="help" />
-                </span>
-                <span className="row-label">{t("userGuide")}</span>
-                <Icon name="chevron" />
-              </a>
             </div>
           </section>
           <Goals data={data} save={save} today={today} />
         </>
       ) : (
         <>
-          <a className="back-link" href="#settings">
-            <Icon name="back" />
-            {t("settings")}
-          </a>
-          <section className="settings-card stack">
-            <h2>{t("calculations")}</h2>
-            <p>{t("formulaDescription")}</p>
-            <p className="muted">{t("roundingDescription")}</p>
-            <details>
-              <summary>{t("chooseTestFood")}</summary>
-              <FoodSearch
-                foods={foods}
-                onSelect={(selected) => {
-                  setFoodId(selected.id);
-                  setEditing(false);
-                }}
-              />
-            </details>
-            {food && <Trial key={food.id} food={food} display={display} />}
+          <section className="group">
+            <h2 className="group-title">{t("tryCalculator")}</h2>
+            <div className="list">
+              <button
+                type="button"
+                className="row row-button"
+                aria-expanded={choosing}
+                onClick={() => setChoosing(!choosing)}
+              >
+                <span className="row-icon" data-tone="accent">
+                  <Icon name="search" />
+                </span>
+                <span className="row-label">{t("chooseTestFood")}</span>
+                <Icon name={choosing ? "chevronDown" : "chevron"} />
+              </button>
+              {choosing && (
+                <div className="row-panel">
+                  <FoodSearch
+                    foods={foods}
+                    onSelect={(selected) => {
+                      setFoodId(selected.id);
+                      setEditing(false);
+                      setChoosing(false);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
             {food && (
-              <div className="stack">
-                <p>
-                  {preparations[food.preparation]} · {sources[food.source.kind]}
-                  {sourceDetailText(food.source, t) &&
-                    ` · ${sourceDetailText(food.source, t)}`}
-                </p>
-                {food.source.url && (
-                  <a href={food.source.url} target="_blank" rel="noreferrer">
-                    {t("viewSource")}
-                  </a>
-                )}
-                <p className="muted">
-                  {t("revision")} {food.revision}
-                </p>
-                {food.source.kind !== "recipe" &&
-                  (editing ? (
-                    <FoodEditor
-                      key={food.id}
-                      food={food}
-                      personal={data.foods.find((item) => item.id === food.id)}
-                      display={display}
-                      onSave={(value) => {
-                        save([{ collection: "foods", id: value.id, value }]);
-                        setEditing(false);
-                      }}
-                      onRestore={() => {
-                        save([{ collection: "foods", id: food.id }]);
-                        setEditing(false);
-                      }}
-                      onCancel={() => setEditing(false)}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setEditing(true)}
-                    >
-                      {t("editReference")}
-                    </button>
-                  ))}
+              <div className="card">
+                <Trial key={food.id} food={food} display={display} />
               </div>
             )}
+            <p className="group-footer">{t("formulaDescription")}</p>
+            <p className="group-footer">{t("roundingDescription")}</p>
           </section>
-          <section className="settings-card stack">
-            <h2>{t("decimalDisplay")}</h2>
-            <div className="fields">
-              {(["kcal", "protein"] as const).map((key) => (
-                <Select
-                  key={key}
-                  label={
-                    key === "kcal" ? t("calorieDecimals") : t("proteinDecimals")
-                  }
-                  value={display[key]}
-                  options={([0, 1, 2] as const).map((places) => ({
-                    value: places,
-                    label: String(places),
-                  }))}
-                  onChange={(places: Precision) =>
-                    save([
-                      {
-                        collection: "preferences",
-                        id: "display",
-                        value: { id: "display", ...display, [key]: places },
-                      },
-                    ])
-                  }
-                />
-              ))}
+          {food && (
+            <section className="group">
+              <h2 className="group-title">{t("foodSource")}</h2>
+              <div className="list">
+                <div className="row">
+                  <span className="row-icon" data-tone="gray">
+                    <Icon name="bookmark" />
+                  </span>
+                  <span className="row-label">
+                    {preparations[food.preparation]} ·{" "}
+                    {sources[food.source.kind]}
+                    {sourceDetailText(food.source, t) &&
+                      ` · ${sourceDetailText(food.source, t)}`}
+                    <span className="row-detail">
+                      {t("revision")} {food.revision}
+                    </span>
+                  </span>
+                </div>
+                {food.source.url && (
+                  <a
+                    className="row row-button"
+                    href={food.source.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span className="row-icon" data-tone="blue">
+                      <Icon name="link" />
+                    </span>
+                    <span className="row-label">{t("viewSource")}</span>
+                    <Icon name="chevron" />
+                  </a>
+                )}
+                {food.source.kind !== "recipe" && !editing && (
+                  <button
+                    type="button"
+                    className="row row-button"
+                    onClick={() => setEditing(true)}
+                  >
+                    <span className="row-icon" data-tone="orange">
+                      <Icon name="create" />
+                    </span>
+                    <span className="row-label">{t("editReference")}</span>
+                    <Icon name="chevron" />
+                  </button>
+                )}
+              </div>
+              {food.source.kind !== "recipe" && editing && (
+                <div className="card">
+                  <FoodEditor
+                    key={food.id}
+                    food={food}
+                    personal={data.foods.find((item) => item.id === food.id)}
+                    display={display}
+                    onSave={(value) => {
+                      save([{ collection: "foods", id: value.id, value }]);
+                      setEditing(false);
+                    }}
+                    onRestore={() => {
+                      save([{ collection: "foods", id: food.id }]);
+                      setEditing(false);
+                    }}
+                    onCancel={() => setEditing(false)}
+                  />
+                </div>
+              )}
+            </section>
+          )}
+          <section className="group">
+            <h2 className="group-title">{t("decimalDisplay")}</h2>
+            <div className="card stack">
+              <div className="fields">
+                {(["kcal", "protein"] as const).map((key) => (
+                  <Select
+                    key={key}
+                    label={
+                      key === "kcal"
+                        ? t("calorieDecimals")
+                        : t("proteinDecimals")
+                    }
+                    value={display[key]}
+                    options={([0, 1, 2] as const).map((places) => ({
+                      value: places,
+                      label: String(places),
+                    }))}
+                    onChange={(places: Precision) =>
+                      save([
+                        {
+                          collection: "preferences",
+                          id: "display",
+                          value: { id: "display", ...display, [key]: places },
+                        },
+                      ])
+                    }
+                  />
+                ))}
+              </div>
             </div>
-            <p>
+            <p className="group-footer">
               {t("displayExample")}{" "}
               <Macro
                 value={{ kcal: 213.5, protein: 8.123 }}
@@ -340,7 +378,7 @@ function Trial({
   const portion = quantity(amount, unit);
   const result = portion && calculate(food, portion);
   return (
-    <div className="callout stack">
+    <div className="stack">
       <h3>{foodName(food)}</h3>
       <QuantityFields
         choices={availableUnits(food)}
@@ -351,7 +389,7 @@ function Trial({
       />
       {result ? (
         (["kcal", "protein"] as const).map((key) => (
-          <p key={key} className="formula">
+          <p key={key} className="formula callout">
             {food.nutrients[key] ?? "—"}{" "}
             {key === "kcal" ? "kcal" : t("gramsProtein")} × (
             {result.normalized.amount} {unitLabels[result.normalized.unit]} ÷{" "}

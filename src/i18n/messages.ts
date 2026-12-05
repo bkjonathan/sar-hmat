@@ -822,7 +822,10 @@ export const messages = {
     en: "Removed foods ({count})",
   },
   restoreFood: { my: "ပြန်ထည့်မယ်", en: "Restore" },
-  backToApp: { my: "← စားမှတ်သို့ ပြန်သွားမယ်", en: "← Back to SarHmat" },
+  backToApp: { my: "စားမှတ်", en: "SarHmat" },
+  helpAndLegal: { my: "အကူအညီနှင့် မူဝါဒများ", en: "Help and legal" },
+  tryCalculator: { my: "စမ်းတွက်ကြည့်မယ်", en: "Try the calculator" },
+  foodSource: { my: "အချက်အလက် ရင်းမြစ်", en: "Nutrition source" },
   userGuide: { my: "အသုံးပြုနည်း လမ်းညွှန်", en: "User guide" },
   createAccountAgreement: {
     my: "အကောင့်ဖွင့်ခြင်းဖြင့် အသက် ၁၃ နှစ်နှင့်အထက် ဖြစ်ကြောင်း အတည်ပြုပြီး အောက်ပါတို့ကို သဘောတူပါသည် -",

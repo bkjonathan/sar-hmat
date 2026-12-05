@@ -2039,13 +2039,31 @@ summary {
     max-width: none;
   }
   .settings-layout[data-mode="calculation"] > .settings {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: start;
     max-width: none;
   }
-  .settings-layout[data-mode="calculation"] .back-link {
-    grid-column: 1 / -1;
+  .settings-layout[data-mode="calculation"] > .settings > :first-child {
+    grid-row: span 2;
   }
+}
+.page-back {
+  justify-self: start;
+  min-height: 2.25rem;
+  margin-bottom: 0.35rem;
+}
+.row-detail {
+  display: block;
+  color: var(--secondary-text);
+  font-size: 0.8rem;
+}
+.row-panel {
+  padding: 0.75rem 1rem 1rem;
+}
+.row-panel .food-results {
+  max-height: 22rem;
+  overflow-y: auto;
+  background: var(--canvas);
 }
 .settings {
   display: grid;
@@ -3141,98 +3159,102 @@ summary {
   gap: 0.75rem;
 }
 
-/* Privacy policy and terms. */
-.legal-page {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem
-    max(2rem, env(safe-area-inset-bottom));
-  color: var(--ink);
-  line-height: 1.7;
+/* ─────────── Settings sub-pages: user guide, privacy and terms ─────────── */
+body:has(.subpage) {
+  overflow-x: clip;
 }
-.legal-header,
-.legal-footer {
+.subpage {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 3.5vw, 1.5rem) max(2.5rem, env(safe-area-inset-bottom));
+  color: var(--ink);
+}
+.subpage-bar {
+  position: sticky;
+  z-index: 4;
+  top: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.75rem;
+  gap: 0.75rem;
+  margin-inline: calc(50% - 50vw);
+  padding: max(0.4rem, env(safe-area-inset-top))
+    max(clamp(1rem, 3.5vw, 1.5rem), calc(50vw - 50%)) 0.4rem;
+  border-bottom: 0.5px solid var(--line);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
 }
-.legal-page a {
-  color: var(--accent);
+.subpage-bar .back-link {
+  min-width: 0;
 }
-.legal-page h1 {
-  margin-block: 1rem 0.25rem;
+.subpage-heading {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 1.4rem 1.6rem;
 }
-.legal-page h2 {
-  margin-block: 1.75rem 0.5rem;
-  font-size: 1.1rem;
+.subpage-body {
+  max-width: none;
 }
-.legal-updated,
+.subpage-intro {
+  color: var(--secondary-text);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+.subpage-intro:lang(my) {
+  line-height: 1.9;
+}
 .legal-links {
   color: var(--secondary-text);
   font-size: 0.9rem;
 }
-.legal-footer {
-  margin-top: 2rem;
-  border-top: 1px solid var(--line);
-}
 
-/* User guide: shares the legal page frame. */
-.guide-page section {
-  scroll-margin-top: 1rem;
+/* Long text inside a Settings-style card. */
+.prose {
+  display: grid;
+  gap: 0.75rem;
+  line-height: 1.65;
 }
-.guide-page article p {
-  margin-block: 0.75rem;
+.prose:lang(my) {
+  line-height: 1.9;
 }
-.guide-page .legal-updated {
-  margin-block: 0.25rem 1rem;
+.prose :is(p, ul, ol, aside, h3) {
+  margin: 0;
 }
-.guide-page h3 {
-  margin-block: 1.25rem 0.4rem;
+.prose h3 {
+  margin-top: 0.5rem;
   font-size: 1rem;
 }
-.guide-intro {
-  font-size: 1.05rem;
+.guide-section {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 4.5rem);
 }
 .guide-contents {
-  margin-block: 1.5rem;
-  padding: 1rem 1.25rem;
-  border-radius: var(--corner);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  counter-reset: none;
 }
-.guide-contents h2 {
-  margin-block: 0 0.5rem;
+.guide-contents .row {
+  min-height: 2.75rem;
 }
-.guide-contents ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  columns: 2 16rem;
-  column-gap: 1.5rem;
-}
-.guide-contents li {
-  break-inside: avoid;
-  padding-block: 0.2rem;
-}
-.guide-contents a {
+.guide-top {
+  justify-self: start;
+  color: var(--accent);
   text-decoration: none;
 }
 .guide-steps,
 .guide-list {
-  padding-inline-start: 1.5rem;
+  padding-inline-start: 1.4rem;
 }
 .guide-steps:lang(my) {
   list-style-type: myanmar;
 }
 .guide-steps li,
 .guide-list li {
-  margin-block: 0.4rem;
   padding-inline-start: 0.25rem;
 }
+.guide-steps li + li,
+.guide-list li + li {
+  margin-top: 0.4rem;
+}
 .guide-callout {
-  margin-block: 1rem;
   padding: 0.75rem 1rem;
   border-inline-start: 4px solid var(--tone-green);
   border-radius: 0.6rem;
@@ -3240,11 +3262,6 @@ summary {
 }
 .guide-callout[data-kind="note"] {
   border-inline-start-color: var(--tone-orange);
-}
-.guide-top {
-  display: inline-block;
-  margin-top: 0.5rem;
-  font-size: 0.85rem;
 }
 
 /* A slot with its own log button needs no chevron: the whole row edits. */

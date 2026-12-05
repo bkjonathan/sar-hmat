@@ -3,8 +3,8 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { type GuideBlock, guideDocuments } from "@/guide/content";
 import { useLanguage } from "@/i18n/language";
-import { legalDocuments } from "@/legal/documents";
-import { LanguageSwitch } from "./language-switch";
+import { DocumentFrame } from "./subpage";
+import { Icon } from "./ui";
 
 const inlinePattern = /(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/;
 
@@ -69,52 +69,50 @@ function blockKey(block: GuideBlock) {
 }
 
 export function GuidePage() {
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
   const guide = guideDocuments[language];
   // The connector address is this site's own; it is only known in the browser.
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
 
   return (
-    <main className="legal-page guide-page">
-      <header className="legal-header" id="top">
-        <a href="/">{t("backToApp")}</a>
-        <LanguageSwitch />
-      </header>
-      <article>
-        <h1>{guide.title}</h1>
-        <p className="legal-updated">{guide.updated}</p>
-        <p className="guide-intro">{guide.intro}</p>
-        <nav className="guide-contents" aria-labelledby="guide-contents">
-          <h2 id="guide-contents">{guide.contents}</h2>
-          <ol>
-            {guide.sections.map((section) => (
-              <li key={section.id}>
-                <a href={`#${section.id}`}>{section.heading}</a>
-              </li>
-            ))}
-          </ol>
-        </nav>
-        {guide.sections.map((section) => (
-          <section
-            key={section.id}
-            id={section.id}
-            aria-labelledby={`${section.id}-heading`}
-          >
-            <h2 id={`${section.id}-heading`}>{section.heading}</h2>
+    <DocumentFrame page="guide" title={guide.title} updated={guide.updated}>
+      <p className="subpage-intro">{guide.intro}</p>
+      <nav className="group" aria-labelledby="guide-contents">
+        <h2 className="group-title" id="guide-contents">
+          {guide.contents}
+        </h2>
+        <ol className="list guide-contents">
+          {guide.sections.map((section) => (
+            <li key={section.id}>
+              <a className="row row-button" href={`#${section.id}`}>
+                <span className="row-label">{section.heading}</span>
+                <Icon name="chevron" />
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      {guide.sections.map((section) => (
+        <section
+          key={section.id}
+          id={section.id}
+          className="group guide-section"
+          aria-labelledby={`${section.id}-heading`}
+        >
+          <h2 className="group-title" id={`${section.id}-heading`}>
+            {section.heading}
+          </h2>
+          <div className="card prose">
             {section.blocks.map((block) => (
               <Block key={blockKey(block)} block={block} origin={origin} />
             ))}
-            <a className="guide-top" href="#top">
-              ↑ {guide.backToTop}
-            </a>
-          </section>
-        ))}
-      </article>
-      <footer className="legal-footer">
-        <a href="/terms">{legalDocuments.terms[language].title}</a>
-        <a href="/privacy">{legalDocuments.privacy[language].title}</a>
-      </footer>
-    </main>
+          </div>
+          <a className="group-footer guide-top" href="#top">
+            ↑ {guide.backToTop}
+          </a>
+        </section>
+      ))}
+    </DocumentFrame>
   );
 }
