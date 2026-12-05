@@ -55,6 +55,10 @@ const paths = {
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
   chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
+  swap: "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7",
+  help: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3M12 17h.01",
+  create:
+    "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM12 8v8M8 12h8",
 };
 export type IconName = keyof typeof paths;
 
@@ -168,7 +172,7 @@ export function Segmented<T extends string | number>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; icon?: IconName }[];
   onChange: (value: T) => void;
   className?: string;
 }) {
@@ -184,9 +188,17 @@ export function Segmented<T extends string | number>({
           key={String(option.value)}
           type="button"
           aria-pressed={option.value === value}
+          title={option.icon && option.label}
           onClick={() => onChange(option.value)}
         >
-          {option.label}
+          {option.icon ? (
+            <>
+              <Icon name={option.icon} />
+              <span className="visually-hidden">{option.label}</span>
+            </>
+          ) : (
+            option.label
+          )}
         </button>
       ))}
     </div>

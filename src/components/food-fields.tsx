@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { searchFoods } from "@/domain/catalogue";
 import {
   type Display,
@@ -36,12 +36,15 @@ export function FoodSearch({
   recent = [],
   offline = false,
   showBurmeseName = false,
+  actions,
 }: {
   foods: readonly Food[];
   onSelect: (food: Food) => void;
   recent?: readonly Food[];
   offline?: boolean;
   showBurmeseName?: boolean;
+  /** Controls shown beside the search box, such as sorting. */
+  actions?: ReactNode;
 }) {
   const {
     foodName,
@@ -55,18 +58,21 @@ export function FoodSearch({
     query.trim() || !recent.length ? searchFoods(foods, query) : recent;
   return (
     <div className="food-search stack">
-      <label className="field search-field">
-        <span className="visually-hidden">{t("searchFoods")}</span>
-        <span className="input-icon">
-          <Icon name="search" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchExample")}
-          />
-        </span>
-      </label>
+      <div className="search-row">
+        <label className="field search-field">
+          <span className="visually-hidden">{t("searchFoods")}</span>
+          <span className="input-icon">
+            <Icon name="search" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("searchExample")}
+            />
+          </span>
+        </label>
+        {actions}
+      </div>
       {!query && recent.length > 0 && (
         <p className="muted">{t("recentFoods")}</p>
       )}

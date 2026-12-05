@@ -78,6 +78,13 @@ export function Settings({
                 <span className="row-label">{t("calculations")}</span>
                 <Icon name="chevron" />
               </a>
+              <a className="row row-button settings-link" href="/guide">
+                <span className="row-icon" data-tone="blue">
+                  <Icon name="help" />
+                </span>
+                <span className="row-label">{t("userGuide")}</span>
+                <Icon name="chevron" />
+              </a>
             </div>
           </section>
           <Goals data={data} save={save} today={today} />
@@ -261,6 +268,7 @@ export function GoalForm({
   const [p, setP] = useState(protein?.toString() ?? "");
   const [k, setK] = useState(kcal?.toString() ?? "");
   const [error, setError] = useState(false);
+  const [saved, setSaved] = useState(false);
   return (
     <form
       className="stack"
@@ -274,6 +282,7 @@ export function GoalForm({
         }
         onSave(nextP, nextK);
         setError(false);
+        setSaved(true);
       }}
     >
       <div className="fields">
@@ -282,7 +291,10 @@ export function GoalForm({
           <input
             inputMode="decimal"
             value={p}
-            onChange={(event) => setP(event.target.value)}
+            onChange={(event) => {
+              setP(event.target.value);
+              setSaved(false);
+            }}
           />
         </label>
         <label className="field">
@@ -290,7 +302,10 @@ export function GoalForm({
           <input
             inputMode="decimal"
             value={k}
-            onChange={(event) => setK(event.target.value)}
+            onChange={(event) => {
+              setK(event.target.value);
+              setSaved(false);
+            }}
             placeholder={t("leaveGoalBlank")}
           />
         </label>
@@ -300,6 +315,7 @@ export function GoalForm({
           {t("goalError")}
         </p>
       )}
+      {saved && <output className="callout">{t("goalsSaved")}</output>}
       <button className="primary block" type="submit">
         {t("saveGoals")}
       </button>

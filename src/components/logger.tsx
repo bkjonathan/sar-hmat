@@ -91,7 +91,6 @@ export function Logger({
       "g",
   );
   const [addingFood, setAddingFood] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [tried, setTried] = useState(false);
   const current =
     food &&
@@ -259,27 +258,6 @@ export function Logger({
                 </button>
               </>
             )}
-            {confirmDelete && previous && (
-              <div className="callout stack">
-                <p>{t("deleteEntryPrompt")}</p>
-                <div className="actions">
-                  <button
-                    className="danger"
-                    type="button"
-                    onClick={() => onDelete(previous)}
-                  >
-                    {t("confirmDelete")}
-                  </button>
-                  <button
-                    className="secondary"
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                  >
-                    {t("keepEntry")}
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
           {food && (
             <footer className="panel-footer actions">
@@ -290,7 +268,7 @@ export function Logger({
                 <button
                   className="secondary"
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={() => onDelete(previous)}
                 >
                   {t("delete")}
                 </button>

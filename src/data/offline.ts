@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const preparationKey = (uid: string) =>
   `sarhmat-offline-prepared:${uid}`;
@@ -10,7 +10,11 @@ export function useOfflineShell() {
     "waiting",
   );
   const [update, setUpdate] = useState(false);
+  // Another window activated a new worker; this page still runs the old code.
+  const [replaced, setReplaced] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const latest = useRef<ServiceWorkerRegistration>(undefined);
+  const requested = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry triggers a new registration attempt.
   useEffect(() => {
@@ -37,7 +41,15 @@ export function useOfflineShell() {
       installing?.addEventListener("statechange", showState);
       showState();
     };
-    workers.addEventListener("controllerchange", showState);
+    let controller = workers.controller;
+    const onControllerChange = () => {
+      // The first install claims an uncontrolled page; only a swap is an update.
+      if (controller && requested.current) window.location.reload();
+      else if (controller) setReplaced(true);
+      controller = workers.controller;
+      showState();
+    };
+    workers.addEventListener("controllerchange", onControllerChange);
     const update = () => {
       if (navigator.onLine) void registration?.update().catch(() => {});
     };
@@ -51,6 +63,7 @@ export function useOfflineShell() {
       .then((result) => {
         if (!active) return;
         registration = result;
+        latest.current = result;
         registration.addEventListener("updatefound", watch);
         watch();
         update();
@@ -64,13 +77,21 @@ export function useOfflineShell() {
       window.removeEventListener("online", update);
       registration?.removeEventListener("updatefound", watch);
       installing?.removeEventListener("statechange", showState);
-      workers.removeEventListener("controllerchange", showState);
+      workers.removeEventListener("controllerchange", onControllerChange);
     };
   }, [attempt]);
 
   return {
     status,
     update,
+    replaced,
+    /** Activates the waiting version now and reloads this page into it. */
+    applyUpdate: () => {
+      const waiting = latest.current?.waiting;
+      if (!waiting) return;
+      requested.current = true;
+      waiting.postMessage({ type: "skip-waiting" });
+    },
     retry: () => {
       setStatus("waiting");
       setAttempt((value) => value + 1);

@@ -240,7 +240,7 @@ ok "Lint, types and unit tests pass"
 
 step "Production build"
 NEXT_PUBLIC_FIREBASE_EMULATORS=false npm run --silent build
-for page in index.html privacy.html terms.html sw.js; do
+for page in index.html privacy.html terms.html guide.html sw.js; do
   [ -f "out/$page" ] || fail "Build output is missing out/$page."
 done
 # The emulator project ID in the bundle means the build would talk to localhost.
@@ -290,7 +290,7 @@ step "Smoke test"
 origin=$(connector_value MENU_PUBLIC_ORIGIN)
 origin=${origin:-https://$project_id.web.app}
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin$1"; }
-for path in / /privacy /terms; do
+for path in / /privacy /terms /guide; do
   code=$(status "$path")
   [ "$code" = 200 ] && ok "$path → 200" || warn "$path → $code"
 done

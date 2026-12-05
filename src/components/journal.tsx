@@ -2,7 +2,7 @@
 
 import type { User } from "firebase/auth";
 import type { Firestore } from "firebase/firestore";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useJournalStore } from "@/data/journal-store";
 import { preparationKey } from "@/data/offline";
 import {
@@ -10,7 +10,9 @@ import {
   diaryDateLabel,
   goalOn,
   localDate,
+  type Mutation,
   preferences,
+  repeatedEntries,
 } from "@/domain/journal";
 import { calculate } from "@/domain/nutrition";
 import { currentPortion } from "@/domain/plans";
@@ -29,6 +31,7 @@ import { type PlanDraft, PlanEditor } from "./plan-editor";
 import { InstallButton, usePwa } from "./pwa";
 import { RecipeFood } from "./recipe-food";
 import { GoalForm, Settings } from "./settings";
+import { type Notice, Toast } from "./toast";
 import { Brand, Icon, Panel } from "./ui";
 import { PlanningSettings, WeeklyMenu } from "./weekly-menu";
 
@@ -79,6 +82,21 @@ export function Journal({
   const ai = useAiStatus(database, user.uid);
   const [prepared, setPrepared] = useState(false);
   const { data, error, save } = store;
+  const [notice, setNotice] = useState<Notice>();
+  const dismissNotice = useCallback(() => setNotice(undefined), []);
+  // Editors keep the save from the revision they opened with. Undo must use the
+  // newest one, whose bases include the change being undone.
+  const latestSave = useRef(save);
+  useEffect(() => {
+    latestSave.current = save;
+  });
+  function notify(message: string, undo?: Mutation[]) {
+    setNotice({
+      id: Date.now(),
+      message,
+      undo: undo && (() => latestSave.current(undo)),
+    });
+  }
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const date = view === "history" ? history || today : today;
@@ -251,6 +269,11 @@ export function Journal({
     }
   }
 
+  // Reloading would drop an open draft, or queued writes on a shared device.
+  const updateBlocked = Boolean(
+    draft || store.pending || store.failed || store.checkingRecovery,
+  );
+
   const syncMessage = store.pending
     ? persistent && store.savedLocally
       ? "savedLocally"
@@ -342,21 +365,23 @@ export function Journal({
             {diaryView && data.meals.length > 0 && (
               <button
                 type="button"
-                className="secondary"
+                className="secondary tool"
+                title={t("logSavedMeal")}
                 onClick={() => setChoosingMeal(true)}
               >
                 <Icon name="bookmark" />
-                {t("logSavedMeal")}
+                <span className="tool-label">{t("logSavedMeal")}</span>
               </button>
             )}
             {(view === "today" || view === "foods") && (
               <button
                 type="button"
-                className="secondary"
+                className="secondary tool"
+                title={t("createNew")}
                 onClick={() => setCreating(true)}
               >
-                <Icon name="plus" />
-                {t("createNew")}
+                <Icon name="create" />
+                <span className="tool-label">{t("createNew")}</span>
               </button>
             )}
           </div>
@@ -460,7 +485,35 @@ export function Journal({
             </div>
           </div>
         )}
-        {shell.update && <p className="callout">{t("updateAvailable")}</p>}
+        {shell.replaced ? (
+          <div className="callout update-callout" data-tone="error">
+            <p role="alert">{t("updatedElsewhere")}</p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => window.location.reload()}
+            >
+              {t("reloadApp")}
+            </button>
+          </div>
+        ) : (
+          shell.update && (
+            <div className="callout update-callout">
+              <p>{t("updateReady")}</p>
+              <button
+                type="button"
+                className="secondary"
+                disabled={updateBlocked}
+                onClick={shell.applyUpdate}
+              >
+                {t("updateNow")}
+              </button>
+              {updateBlocked && (
+                <p className="muted">{t("updateAfterDraft")}</p>
+              )}
+            </div>
+          )
+        )}
         {paused && (
           <div className="draft-bar actions">
             <button
@@ -518,152 +571,159 @@ export function Journal({
             selectDate={selectHistoryDate}
           />
         )}
-        {view === "settings" && !calculation && (
-          <section className="card profile-card" aria-label={t("account")}>
-            <span className="avatar" aria-hidden="true">
-              {(user.email ?? "?").slice(0, 1).toUpperCase()}
-            </span>
-            <span className="profile-copy">
-              <strong className="account-email">{user.email}</strong>
-              <span className="muted">
-                {trusted ? t("trustedDevice") : t("sharedDevice")}
-              </span>
-            </span>
-          </section>
-        )}
         {view === "settings" && (
-          <Settings
-            key={`${calculation}/${initialFood ?? ""}`}
-            data={data}
-            save={save}
-            today={today}
-            calculation={calculation}
-            initialFood={initialFood}
-          />
-        )}
-        {view === "settings" && !calculation && (
-          <div className="settings settings-device">
-            <section className="group" id="ai-settings">
-              <h2 className="group-title">{t("aiSettings")}</h2>
-              <AiSettings
-                database={database}
-                uid={user.uid}
-                offline={offline}
-              />
-            </section>
-            <section className="group">
-              <h2 className="group-title">{t("menuSettings")}</h2>
-              <PlanningSettings
-                hideBreakfast={display.hideBreakfast ?? false}
-                changeBreakfast={(hideBreakfast) =>
-                  save([
-                    {
-                      collection: "preferences",
-                      id: "display",
-                      value: { ...display, id: "display", hideBreakfast },
-                    },
-                  ])
-                }
-                database={database}
-                uid={user.uid}
-                offline={offline}
-              />
-            </section>
-            <section className="group">
-              <h2 className="group-title">{t("offlineUse")}</h2>
-              <div className="list">
-                <output className="row">
-                  <span
-                    className="row-icon"
-                    data-tone={shell.status === "ready" ? "green" : "gray"}
-                  >
-                    <Icon name="cloud" />
+          <div
+            className="settings-layout"
+            data-mode={calculation ? "calculation" : "overview"}
+          >
+            {!calculation && (
+              <section className="card profile-card" aria-label={t("account")}>
+                <span className="avatar" aria-hidden="true">
+                  {(user.email ?? "?").slice(0, 1).toUpperCase()}
+                </span>
+                <span className="profile-copy">
+                  <strong className="account-email">{user.email}</strong>
+                  <span className="muted">
+                    {trusted ? t("trustedDevice") : t("sharedDevice")}
                   </span>
-                  <span className="row-label">
-                    {shell.status === "ready"
-                      ? t("offlineAppReady")
-                      : shell.status === "waiting"
-                        ? t("preparingAppFiles")
-                        : t("offlineAppError")}
-                  </span>
-                </output>
-                <output className="row">
-                  <span
-                    className="row-icon"
-                    data-tone={prepared ? "green" : "gray"}
-                  >
-                    <Icon name="history" />
-                  </span>
-                  <span className="row-label">
-                    {prepared
-                      ? t("offlineDiaryReady")
-                      : trusted && !persistent
-                        ? t("offlineStorageError")
-                        : persistent
-                          ? t("offlineConnect")
-                          : t("offlineDiaryNotSaved")}
-                  </span>
-                </output>
-                {shell.status === "error" && (
-                  <button
-                    className="row row-button"
-                    type="button"
-                    onClick={shell.retry}
-                  >
-                    <span className="row-icon" data-tone="blue">
-                      <Icon name="download" />
-                    </span>
-                    <span className="row-label">{t("retryAppFiles")}</span>
-                  </button>
-                )}
-              </div>
-              <InstallButton />
-            </section>
-            <section className="group">
-              <h2 className="group-title">{t("account")}</h2>
-              <AccountTools
-                user={user}
-                disabled={
-                  offline ||
-                  store.pending ||
-                  store.failed ||
-                  store.checkingRecovery ||
-                  signingOut
-                }
-                finishPending={store.finishPending}
-                onDeleted={onSignOut}
-                signOut={
-                  <button
-                    type="button"
-                    className="row row-button destructive"
+                </span>
+              </section>
+            )}
+            <Settings
+              key={`${calculation}/${initialFood ?? ""}`}
+              data={data}
+              save={save}
+              today={today}
+              calculation={calculation}
+              initialFood={initialFood}
+            />
+            {!calculation && (
+              <div className="settings settings-device">
+                <section className="group" id="ai-settings">
+                  <h2 className="group-title">{t("aiSettings")}</h2>
+                  <AiSettings
+                    database={database}
+                    uid={user.uid}
+                    offline={offline}
+                  />
+                </section>
+                <section className="group">
+                  <h2 className="group-title">{t("menuSettings")}</h2>
+                  <PlanningSettings
+                    hideBreakfast={display.hideBreakfast ?? false}
+                    changeBreakfast={(hideBreakfast) =>
+                      save([
+                        {
+                          collection: "preferences",
+                          id: "display",
+                          value: { ...display, id: "display", hideBreakfast },
+                        },
+                      ])
+                    }
+                    database={database}
+                    uid={user.uid}
+                    offline={offline}
+                  />
+                </section>
+                <section className="group">
+                  <h2 className="group-title">{t("offlineUse")}</h2>
+                  <div className="list">
+                    <output className="row">
+                      <span
+                        className="row-icon"
+                        data-tone={shell.status === "ready" ? "green" : "gray"}
+                      >
+                        <Icon name="cloud" />
+                      </span>
+                      <span className="row-label">
+                        {shell.status === "ready"
+                          ? t("offlineAppReady")
+                          : shell.status === "waiting"
+                            ? t("preparingAppFiles")
+                            : t("offlineAppError")}
+                      </span>
+                    </output>
+                    <output className="row">
+                      <span
+                        className="row-icon"
+                        data-tone={prepared ? "green" : "gray"}
+                      >
+                        <Icon name="history" />
+                      </span>
+                      <span className="row-label">
+                        {prepared
+                          ? t("offlineDiaryReady")
+                          : trusted && !persistent
+                            ? t("offlineStorageError")
+                            : persistent
+                              ? t("offlineConnect")
+                              : t("offlineDiaryNotSaved")}
+                      </span>
+                    </output>
+                    {shell.status === "error" && (
+                      <button
+                        className="row row-button"
+                        type="button"
+                        onClick={shell.retry}
+                      >
+                        <span className="row-icon" data-tone="blue">
+                          <Icon name="download" />
+                        </span>
+                        <span className="row-label">{t("retryAppFiles")}</span>
+                      </button>
+                    )}
+                  </div>
+                  <InstallButton />
+                </section>
+                <section className="group">
+                  <h2 className="group-title">{t("account")}</h2>
+                  <AccountTools
+                    user={user}
                     disabled={
+                      offline ||
                       store.pending ||
                       store.failed ||
                       store.checkingRecovery ||
                       signingOut
                     }
-                    onClick={() => void exit()}
-                  >
-                    <span className="row-icon" data-tone="red">
-                      <Icon name="logout" />
-                    </span>
-                    <span className="row-label">{t("signOut")}</span>
-                  </button>
-                }
-              />
-              {(store.pending || store.failed || store.checkingRecovery) && (
-                <p className="group-footer">{t("signOutWait")}</p>
-              )}
-              {signOutError && (
-                <p role="alert" className="group-footer error">
-                  {t("signOutError")}
-                </p>
-              )}
-              <p className="group-footer">{t("syncConflict")}</p>
-              <p className="group-footer">
-                <LegalLinks />
-              </p>
-            </section>
+                    finishPending={store.finishPending}
+                    onDeleted={onSignOut}
+                    signOut={
+                      <button
+                        type="button"
+                        className="row row-button destructive"
+                        disabled={
+                          store.pending ||
+                          store.failed ||
+                          store.checkingRecovery ||
+                          signingOut
+                        }
+                        onClick={() => void exit()}
+                      >
+                        <span className="row-icon" data-tone="red">
+                          <Icon name="logout" />
+                        </span>
+                        <span className="row-label">{t("signOut")}</span>
+                      </button>
+                    }
+                  />
+                  {(store.pending ||
+                    store.failed ||
+                    store.checkingRecovery) && (
+                    <p className="group-footer">{t("signOutWait")}</p>
+                  )}
+                  {signOutError && (
+                    <p role="alert" className="group-footer error">
+                      {t("signOutError")}
+                    </p>
+                  )}
+                  <p className="group-footer">{t("syncConflict")}</p>
+                  <p className="group-footer">
+                    <LegalLinks />
+                  </p>
+                </section>
+              </div>
+            )}
           </div>
         )}
         {view === "foods" && (
@@ -674,9 +734,10 @@ export function Journal({
             entries={data.entries}
             offline={offline}
             archived={data.foods.filter((food) => food.archived)}
-            onRestore={({ archived: _archived, ...food }) =>
-              save([{ collection: "foods", id: food.id, value: food }])
-            }
+            onRestore={({ archived: _archived, ...food }) => {
+              save([{ collection: "foods", id: food.id, value: food }]);
+              notify(t("toastRestored", { name: foodName(food) }));
+            }}
             selectFood={(food) => setFoodPanel({ id: food.id })}
             editMeal={(record) => setPlan({ kind: "meal", record })}
           />
@@ -740,8 +801,31 @@ export function Journal({
             />
             <Diary
               hideBreakfast={display.hideBreakfast}
+              date={date}
               entries={entries}
+              earlier={data.entries}
               display={display}
+              onRepeat={(meal, source) => {
+                const copies = repeatedEntries(source, date, meal, foods);
+                if (!copies.length) return;
+                save(
+                  copies.map((value) => ({
+                    collection: "entries",
+                    id: value.id,
+                    value,
+                  })),
+                );
+                notify(
+                  t("toastLoggedCount", {
+                    count: String(copies.length),
+                    meal: labels.meals[meal],
+                  }),
+                  copies.map((value) => ({
+                    collection: "entries",
+                    id: value.id,
+                  })),
+                );
+              }}
               onAdd={(meal) => {
                 setPaused(undefined);
                 setDraft({ date, meal });
@@ -871,15 +955,36 @@ export function Journal({
           visible={!paused}
           onClose={clearDraft}
           onSave={(value) => {
+            const previous = draft.entry;
             save(
               [{ collection: "entries", id: value.id, value }],
               draft.recoveryId,
             );
             clearDraft();
+            const food = foodName(value.food);
+            notify(
+              previous
+                ? t("toastUpdated", { food })
+                : t("toastLogged", { food, meal: labels.meals[value.meal] }),
+              // A recovered draft replaces a write that never reached the server.
+              draft.recoveryId
+                ? undefined
+                : [
+                    previous
+                      ? { collection: "entries", id: value.id, value: previous }
+                      : { collection: "entries", id: value.id },
+                  ],
+            );
           }}
           onDelete={(item) => {
             save([{ collection: "entries", id: item.id }], draft.recoveryId);
             clearDraft();
+            notify(
+              t("toastDeleted", { food: foodName(item.food) }),
+              draft.recoveryId
+                ? undefined
+                : [{ collection: "entries", id: item.id, value: item }],
+            );
           }}
           onFood={(value) =>
             save([{ collection: "foods", id: value.id, value }])
@@ -914,7 +1019,7 @@ export function Journal({
               save([
                 { collection: "meals", id: item.meal.id, value: item.meal },
               ]);
-            if (item.type === "log")
+            if (item.type === "log" && item.entries.length) {
               save(
                 item.entries.map((value) => ({
                   collection: "entries",
@@ -922,16 +1027,45 @@ export function Journal({
                   value,
                 })),
               );
+              notify(
+                t("toastLoggedCount", {
+                  count: String(item.entries.length),
+                  meal: labels.meals[item.entries[0].meal],
+                }),
+                item.entries.map((value) => ({
+                  collection: "entries",
+                  id: value.id,
+                })),
+              );
+            }
             if (view === "foods" && item.type !== "log")
               window.location.hash =
                 item.type === "recipe" ? "foods/recipes" : "foods/meals";
             setPlan(undefined);
           }}
           onRemove={() => {
-            if (plan.kind === "recipe" && plan.record)
-              save([{ collection: "recipes", id: plan.record.id }]);
-            if (plan.kind === "meal" && plan.record)
-              save([{ collection: "meals", id: plan.record.id }]);
+            const removed: Mutation | undefined =
+              plan.kind === "recipe" && plan.record
+                ? { collection: "recipes", id: plan.record.id }
+                : plan.kind === "meal" && plan.record
+                  ? { collection: "meals", id: plan.record.id }
+                  : undefined;
+            if (removed && plan.record) {
+              save([removed]);
+              notify(t("toastRemoved", { name: foodName(plan.record) }), [
+                plan.kind === "recipe" && "yield" in plan.record
+                  ? {
+                      collection: "recipes",
+                      id: plan.record.id,
+                      value: plan.record,
+                    }
+                  : {
+                      collection: "meals",
+                      id: plan.record.id,
+                      value: plan.record,
+                    },
+              ]);
+            }
             setPlan(undefined);
           }}
         />
@@ -1051,6 +1185,16 @@ export function Journal({
                       },
                     ]);
                     setFoodPanel(undefined);
+                    notify(
+                      t("toastRemoved", { name: foodName(personalDetails) }),
+                      [
+                        {
+                          collection: "foods",
+                          id: personalDetails.id,
+                          value: personalDetails,
+                        },
+                      ],
+                    );
                   }}
                 >
                   {t("confirmRemove")}
@@ -1083,6 +1227,7 @@ export function Journal({
           </div>
         </Panel>
       )}
+      <Toast notice={notice} onDone={dismissNotice} />
     </div>
   );
 }

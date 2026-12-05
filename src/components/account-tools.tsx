@@ -3,13 +3,14 @@
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendPasswordResetEmail,
   type User,
 } from "firebase/auth";
 import { type ReactNode, useState } from "react";
 import { downloadAccount } from "@/data/account-export";
 import { callFunction } from "@/data/call-function";
-import { firebaseAuth } from "@/data/firebase";
+import { firebaseAuth, googleProvider } from "@/data/firebase";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { Icon } from "./ui";
@@ -33,6 +34,9 @@ export function AccountTools({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Message>();
   const [error, setError] = useState<Message>();
+  const hasPassword = user.providerData.some(
+    (profile) => profile.providerId === "password",
+  );
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -47,9 +51,12 @@ export function AccountTools({
           "auth/wrong-password",
           "auth/invalid-credential",
           "auth/too-many-requests",
+          "auth/user-mismatch",
         ].includes(code ?? "")
           ? "reauthFailed"
-          : "accountActionFailed",
+          : code === "auth/popup-blocked"
+            ? "googlePopupBlocked"
+            : "accountActionFailed",
       );
     } finally {
       setBusy(false);
@@ -58,24 +65,26 @@ export function AccountTools({
   return (
     <>
       <div className="list">
-        <button
-          className="row row-button"
-          type="button"
-          disabled={disabled || busy}
-          onClick={() =>
-            void act(async () => {
-              const auth = firebaseAuth();
-              if (!auth || !user.email) throw new Error();
-              await sendPasswordResetEmail(auth, user.email);
-              setNotice("resetSent");
-            })
-          }
-        >
-          <span className="row-icon" data-tone="gray">
-            <Icon name="key" />
-          </span>
-          <span className="row-label">{t("resetPassword")}</span>
-        </button>
+        {hasPassword && (
+          <button
+            className="row row-button"
+            type="button"
+            disabled={disabled || busy}
+            onClick={() =>
+              void act(async () => {
+                const auth = firebaseAuth();
+                if (!auth || !user.email) throw new Error();
+                await sendPasswordResetEmail(auth, user.email);
+                setNotice("resetSent");
+              })
+            }
+          >
+            <span className="row-icon" data-tone="gray">
+              <Icon name="key" />
+            </span>
+            <span className="row-label">{t("resetPassword")}</span>
+          </button>
+        )}
         {(["json", "csv"] as const).map((format) => (
           <button
             className="row row-button"
@@ -113,15 +122,32 @@ export function AccountTools({
             className="row stack delete-confirm"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!user.email || !password || busy || disabled) return;
-              const credential = EmailAuthProvider.credential(
-                user.email,
-                password,
-              );
-              setPassword("");
+              if (busy || disabled) return;
               void act(async () => {
-                await finishPending();
-                await reauthenticateWithCredential(user, credential);
+                if (hasPassword) {
+                  if (!user.email || !password) throw new Error();
+                  const credential = EmailAuthProvider.credential(
+                    user.email,
+                    password,
+                  );
+                  setPassword("");
+                  await finishPending();
+                  await reauthenticateWithCredential(user, credential);
+                } else {
+                  // Open the popup first, while the click still counts as a user gesture.
+                  try {
+                    await reauthenticateWithPopup(user, googleProvider());
+                  } catch (cause) {
+                    const code = (cause as { code?: string })?.code;
+                    if (
+                      code === "auth/popup-closed-by-user" ||
+                      code === "auth/cancelled-popup-request"
+                    )
+                      return;
+                    throw cause;
+                  }
+                  await finishPending();
+                }
                 await user.getIdToken(true);
                 await callFunction("deleteJournalAccount", {}, 30000);
                 setNotice("deletionRequested");
@@ -129,24 +155,26 @@ export function AccountTools({
               });
             }}
           >
-            <p>{t("deleteWarning")}</p>
-            <label className="field">
-              {t("password")}
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                required
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
+            <p>{t(hasPassword ? "deleteWarning" : "deleteWarningGoogle")}</p>
+            {hasPassword && (
+              <label className="field">
+                {t("password")}
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  required
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+            )}
             <div className="actions">
               <button
                 className="danger"
                 type="submit"
-                disabled={busy || disabled || !password}
+                disabled={busy || disabled || (hasPassword && !password)}
               >
-                {t("deletePermanently")}
+                {t(hasPassword ? "deletePermanently" : "reauthGoogle")}
               </button>
               <button
                 className="secondary"

@@ -156,6 +156,13 @@ export const messages = {
   menuPrev: { my: "အရင်အပတ်", en: "Previous week" },
   menuNext: { my: "နောက်အပတ်", en: "Next week" },
   menuCurrent: { my: "ဒီအပတ်", en: "This week" },
+  menuPlanned: { my: "စီစဉ်ပြီး", en: "Planned" },
+  menuWhat: { my: "ဘာစားမလဲ", en: "What to plan" },
+  menuBackToPlan: { my: "စားစရာ ပြန်ရွေးမယ်", en: "Back to choosing food" },
+  menuUnknownItems: {
+    my: "အာဟာရမသိတာ {count} ခု မပါ",
+    en: "{count} without nutrition",
+  },
   menuOpen: { my: "မစီစဉ်ရသေးပါ", en: "Open" },
   menuEdit: { my: "စားစဉ် ပြင်မယ်", en: "Edit slot" },
   menuDish: { my: "ဟင်းလျာအမည်", en: "Dish name" },
@@ -249,6 +256,31 @@ export const messages = {
   signInError: {
     my: "အကောင့်ဝင်မရပါ။ အီးမေးလ်နဲ့ စကားဝှက် ပြန်စစ်ပါ။",
     en: "Couldn't sign in. Check your email address and password.",
+  },
+  continueWithGoogle: {
+    my: "Google နဲ့ ဆက်သွားမယ်",
+    en: "Continue with Google",
+  },
+  or: { my: "သို့မဟုတ်", en: "or" },
+  googleSignInError: {
+    my: "Google နဲ့ အကောင့်ဝင်မရပါ။ ထပ်စမ်းပါ။",
+    en: "Couldn't sign in with Google. Try again.",
+  },
+  googlePopupBlocked: {
+    my: "Google အကောင့်ဝင်ဖို့ ပေါ့ပ်အပ် ပိတ်ထားပါတယ်။ ပေါ့ပ်အပ် ခွင့်ပြုပြီး ထပ်စမ်းပါ။",
+    en: "Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.",
+  },
+  googleAccountExists: {
+    my: "ဒီအီးမေးလ်နဲ့ စကားဝှက်အကောင့် ရှိပြီးသားပါ။ အီးမေးလ်နဲ့ စကားဝှက်ဖြင့် ဝင်ပါ။",
+    en: "This email already has a password account. Sign in with your email and password.",
+  },
+  reauthGoogle: {
+    my: "Google နဲ့ အတည်ပြုပြီး ဖျက်မယ်",
+    en: "Confirm with Google and delete",
+  },
+  deleteWarningGoogle: {
+    my: "အကောင့်၊ စားသောက်မှတ်တမ်းအားလုံး၊ စားစဉ်များနှင့် အက်ပ်ချိတ်ဆက်မှုများ အပြီးအပိုင် ပျက်သွားပါမယ်။ လိုအပ်ပါက ဖိုင်အရင်ထုတ်ထားပါ။ ဖျက်ရန် Google အကောင့်ဖြင့် အတည်ပြုပါ။",
+    en: "Deleting your account permanently erases your diary, foods, plans and app connections. Export a copy first if you want to keep it. Confirm with your Google account to continue.",
   },
   createAccount: { my: "အကောင့် ဖွင့်မယ်", en: "Create account" },
   signIn: { my: "အကောင့် ဝင်မယ်", en: "Sign in" },
@@ -450,9 +482,38 @@ export const messages = {
   retry: { my: "ထပ်စမ်းမယ်", en: "Try again" },
   dismiss: { my: "ပယ်မယ်", en: "Dismiss" },
   editUnsyncedEntry: { my: "မသိမ်းရသေးတာ ပြန်ပြင်မယ်", en: "Edit unsaved entry" },
-  updateAvailable: {
-    my: "ဗားရှင်းအသစ် ရပါပြီ။ ထည့်လက်စ မှတ်တမ်းကို သိမ်းပြီး စားမှတ်ဖွင့်ထားတဲ့ စာမျက်နှာတွေကို ပိတ်ပါ။ ပြီးရင် ပြန်ဖွင့်ပါ။",
-    en: "A new version is available. Save your draft, close all SarHmat tabs, then reopen the app.",
+  updateReady: {
+    my: "စားမှတ် ဗားရှင်းအသစ် ရပါပြီ။",
+    en: "A new version of SarHmat is ready.",
+  },
+  updateNow: { my: "အခု အပ်ဒိတ်လုပ်မယ်", en: "Update now" },
+  updateAfterDraft: {
+    my: "အပ်ဒိတ်မလုပ်ခင် ထည့်လက်စ မှတ်တမ်းကို သိမ်းပါ သို့မဟုတ် ပယ်ပါ။ သိမ်းထားတာတွေ တင်ပြီးမှ လုပ်လို့ရပါမယ်။",
+    en: "Save or cancel your open entry first. Updating also waits for saved changes to sync.",
+  },
+  updatedElsewhere: {
+    my: "စားမှတ်ကို တခြား window မှာ အပ်ဒိတ်လုပ်ပြီးပါပြီ။ ဆက်သုံးဖို့ ပြန်ဖွင့်ပါ။",
+    en: "SarHmat was updated in another window. Reload to keep using it.",
+  },
+  undo: { my: "ပြန်ယူမယ်", en: "Undo" },
+  goalsSaved: { my: "ပန်းတိုင် သိမ်းပြီး", en: "Goals saved" },
+  dismissNotice: { my: "အသိပေးချက် ပိတ်မယ်", en: "Dismiss notification" },
+  toastLogged: { my: "{meal} မှာ {food} ထည့်ပြီး", en: "{food} logged to {meal}" },
+  toastLoggedCount: {
+    my: "{meal} မှာ {count} ခု ထည့်ပြီး",
+    en: "{count} items logged to {meal}",
+  },
+  toastUpdated: { my: "{food} ပြင်ပြီး", en: "{food} updated" },
+  toastDeleted: { my: "{food} ဖျက်ပြီး", en: "{food} deleted" },
+  toastRemoved: { my: "{name} ဖယ်ပြီး", en: "{name} removed" },
+  toastRestored: { my: "{name} ပြန်ထည့်ပြီး", en: "{name} restored" },
+  repeatYesterday: {
+    my: "မနေ့ကအတိုင်း ထပ်ထည့်မယ် ({count})",
+    en: "Repeat yesterday ({count})",
+  },
+  repeatDay: {
+    my: "{day} ကအတိုင်း ထပ်ထည့်မယ် ({count})",
+    en: "Repeat {day} ({count})",
   },
   resumeEntry: { my: "မှတ်တမ်း ဆက်ထည့်မယ်", en: "Resume food entry" },
   chooseDate: { my: "နေ့ရက် ရွေးမယ်", en: "Choose a date" },
@@ -599,9 +660,7 @@ export const messages = {
   current: { my: "လက်ရှိ ·", en: "Current ·" },
   useCurrentValues: { my: "လက်ရှိတန်ဖိုး သုံးမယ်", en: "Use current values" },
   addNewFood: { my: "အစားအစာ အသစ် ထည့်မယ်", en: "Add a new food" },
-  deleteEntryPrompt: { my: "ဒီမှတ်တမ်းကို ဖျက်မလား။", en: "Delete this entry?" },
   confirmDelete: { my: "အတည်ပြု ဖျက်မယ်", en: "Confirm deletion" },
-  keepEntry: { my: "မဖျက်တော့ဘူး", en: "Keep entry" },
   saveEntry: { my: "မှတ်တမ်း သိမ်းမယ်", en: "Save entry" },
   delete: { my: "ဖျက်မယ်", en: "Delete" },
   planItemsError: {
@@ -764,6 +823,7 @@ export const messages = {
   },
   restoreFood: { my: "ပြန်ထည့်မယ်", en: "Restore" },
   backToApp: { my: "← စားမှတ်သို့ ပြန်သွားမယ်", en: "← Back to SarHmat" },
+  userGuide: { my: "အသုံးပြုနည်း လမ်းညွှန်", en: "User guide" },
   createAccountAgreement: {
     my: "အကောင့်ဖွင့်ခြင်းဖြင့် အသက် ၁၃ နှစ်နှင့်အထက် ဖြစ်ကြောင်း အတည်ပြုပြီး အောက်ပါတို့ကို သဘောတူပါသည် -",
     en: "By creating an account, you confirm you are 13 or older and agree to the",

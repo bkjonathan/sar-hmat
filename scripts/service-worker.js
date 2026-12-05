@@ -12,7 +12,12 @@ self.addEventListener("install", (event) => {
         ),
       ),
   );
-  // Updates wait for every old client to close, so a new shell never drops an active draft.
+  // Updates wait for every old client to close, so a new shell never drops an
+  // active draft, unless someone chooses Update now in the app.
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "skip-waiting") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

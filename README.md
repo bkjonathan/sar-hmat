@@ -12,7 +12,7 @@ npm ci --prefix functions
 npm run emulators
 ```
 
-In another terminal, start Next.js and open `http://127.0.0.1:3000`. Create an email/password account in the app. The demo project stores data in the emulator process.
+In another terminal, start Next.js and open `http://127.0.0.1:3000`. Create an email/password account in the app, or use **Continue with Google**: the Auth emulator shows a test account picker in the popup. The demo project stores data in the emulator process.
 
 ```sh
 NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run dev -- --hostname 127.0.0.1
@@ -25,7 +25,7 @@ NEXT_PUBLIC_FIREBASE_EMULATORS=true npm run build
 npm start
 ```
 
-The export is in `out/`. Hash links open the correct view with a single static entry point. Examples include `/#foods`, `/#history/2026-11-30` and `/#calculations/rice-cooked`. The service worker precaches the app, local Myanmar fonts, logo, and bundled catalogue. Firestore stores private records separately on trusted devices. A new worker takes over after all old tabs close, so an open draft can be finished before updating.
+The export is in `out/`. Hash links open the correct view with a single static entry point. Examples include `/#foods`, `/#history/2026-11-30` and `/#calculations/rice-cooked`. The service worker precaches the app, local Myanmar fonts, logo, and bundled catalogue. Firestore stores private records separately on trusted devices. A new worker waits until all old tabs close, so an open draft is never lost. When one is waiting, the app shows **Update now**, which activates it and reloads that tab. The button is disabled while an entry is open or changes are still syncing. Other open tabs then ask to be reloaded, because their page code is older than the worker.
 
 ## Verify
 
@@ -46,9 +46,15 @@ Before the emulator suite, create `functions/.secret.local` as described in [AI 
 
 `/privacy` and `/terms` are static pages in Burmese and English, built from [src/legal/documents.ts](src/legal/documents.ts). The sign-up form, Settings and the pages themselves link to them. Firebase Hosting serves them without the `.html` extension through `cleanUrls`. When the app's data handling changes, update the text and the `legalUpdated` date in the same change. The pages list the account email as the contact, set the minimum age at 13 and name no governing law; review both with a lawyer for your market before launch.
 
+## User guide
+
+`/guide` is a static user guide in Burmese and English, built from [src/guide/content.ts](src/guide/content.ts). Settings and the sign-in screen link to it. It quotes on-screen names from [src/i18n/messages.ts](src/i18n/messages.ts), so update it in the same change when a button, screen or limit changes. `tests/guide.test.ts` checks that both languages keep the same sections and structure.
+
 ## Catalogue and calculation revisions
 
 The starter foods in [src/domain/catalogue.ts](src/domain/catalogue.ts) use USDA FoodData Central SR Legacy records. Each seed includes a record ID, preparation, source link, reference basis and revision. Keep the food ID stable across corrections and change its revision when the reference values or equivalents change. Use a new ID for a distinct preparation or product. Add household portions only when the source supports the equivalence. The released rice uses the USDA 158 g cup. The test fixture uses 160 g and the personal override test changes it to 180 g. [USDA FoodData Central](https://fdc.nal.usda.gov/)
+
+Logging, editing and deleting an entry, and removing a food, recipe or saved meal, show a confirmation with **Undo** for six seconds. Undo writes the previous record as a new revision, so it syncs and is checked by the rules like any other edit. An empty meal offers to repeat the latest earlier day's same meal among the 30 loaded days. Like a saved meal, the copies use each food's current values, falling back to the logged values when a food is gone or can no longer convert the portion.
 
 Each diary entry stores its original food name, provenance, revision, reference basis, serving conversion and calculated nutrients. Changing a label, portion, or recipe affects future logs. Editing the amount in an old entry uses its captured basis. The editor previews an explicit update to current values when available. Display precision affects rendering. A dated target applies until a newer target takes effect. Saved meals and recipe templates support up to 30 items. Saved meal copies resolve current food values before logging.
 
@@ -60,9 +66,11 @@ The catalogue stays in `users/{uid}/journal`. Diary records live in `users/{uid}
 
 Before the first v2 deployment, sync pending edits from trusted devices while the old rules still accept them. Create a Firestore backup and use `node functions/migrate-journal.js PROJECT_ID --dry-run` to count legacy records. The release deploys the new rules and functions before running the idempotent migration. It moves legacy entries and grants transactionally, preserves newer destination records, and backfills version and expiration fields. After migration, repeat the dry run to confirm zero pending records and reload the app on existing devices. For a large database, allow a maintenance window for this pass. Keep the backup until a fresh device has verified an older diary day. On a previously trusted browser, sync pending edits, close other app tabs, then sign out to clear locally cached legacy grant records. Settings obtains the current ChatGPT and Claude connection status from the server.
 
+Hosting sends `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` that turns off camera, microphone, location, payment and USB on every response.
+
 ## Deploy to Firebase
 
-The Firebase CLI alias `production` points to `sarhmat-623c8`. Copy `.env.example` to `.env.local` on each build machine and fill in the web API key, project ID and app ID from the project's Firebase web app. The auth domain defaults to `sarhmat-623c8.firebaseapp.com` for this project. Keep the emulator flag set to `false` in the production build. Next.js embeds these public web config values at build time. The app requires Email/Password Authentication and the default Cloud Firestore database.
+The Firebase CLI alias `production` points to `sarhmat-623c8`. Copy `.env.example` to `.env.local` on each build machine and fill in the web API key, project ID and app ID from the project's Firebase web app. The auth domain defaults to `sarhmat-623c8.firebaseapp.com` for this project. Keep the emulator flag set to `false` in the production build. Next.js embeds these public web config values at build time. The app requires the Email/Password and Google sign-in providers in Firebase Authentication, and the default Cloud Firestore database. Google sign-in uses a popup through the `firebaseapp.com` auth domain, so it works from the `web.app` Hosting domain without extra setup. If you serve the app from a custom domain, add that domain under **Authentication → Settings → Authorized domains**.
 
 After signing in with `npx firebase login`, run [scripts/deploy.sh](scripts/deploy.sh) through npm. Before changing anything it checks Node 24, project access, `.env.local` (which must point at the target project), the four server secrets, the chat connector settings and the source tree. It then installs dependencies, runs lint, types and unit tests, builds, and verifies the build contains the production project and no emulator settings. Only then does it deploy Cloud Functions, Firestore rules and indexes, run the data migration when Application Default Credentials are available, publish Hosting, and check that `/`, `/privacy`, `/terms` and the connector metadata respond.
 
@@ -126,7 +134,7 @@ The recipe callable returns each ingredient's contribution from its edible weigh
 
 ## Weekly menus
 
-Open **Menu** (`/#week`). The first visit saves this device's time zone, which you can change in **Settings**. Pick a slot to enter a dish, choose a saved meal or set a recipe portion. A meal holds up to four items: add another, remove one, replace the whole meal, clear it or swap it with another meal in that week. A meal with one item stores it as a single value and a meal with more stores a list, so menus saved earlier need no migration. Connector reads always return a list for each meal. **Log this meal** opens the diary editor for a one-item meal; for a meal with several items, open it and log each item. The diary updates when you save the entry.
+Open **Menu** (`/#week`). The first visit saves this device's time zone, which you can change in **Settings**. On a phone the day strip shows one day at a time; wider screens lay the whole week out in columns. Day and week totals add up the items with known nutrition and say how many planned items, usually typed-in dish names, have none. Pick a slot to enter a dish, choose a saved meal or set a recipe portion. A meal holds up to four items: add another, remove one, replace the whole meal, clear it or swap it with another meal in that week. A meal with one item stores it as a single value and a meal with more stores a list, so menus saved earlier need no migration. Connector reads always return a list for each meal. **Log this meal** opens the diary editor for a one-item meal; for a meal with several items, open it and log each item. The diary updates when you save the entry.
 
 The menu view listens for changes from other devices and chat clients. Editing requires a connection. If someone saves a change while your editor is open, close it, review the current week and reapply your edit. On a trusted device you can reopen a previously saved week offline.
 

@@ -10,7 +10,7 @@
     "start": "firebase emulators:start --only auth,firestore,functions,hosting --project demo-sarhmat",
     "lint": "biome check",
     "format": "biome format --write",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/nutrition.test.ts tests/revisions.test.ts tests/recipes.test.ts tests/weekly-menu.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/nutrition.test.ts tests/revisions.test.ts tests/recipes.test.ts tests/weekly-menu.test.ts tests/repeat.test.ts tests/guide.test.ts",
     "test:rules": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/firestore-rules.test.ts",
     "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-sarhmat",
     "postbuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-offline.mjs",

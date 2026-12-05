@@ -48,6 +48,18 @@ export function FoodLibrary({
       a.id.localeCompare(b.id)
     );
   }
+  const sorter = (
+    <Segmented
+      className="library-sort"
+      label={t("sortBy")}
+      value={sort}
+      options={[
+        { value: "az", label: "A–Z" },
+        { value: "recent", label: t("recentUsed"), icon: "clock" },
+      ]}
+      onChange={setSort}
+    />
+  );
   const matches = meals
     .filter((m) =>
       [m.name, m.english].some((n) =>
@@ -68,34 +80,23 @@ export function FoodLibrary({
           </a>
         ))}
       </nav>
-      <div className="library-sort">
-        <span className="muted" aria-hidden="true">
-          {t("sortBy")}
-        </span>
-        <Segmented
-          label={t("sortBy")}
-          value={sort}
-          options={[
-            { value: "az", label: "A–Z" },
-            { value: "recent", label: t("recentUsed") },
-          ]}
-          onChange={setSort}
-        />
-      </div>
       {tab === "meals" ? (
         <>
-          <label className="field">
-            <span className="visually-hidden">{t("searchMeals")}</span>
-            <span className="input-icon">
-              <Icon name="search" />
-              <input
-                type="search"
-                value={query}
-                placeholder={t("searchMeals")}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </span>
-          </label>
+          <div className="search-row">
+            <label className="field">
+              <span className="visually-hidden">{t("searchMeals")}</span>
+              <span className="input-icon">
+                <Icon name="search" />
+                <input
+                  type="search"
+                  value={query}
+                  placeholder={t("searchMeals")}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </span>
+            </label>
+            {sorter}
+          </div>
           {!matches.length && (
             <p className="status-note">
               {t(query ? "noFoodMatches" : "emptySavedMeals")}
@@ -130,6 +131,7 @@ export function FoodLibrary({
             .sort(compare)}
           offline={offline}
           showBurmeseName
+          actions={sorter}
           onSelect={selectFood}
         />
       )}

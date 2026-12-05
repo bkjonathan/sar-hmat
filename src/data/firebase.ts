@@ -7,7 +7,11 @@ import {
   getApps,
   initializeApp,
 } from "firebase/app";
-import { connectAuthEmulator, getAuth } from "firebase/auth";
+import {
+  connectAuthEmulator,
+  GoogleAuthProvider,
+  getAuth,
+} from "firebase/auth";
 import {
   connectFirestoreEmulator,
   type Firestore,
@@ -24,7 +28,13 @@ const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
 const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
 
 const options: FirebaseOptions | null = emulator
-  ? { projectId: "demo-sarhmat", apiKey: "demo-sarhmat", appId: "demo-sarhmat" }
+  ? {
+      projectId: "demo-sarhmat",
+      apiKey: "demo-sarhmat",
+      appId: "demo-sarhmat",
+      // Popup sign-in needs an auth domain; the emulator serves its own handler.
+      authDomain: "demo-sarhmat.firebaseapp.com",
+    }
   : projectId && apiKey && appId
     ? {
         projectId,
@@ -48,6 +58,12 @@ export function firebaseAuth() {
       });
   }
   return getAuth(app);
+}
+
+export function googleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
 }
 
 export function journalDatabase(

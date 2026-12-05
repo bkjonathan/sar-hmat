@@ -74,6 +74,15 @@ test("Firebase Hosting exposes the static shell, manifest and update worker", as
       ]);
     }),
   );
+  // Every page, including the static legal pages and guide, refuses framing.
+  for (const path of ["/", "/privacy", "/terms", "/guide"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["x-frame-options"], path).toBe("DENY");
+    expect(headers["referrer-policy"], path).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(headers["permissions-policy"], path).toContain("camera=()");
+  }
   const worker = await request.get("/sw.js");
   expect(worker.headers()["cache-control"]).toContain("no-cache");
   await expect

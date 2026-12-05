@@ -24,14 +24,14 @@ export const legalDocuments: Record<
   privacy: {
     en: {
       title: "Privacy Policy",
-      updated: "Last updated 3 December 2026",
+      updated: "Last updated 5 December 2026",
       intro:
         "SarHmat is a food diary. This policy explains what we collect, why, who processes it, and the choices you have. “We” means the operator of SarHmat.",
       sections: [
         {
           heading: "What we collect",
           body: [
-            "Account: your email address. Firebase Authentication handles your password; we never see it.",
+            "Account: your email address. Firebase Authentication handles your password; we never see it. If you sign in with Google, Google shares your email address, name and profile picture, and Firebase Authentication stores them with your account. We do not receive your Google password or access to other Google data.",
             "Diary: the foods, recipes, saved meals, diary entries, goals, display and language preferences, weekly menus and planning time zone that you enter.",
             "AI settings: your Gemini API key if you add one, stored encrypted, with its last four characters shown to you; whether you connected with an access PIN; and a daily count of AI requests made with the access PIN.",
             "Chat connections: if you connect ChatGPT or Claude, the client name, permissions you approved, expiry time and hashed access tokens.",
@@ -100,14 +100,14 @@ export const legalDocuments: Record<
     },
     my: {
       title: "ကိုယ်ရေးအချက်အလက် မူဝါဒ",
-      updated: "နောက်ဆုံးပြင်ဆင်သည့်ရက် ၂၀၂၆ ဒီဇင်ဘာ ၃",
+      updated: "နောက်ဆုံးပြင်ဆင်သည့်ရက် ၂၀၂၆ ဒီဇင်ဘာ ၅",
       intro:
         "စားမှတ် (SarHmat) သည် အစားအသောက် မှတ်တမ်းအက်ပ် ဖြစ်ပါသည်။ ကျွန်ုပ်တို့ ဘာတွေ စုဆောင်းသလဲ၊ ဘာကြောင့်လဲ၊ ဘယ်သူတွေ လုပ်ဆောင်သလဲ၊ သင် ဘာတွေ ရွေးချယ်နိုင်သလဲ ဆိုတာကို ဒီမူဝါဒမှာ ရှင်းပြထားပါတယ်။ အင်္ဂလိပ်ဘာသာ မူကို အတည်ယူပါသည်။",
       sections: [
         {
           heading: "စုဆောင်းသော အချက်အလက်",
           body: [
-            "အကောင့် - သင့်အီးမေးလ်လိပ်စာ။ စကားဝှက်ကို Firebase Authentication က ကိုင်တွယ်ပြီး ကျွန်ုပ်တို့ မမြင်ရပါ။",
+            "အကောင့် - သင့်အီးမေးလ်လိပ်စာ။ စကားဝှက်ကို Firebase Authentication က ကိုင်တွယ်ပြီး ကျွန်ုပ်တို့ မမြင်ရပါ။ Google ဖြင့် ဝင်ပါက Google က သင့်အီးမေးလ်၊ အမည်နှင့် ပရိုဖိုင်ပုံကို မျှဝေပြီး Firebase Authentication က သင့်အကောင့်နှင့်အတူ သိမ်းပါသည်။ သင့် Google စကားဝှက် သို့မဟုတ် အခြား Google အချက်အလက်များကို ကျွန်ုပ်တို့ မရရှိပါ။",
             "မှတ်တမ်း - သင်ထည့်သော အစားအစာ၊ ချက်နည်း၊ သိမ်းထားသော အစားအစာစုံ၊ နေ့စဉ်မှတ်တမ်း၊ ပန်းတိုင်၊ ပြသမှုနှင့် ဘာသာစကား ရွေးချယ်မှု၊ အပတ်စဉ် စားစဉ်နှင့် အချိန်ဇုန်။",
             "AI ဆက်တင် - သင်ထည့်ပါက Gemini API key (စာဝှက်ထားပြီး နောက်ဆုံး စာလုံး ၄ လုံးသာ ပြသည်)၊ ဝင်ခွင့် PIN ဖြင့် ချိတ်ထားခြင်း ရှိ/မရှိ၊ PIN ဖြင့် တစ်နေ့ AI သုံးသည့် အကြိမ်ရေ။",
             "Chat ချိတ်ဆက်မှု - ChatGPT သို့မဟုတ် Claude ကို ချိတ်ပါက client အမည်၊ သင်ခွင့်ပြုသော ခွင့်ပြုချက်များ၊ သက်တမ်းကုန်ချိန်နှင့် hash လုပ်ထားသော token များ။",

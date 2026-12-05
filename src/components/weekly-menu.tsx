@@ -282,22 +282,30 @@ function WeekView({
             : undefined,
         };
       });
-    const total = sumPlanned(
-      slots.flatMap((s) => (s.nutrients ? [s.nutrients] : [])),
+    const total = knownTotal(
+      slots.flatMap((slot) => slot.items.map((item) => item.nutrients)),
     );
     return { date, goal, slots, total };
   });
   const isCurrentWeek = start === weekOf(today);
   const allSlots = plannedDays.flatMap((day) => day.slots);
   const plannedCount = allSlots.filter((slot) => slot.items.length).length;
-  const weekTotal = sumPlanned(plannedDays.map((day) => day.total));
+  const weekTotal = knownTotal(
+    allSlots.flatMap((slot) => slot.items.map((item) => item.nutrients)),
+  );
   const weekGoal = sumPlanned(plannedDays.map((day) => day.goal));
   const first = dateParts(start, language);
   const last = dateParts(days[6], language);
+  // The year only matters when the week is not in the current one.
+  const year = last.year === today.slice(0, 4) ? "" : ` ${last.year}`;
   const range =
     first.month === last.month
-      ? `${first.day} – ${last.day} ${last.monthShort} ${last.year}`
-      : `${first.day} ${first.monthShort} – ${last.day} ${last.monthShort} ${last.year}`;
+      ? `${first.day} – ${last.day} ${last.monthShort}${year}`
+      : `${first.day} ${first.monthShort} – ${last.day} ${last.monthShort}${year}`;
+  // Phones show one day at a time; the strip picks it.
+  const [focus, setFocus] = useState(() =>
+    days.includes(today) ? today : start,
+  );
   return (
     <div className="week">
       <div className="week-toolbar">
@@ -343,12 +351,15 @@ function WeekView({
                 type="button"
                 className="week-day"
                 data-today={date === today || undefined}
+                aria-current={date === focus || undefined}
                 aria-label={`${t("menuJumpToDay", { day: diaryDateLabel(date, language) })} · ${t("menuPlannedCount", { count: String(count), total: String(slots.length) })}`}
-                onClick={() =>
-                  document
-                    .getElementById(`menu-${date}`)
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }
+                onClick={() => {
+                  setFocus(date);
+                  if (!window.matchMedia(singleDay).matches)
+                    document
+                      .getElementById(`menu-${date}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
               >
                 <span className="week-day-name">{parts.weekdayShort}</span>
                 <span className="week-day-number">{parts.day}</span>
@@ -376,8 +387,7 @@ function WeekView({
       ) : (
         <>
           {cached && <output className="callout">{t("menuOffline")}</output>}
-          <section className="card week-summary" aria-label={t("plannedWeek")}>
-            <h3 className="card-eyebrow">{t("plannedWeek")}</h3>
+          <section className="week-summary" aria-label={t("plannedWeek")}>
             <div className="summary-tiles">
               <SummaryTile
                 label={t("calories")}
@@ -395,131 +405,157 @@ function WeekView({
                 unit="g"
                 tone="accent"
               />
-            </div>
-            <p className="muted">
-              {t("menuPlannedCount", {
-                count: String(plannedCount),
-                total: String(allSlots.length),
-              })}
-            </p>
-          </section>
-          {plannedDays.map(({ date, goal, slots, total }) => {
-            const parts = dateParts(date, language);
-            const isToday = date === today;
-            const proteinShare =
-              total.protein !== null &&
-              goal.protein !== null &&
-              goal.protein > 0
-                ? Math.min(100, (total.protein / goal.protein) * 100)
-                : 0;
-            return (
-              <section
-                className="menu-day"
-                id={`menu-${date}`}
-                key={date}
-                data-today={isToday || undefined}
-                aria-labelledby={`menu-${date}-heading`}
-              >
-                <header className="menu-day-header">
-                  <span className="menu-day-number" aria-hidden="true">
-                    {parts.day}
-                  </span>
-                  <h3 id={`menu-${date}-heading`}>
-                    <span className="menu-day-weekday">{parts.weekday}</span>
-                    <span className="menu-day-date">
-                      {parts.day} {parts.month} {parts.year}
-                    </span>
-                  </h3>
-                  {isToday && <span className="badge">{t("today")}</span>}
-                </header>
-                <p className="menu-day-total">
-                  <span className="visually-hidden">{t("plannedDay")} · </span>
-                  <MenuNutrition value={total} goal={goal} display={display} />
-                </p>
+              <div className="summary-tile" data-tone="green">
+                <span className="summary-label">{t("menuPlanned")}</span>
+                <strong>
+                  {plannedCount} <small>/ {allSlots.length}</small>
+                </strong>
                 <span
                   className="meter"
                   aria-hidden="true"
-                  style={{ "--fill": `${proteinShare}%` } as CSSProperties}
+                  style={
+                    {
+                      "--fill": `${allSlots.length ? (plannedCount / allSlots.length) * 100 : 0}%`,
+                    } as CSSProperties
+                  }
                 />
-                <ul className="menu-slots">
-                  {slots.map(({ meal, items, nutrients }) => {
-                    const names = items
-                      .map((entry) => entry.name)
-                      .filter(Boolean)
-                      .join(" + ");
-                    const title = items.length ? names : t("menuOpen");
-                    const only = items.length === 1 ? items[0] : undefined;
-                    return (
-                      <li
-                        className="menu-slot"
-                        key={meal}
-                        data-meal={meal}
-                        data-planned={items.length ? true : undefined}
-                      >
-                        <button
-                          className="menu-slot-main"
-                          type="button"
-                          disabled={cached}
-                          aria-label={`${t("menuEdit")} · ${date} · ${labels.meals[meal]}${names ? ` · ${names}` : ""}`}
-                          onClick={() =>
-                            setEditing({ slot: { date, meal }, week })
-                          }
+                <span className="summary-goal">
+                  {weekTotal.unknown > 0
+                    ? t("menuUnknownItems", {
+                        count: String(weekTotal.unknown),
+                      })
+                    : t("menuPlannedCount", {
+                        count: String(plannedCount),
+                        total: String(allSlots.length),
+                      })}
+                </span>
+              </div>
+            </div>
+          </section>
+          <div className="menu-days">
+            {plannedDays.map(({ date, goal, slots, total }) => {
+              const parts = dateParts(date, language);
+              const isToday = date === today;
+              const proteinShare =
+                total.protein !== null &&
+                goal.protein !== null &&
+                goal.protein > 0
+                  ? Math.min(100, (total.protein / goal.protein) * 100)
+                  : 0;
+              return (
+                <section
+                  className="menu-day"
+                  id={`menu-${date}`}
+                  key={date}
+                  data-today={isToday || undefined}
+                  data-focus={date === focus || undefined}
+                  aria-labelledby={`menu-${date}-heading`}
+                >
+                  <header className="menu-day-header">
+                    <h3 id={`menu-${date}-heading`}>
+                      <span className="menu-day-weekday">{parts.weekday}</span>
+                      <span className="menu-day-date">
+                        {parts.day} {parts.month}
+                      </span>
+                    </h3>
+                    {isToday && <span className="badge">{t("today")}</span>}
+                  </header>
+                  <p className="menu-day-total">
+                    <span className="visually-hidden">
+                      {t("plannedDay")} ·{" "}
+                    </span>
+                    <MenuNutrition
+                      value={total}
+                      goal={goal}
+                      display={display}
+                      unknown={total.unknown}
+                    />
+                  </p>
+                  <span
+                    className="meter"
+                    aria-hidden="true"
+                    style={{ "--fill": `${proteinShare}%` } as CSSProperties}
+                  />
+                  <ul className="menu-slots">
+                    {slots.map(({ meal, items, nutrients }) => {
+                      const names = items
+                        .map((entry) => entry.name)
+                        .filter(Boolean)
+                        .join(" + ");
+                      const title = items.length ? names : t("menuOpen");
+                      const only = items.length === 1 ? items[0] : undefined;
+                      return (
+                        <li
+                          className="menu-slot"
+                          key={meal}
+                          data-meal={meal}
+                          data-planned={items.length ? true : undefined}
                         >
-                          <span className="meal-icon">
-                            <Icon name={mealIcons[meal]} />
-                          </span>
-                          <span className="menu-slot-copy">
-                            <small>{labels.meals[meal]}</small>
-                            <strong>{title}</strong>
-                            {items.some((entry) => entry.missing) && (
-                              <em>{t("missingTemplate")}</em>
-                            )}
-                            {items.some((entry) => entry.incomplete) && (
-                              <em>{t("missingIngredient")}</em>
-                            )}
-                            {(only?.portion ||
-                              (nutrients &&
-                                (nutrients.kcal !== null ||
-                                  nutrients.protein !== null))) && (
-                              <span className="macro">
-                                {only?.portion &&
-                                  `${only.portion.amount} ${labels.units[only.portion.unit]}`}
-                                {only?.portion &&
-                                  nutrients &&
-                                  (nutrients.kcal !== null ||
-                                    nutrients.protein !== null) &&
-                                  " · "}
-                                {nutrients &&
-                                  (nutrients.kcal !== null ||
-                                    nutrients.protein !== null) && (
-                                    <MenuNutrition
-                                      value={nutrients}
-                                      display={display}
-                                    />
-                                  )}
-                              </span>
-                            )}
-                          </span>
-                          <Icon name={items.length ? "chevron" : "plus"} />
-                        </button>
-                        {only && !only.missing && !only.incomplete && (
                           <button
+                            className="menu-slot-main"
                             type="button"
-                            className="secondary compact"
-                            aria-label={`${t("menuLog")} · ${only.name} · ${labels.meals[meal]} · ${date}`}
-                            onClick={() => onLog(date, meal, only.item)}
+                            disabled={cached}
+                            aria-label={`${t("menuEdit")} · ${date} · ${labels.meals[meal]}${names ? ` · ${names}` : ""}`}
+                            onClick={() =>
+                              setEditing({ slot: { date, meal }, week })
+                            }
                           >
-                            <Icon name="check" />
-                            <span className="log-label">{t("menuLog")}</span>
+                            <span className="meal-icon">
+                              <Icon name={mealIcons[meal]} />
+                            </span>
+                            <span className="menu-slot-copy">
+                              <small>{labels.meals[meal]}</small>
+                              <strong>{title}</strong>
+                              {items.some((entry) => entry.missing) && (
+                                <em>{t("missingTemplate")}</em>
+                              )}
+                              {items.some((entry) => entry.incomplete) && (
+                                <em>{t("missingIngredient")}</em>
+                              )}
+                              {(only?.portion ||
+                                (nutrients &&
+                                  (nutrients.kcal !== null ||
+                                    nutrients.protein !== null))) && (
+                                <span className="macro">
+                                  {only?.portion &&
+                                    `${only.portion.amount} ${labels.units[only.portion.unit]}`}
+                                  {only?.portion &&
+                                    nutrients &&
+                                    (nutrients.kcal !== null ||
+                                      nutrients.protein !== null) &&
+                                    " · "}
+                                  {nutrients &&
+                                    (nutrients.kcal !== null ||
+                                      nutrients.protein !== null) && (
+                                      <MenuNutrition
+                                        value={nutrients}
+                                        display={display}
+                                      />
+                                    )}
+                                </span>
+                              )}
+                            </span>
+                            <Icon name={items.length ? "chevron" : "plus"} />
                           </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            );
-          })}
+                          {only && !only.missing && !only.incomplete && (
+                            <button
+                              type="button"
+                              className="menu-log"
+                              title={t("menuLog")}
+                              aria-label={`${t("menuLog")} · ${only.name} · ${labels.meals[meal]} · ${date}`}
+                              onClick={() => onLog(date, meal, only.item)}
+                            >
+                              <Icon name="check" />
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         </>
       )}
       {editing && (
@@ -606,6 +642,25 @@ function plannedItem(
     nutrients: slotNutrients(item, templates, foods),
   };
 }
+const singleDay = "(max-width: 720px)";
+
+/**
+ * Sums what is known. A planned dish usually has no nutrition, so it is
+ * counted separately instead of making the whole day unknown.
+ */
+function knownTotal(rows: Nutrients[]) {
+  const known = (key: "kcal" | "protein") =>
+    rows.some((row) => row[key] !== null)
+      ? rows.reduce((sum, row) => sum + (row[key] ?? 0), 0)
+      : null;
+  return {
+    kcal: known("kcal"),
+    protein: known("protein"),
+    unknown: rows.filter((row) => row.kcal === null || row.protein === null)
+      .length,
+  };
+}
+
 function sumPlanned(rows: Nutrients[]): Nutrients {
   const sum = totalNutrients(rows);
   return {
@@ -645,10 +700,13 @@ function MenuNutrition({
   value,
   goal,
   display,
+  unknown,
 }: {
   value: Nutrients;
   goal?: Nutrients;
   display: Display;
+  /** Items without nutrition; when given, replaces the generic marker. */
+  unknown?: number;
 }) {
   const { t } = useLanguage();
   return (
@@ -662,7 +720,11 @@ function MenuNutrition({
         goal.protein !== null &&
         ` / ${displayNumber(goal.protein, display.protein)}`}{" "}
       {t("gramsProtein")}
-      {(value.kcal === null || value.protein === null) && ` · ${t("unknown")}`}
+      {unknown === undefined
+        ? (value.kcal === null || value.protein === null) &&
+          ` · ${t("unknown")}`
+        : unknown > 0 &&
+          ` · ${t("menuUnknownItems", { count: String(unknown) })}`}
     </span>
   );
 }
@@ -706,6 +768,7 @@ function SlotEditor({
     items.length && !full ? "add" : "replace",
   );
   const [choice, setChoice] = useState("dish");
+  const [swapping, setSwapping] = useState(false);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("1");
   const [target, setTarget] = useState("");
@@ -752,8 +815,7 @@ function SlotEditor({
   }
 
   function save() {
-    if (kind === "clear") return send({ ...slot, op: "clear" });
-    if (kind === "swap") {
+    if (swapping) {
       const [date, meal] = target.split("_");
       return send({ ...slot, op: "swap", with: { date, meal: meal as Meal } });
     }
@@ -846,76 +908,7 @@ function SlotEditor({
             </ul>
           </section>
         )}
-        <Select
-          label={t("menuEdit")}
-          value={choice}
-          options={[
-            { value: "dish", label: t("menuDish") },
-            ...templates.meals.map((m) => ({
-              value: `meal/${m.id}`,
-              label: foodName(m),
-              group: t("savedMeal"),
-            })),
-            ...templates.recipes.map((r) => ({
-              value: `recipe/${r.id}`,
-              label: foodName(r),
-              group: t("recipe"),
-            })),
-            ...(items.length > 0
-              ? [
-                  { value: "clear", label: t("menuClear") },
-                  { value: "swap", label: t("menuSwap") },
-                ]
-              : []),
-          ]}
-          onChange={(next) => {
-            setChoice(next);
-            setAmount("1");
-          }}
-        />
-        {items.length > 0 && kind !== "clear" && kind !== "swap" && (
-          <>
-            <Segmented
-              label={t("menuAddOrReplace")}
-              value={full ? "replace" : mode}
-              options={[
-                ...(full
-                  ? []
-                  : [{ value: "add" as const, label: t("menuAddToMeal") }]),
-                { value: "replace" as const, label: t("menuReplaceMeal") },
-              ]}
-              onChange={setMode}
-            />
-            {full && (
-              <p className="muted">
-                {t("menuFull", { count: String(maxSlotItems) })}
-              </p>
-            )}
-          </>
-        )}
-        {kind === "dish" && (
-          <label className="field">
-            {t("menuDish")}
-            <input
-              required
-              maxLength={160}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-        )}
-        {kind === "recipe" && unit && (
-          <label className="field">
-            {t("amount")} ({labels.units[unit]})
-            <input
-              required
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </label>
-        )}
-        {kind === "swap" && (
+        {swapping ? (
           <Select
             label={t("menuSwap")}
             required
@@ -946,6 +939,72 @@ function SlotEditor({
                 }),
             )}
           />
+        ) : (
+          <>
+            <Select
+              label={t("menuWhat")}
+              value={choice}
+              options={[
+                { value: "dish", label: t("menuDish") },
+                ...templates.meals.map((m) => ({
+                  value: `meal/${m.id}`,
+                  label: foodName(m),
+                  group: t("savedMeal"),
+                })),
+                ...templates.recipes.map((r) => ({
+                  value: `recipe/${r.id}`,
+                  label: foodName(r),
+                  group: t("recipe"),
+                })),
+              ]}
+              onChange={(next) => {
+                setChoice(next);
+                setAmount("1");
+              }}
+            />
+            {items.length > 0 && (
+              <>
+                <Segmented
+                  label={t("menuAddOrReplace")}
+                  value={full ? "replace" : mode}
+                  options={[
+                    ...(full
+                      ? []
+                      : [{ value: "add" as const, label: t("menuAddToMeal") }]),
+                    { value: "replace" as const, label: t("menuReplaceMeal") },
+                  ]}
+                  onChange={setMode}
+                />
+                {full && (
+                  <p className="muted">
+                    {t("menuFull", { count: String(maxSlotItems) })}
+                  </p>
+                )}
+              </>
+            )}
+            {kind === "dish" && (
+              <label className="field">
+                {t("menuDish")}
+                <input
+                  required
+                  maxLength={160}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            {kind === "recipe" && unit && (
+              <label className="field">
+                {t("amount")} ({labels.units[unit]})
+                <input
+                  required
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </label>
+            )}
+          </>
         )}
         {(error || stale) && (
           <p role="alert" className="callout error">
@@ -955,6 +1014,27 @@ function SlotEditor({
         <button type="submit" className="primary block" disabled={blocked}>
           {t("save")}
         </button>
+        {items.length > 0 && (
+          <div className="slot-actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={blocked}
+              onClick={() => setSwapping(!swapping)}
+            >
+              <Icon name={swapping ? "back" : "swap"} />
+              {swapping ? t("menuBackToPlan") : t("menuSwap")}
+            </button>
+            <button
+              type="button"
+              className="link-button destructive"
+              disabled={blocked}
+              onClick={() => void send({ ...slot, op: "clear" })}
+            >
+              {t("menuClear")}
+            </button>
+          </div>
+        )}
       </form>
     </Panel>
   );

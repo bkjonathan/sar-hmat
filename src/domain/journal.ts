@@ -9,7 +9,12 @@ import {
   roundedNutrients,
 } from "./nutrition.ts";
 
-import { type Recipe, recipeBasis, type SavedMeal } from "./plans.ts";
+import {
+  currentPortion,
+  type Recipe,
+  recipeBasis,
+  type SavedMeal,
+} from "./plans.ts";
 
 export const meals = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type Meal = (typeof meals)[number];
@@ -133,6 +138,9 @@ const weekdays = [
   "စနေ",
 ];
 
+// The one-syllable forms used on Myanmar calendars.
+const weekdaysShort = ["နွေ", "လာ", "ဂါ", "ဟူး", "ကြာ", "သော", "နေ"];
+
 const englishDate = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   day: "numeric",
@@ -175,7 +183,7 @@ export function dateParts(value: string, language: "my" | "en") {
       : weekdays[date.getDay()],
     weekdayShort: english
       ? englishParts.weekdayShort.format(date)
-      : weekdays[date.getDay()],
+      : weekdaysShort[date.getDay()],
     day: String(date.getDate()),
     month: english ? englishParts.month.format(date) : months[date.getMonth()],
     monthShort: english
@@ -222,4 +230,70 @@ export function entryFor(
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
+}
+
+const byCreation = (left: DiaryEntry, right: DiaryEntry) =>
+  left.createdAt.localeCompare(right.createdAt) ||
+  left.id.localeCompare(right.id);
+
+/** The latest earlier day among the loaded entries that has this meal logged. */
+export function previousMeal(
+  entries: readonly DiaryEntry[],
+  date: string,
+  meal: Meal,
+): { date: string; entries: DiaryEntry[] } | null {
+  let source = "";
+  for (const item of entries)
+    if (item.meal === meal && item.date < date && item.date > source)
+      source = item.date;
+  if (!source) return null;
+  return {
+    date: source,
+    entries: entries
+      .filter((item) => item.date === source && item.meal === meal)
+      .sort(byCreation),
+  };
+}
+
+/**
+ * New entries that repeat earlier ones on another day and meal. Like a saved
+ * meal, each copy uses the food's current values. If the food is gone or can
+ * no longer convert the portion, the copy keeps the values it was logged with.
+ */
+export function repeatedEntries(
+  source: readonly DiaryEntry[],
+  date: string,
+  meal: Meal,
+  foods: readonly Food[],
+  now = Date.now(),
+): DiaryEntry[] {
+  return source.flatMap((item, index) => {
+    const food = foods.find(
+      (candidate) =>
+        candidate.id === item.food.id &&
+        (!item.food.catalog ||
+          !candidate.catalog ||
+          candidate.catalog === item.food.catalog),
+    );
+    const copy =
+      (food &&
+        entryFor(
+          date,
+          meal,
+          food,
+          currentPortion(item.calculation.portion, food),
+        )) ||
+      entryFor(date, meal, item.food, item.calculation.portion);
+    if (!copy) return [];
+    // Distinct times keep the copied order in the diary.
+    const stamp = new Date(now + index).toISOString();
+    return [
+      {
+        ...copy,
+        createdAt: stamp,
+        updatedAt: stamp,
+        ...(item.savedMealId && { savedMealId: item.savedMealId }),
+      },
+    ];
+  });
 }

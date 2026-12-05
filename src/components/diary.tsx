@@ -1,6 +1,14 @@
 "use client";
 
-import { type DiaryEntry, type Goal, type Meal, meals } from "@/domain/journal";
+import {
+  type DiaryEntry,
+  dateParts,
+  type Goal,
+  localDate,
+  type Meal,
+  meals,
+  previousMeal,
+} from "@/domain/journal";
 import {
   completeTotals,
   type Display,
@@ -157,22 +165,35 @@ export function Totals({
 
 export function Diary({
   hideBreakfast,
+  date,
   entries,
+  earlier,
   display,
   onAdd,
   onEdit,
+  onRepeat,
 }: {
+  date: string;
   entries: readonly DiaryEntry[];
+  /** Loaded entries from earlier days, for repeating a meal. */
+  earlier: readonly DiaryEntry[];
   display: Display;
   hideBreakfast?: boolean;
   onAdd: (meal: Meal) => void;
   onEdit: (entry: DiaryEntry) => void;
+  onRepeat: (meal: Meal, source: DiaryEntry[]) => void;
 }) {
   const {
     foodName,
+    language,
     labels: { meals: mealLabels, units: unitLabels },
     t,
   } = useLanguage();
+  const yesterday = (() => {
+    const day = new Date(`${date}T12:00:00`);
+    day.setDate(day.getDate() - 1);
+    return localDate(day);
+  })();
   return (
     <section className="diary" aria-labelledby="diary-heading">
       <h2 id="diary-heading" className="group-title">
@@ -187,6 +208,10 @@ export function Diary({
               left.id.localeCompare(right.id),
           );
         if (hideBreakfast && meal === "breakfast" && !items.length) return null;
+        const repeat = items.length ? null : previousMeal(earlier, date, meal);
+        const total = completeTotals(
+          items.map((entry) => entry.calculation.nutrients),
+        );
         return (
           <section className="meal" key={meal} data-meal={meal}>
             <header>
@@ -197,13 +222,9 @@ export function Diary({
                 <h3>{mealLabels[meal]}</h3>
                 {items.length > 0 && (
                   <p className="meal-total">
-                    {displayNumber(
-                      completeTotals(
-                        items.map((entry) => entry.calculation.nutrients),
-                      ).kcal,
-                      display.kcal,
-                    )}{" "}
-                    kcal
+                    {displayNumber(total.kcal, display.kcal)} kcal ·{" "}
+                    {displayNumber(total.protein, display.protein)}{" "}
+                    {t("gramsProtein")}
                   </p>
                 )}
                 {items.length === 0 && (
@@ -219,6 +240,25 @@ export function Diary({
                 <Icon name="plus" />
               </button>
             </header>
+            {repeat && (
+              <button
+                type="button"
+                className="repeat-meal"
+                onClick={() => onRepeat(meal, repeat.entries)}
+              >
+                <Icon name="history" />
+                {repeat.date === yesterday
+                  ? t("repeatYesterday", {
+                      count: String(repeat.entries.length),
+                    })
+                  : t("repeatDay", {
+                      day: (({ day, monthShort }) => `${day} ${monthShort}`)(
+                        dateParts(repeat.date, language),
+                      ),
+                      count: String(repeat.entries.length),
+                    })}
+              </button>
+            )}
             {items.length > 0 && (
               <ul className="entry-list">
                 {items.map((item) => (

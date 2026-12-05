@@ -140,6 +140,34 @@ async function reconnect(context: BrowserContext, page: Page) {
   await expect(page.locator(".sync-status")).toHaveText(synced);
 }
 
+// The Auth emulator serves a fake Google account picker in the popup.
+async function signInWithGoogle(page: Page) {
+  await page.goto("/");
+  await page.getByRole("checkbox").check();
+  const popup = page.waitForEvent("popup");
+  await button(page, "Google နဲ့ ဆက်သွားမယ်").click();
+  const picker = await popup;
+  await picker.getByRole("button", { name: /add new account/i }).click();
+  await picker
+    .getByRole("button", { name: /auto-generate user information/i })
+    .click();
+  await picker.getByRole("button", { name: /sign in with google/i }).click();
+  await expect(page.getByRole("heading", { name: "အကောင့် ဝင်မယ်" })).toBeHidden();
+}
+
+test("Google sign-in opens the journal and confirms deletion with Google", async ({
+  page,
+}) => {
+  await signInWithGoogle(page);
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+  await navigate(page, "settings");
+  await expect(button(page, "အကောင့်ဖျက်မယ်")).toBeVisible();
+  await expect(button(page, "စကားဝှက် ပြန်သတ်မှတ်မယ်")).toHaveCount(0);
+  await button(page, "အကောင့်ဖျက်မယ်").click();
+  await expect(page.getByLabel("စကားဝှက်")).toHaveCount(0);
+  await expect(button(page, "Google နဲ့ အတည်ပြုပြီး ဖျက်မယ်")).toBeEnabled();
+});
+
 test("a signed-in refresh loads the journal without rendering the account card", async ({
   page,
 }) => {
@@ -155,6 +183,48 @@ test("a signed-in refresh loads the journal without rendering the account card",
   expect(html).toContain('class="launch-splash"');
   expect(html).not.toContain('class="account-card"');
   await expect(page.locator(".sync-status")).toHaveText(synced);
+});
+
+test("an earlier meal repeats in one tap, and logging and deleting can be undone", async ({
+  page,
+}) => {
+  await authenticate(page, `undo-${crypto.randomUUID()}@example.test`, true);
+  const yesterday = await page.evaluate(() => {
+    const day = new Date();
+    day.setDate(day.getDate() - 1);
+    return [
+      day.getFullYear(),
+      String(day.getMonth() + 1).padStart(2, "0"),
+      String(day.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
+  const toast = page.locator(".toast");
+
+  await navigate(page, `history/${yesterday}`);
+  await logFood(page, foodNames.egg, "egg", "1", "piece");
+  await navigate(page, "today");
+  await expect(entry(page, foodNames.egg)).toHaveCount(0);
+  await button(page, "မနေ့ကအတိုင်း ထပ်ထည့်မယ် (1)").click();
+  await expect(entry(page, foodNames.egg)).toHaveCount(1);
+  await expect(toast).toContainText("1 ခု ထည့်ပြီး");
+  await expect(button(page, "မနေ့ကအတိုင်း ထပ်ထည့်မယ် (1)")).toHaveCount(0);
+
+  await logFood(page, foodNames.rice, "rice", "100", "g");
+  await expect(toast).toContainText(foodNames.rice);
+  await button(page, "ပြန်ယူမယ်").click();
+  await expect(entry(page, foodNames.rice)).toHaveCount(0);
+  await expect(toast).toHaveCount(0);
+
+  await logFood(page, foodNames.rice, "rice", "100", "g");
+  await entry(page, foodNames.rice).click();
+  await dialogButton(page, "ဖျက်မယ်").click();
+  await expect(entry(page, foodNames.rice)).toHaveCount(0);
+  await button(page, "ပြန်ယူမယ်").click();
+  await expect(entry(page, foodNames.rice)).toContainText("130 kcal");
+  await expect(page.locator(".sync-status")).toHaveText(synced);
+  await page.reload();
+  await expect(entry(page, foodNames.rice)).toContainText("130 kcal");
+  await expect(entry(page, foodNames.egg)).toHaveCount(1);
 });
 
 test("the logger prefills an editable food and logs a converted serving", async ({
@@ -735,7 +805,6 @@ test("two devices reconnect in reverse order, keep distinct entries once and res
     await second.setOffline(true);
     await entry(b, foodNames.egg).click();
     await dialogButton(b, "ဖျက်မယ်").click();
-    await dialogButton(b, "အတည်ပြု ဖျက်မယ်").click();
     await assertPending(b);
     await b.reload();
     await expect(entry(b, foodNames.butter)).toHaveCount(1);
@@ -892,7 +961,7 @@ test("weekly menu saves a Burmese dish, swaps slots, and opens diary logging onl
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator(".menu-slot").nth(1)).toContainText("မုန့်ဟင်းခါး");
   await edit.nth(1).click();
-  await choose(dialog(page).getByLabel("စားစဉ် ပြင်မယ်"), "swap");
+  await dialogButton(page, "နေရာလဲမယ်").click();
   await choose(dialog(page).getByRole("combobox", { name: /^နေရာလဲမယ်/ }), {
     index: 4,
   });
