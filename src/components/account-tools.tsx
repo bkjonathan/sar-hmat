@@ -149,7 +149,7 @@ export function AccountTools({
                   await finishPending();
                 }
                 await user.getIdToken(true);
-                await callFunction("deleteJournalAccount", {}, 30000);
+                await callFunction("deleteAccount", {}, 30000);
                 setNotice("deletionRequested");
                 await onDeleted();
               });

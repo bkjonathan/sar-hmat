@@ -3,33 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 
 export function useOfflineShell() {
-  const [status, setStatus] = useState<"waiting" | "ready" | "error">(
-    "waiting",
-  );
   const [update, setUpdate] = useState(false);
   // Another window activated a new worker; this page still runs the old code.
   const [replaced, setReplaced] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const latest = useRef<ServiceWorkerRegistration>(undefined);
   const requested = useRef(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry triggers a new registration attempt.
   useEffect(() => {
     if (
       process.env.NODE_ENV !== "production" ||
       !("serviceWorker" in navigator)
-    ) {
-      setStatus("error");
+    )
       return;
-    }
     const workers = navigator.serviceWorker;
     let active = true;
     let registration: ServiceWorkerRegistration | undefined;
     let installing: ServiceWorker | null | undefined;
     const showState = () => {
       if (!active) return;
-      if (workers.controller && registration?.active) setStatus("ready");
-      else if (installing?.state === "redundant") setStatus("error");
       setUpdate(Boolean(workers.controller && registration?.waiting));
     };
     const watch = () => {
@@ -66,7 +57,7 @@ export function useOfflineShell() {
         update();
       })
       .catch(() => {
-        if (active) setStatus("error");
+        // Without a worker the app still runs online.
       });
     window.addEventListener("online", update);
     return () => {
@@ -76,10 +67,9 @@ export function useOfflineShell() {
       installing?.removeEventListener("statechange", showState);
       workers.removeEventListener("controllerchange", onControllerChange);
     };
-  }, [attempt]);
+  }, []);
 
   return {
-    status,
     update,
     replaced,
     /** Activates the waiting version now and reloads this page into it. */
@@ -88,10 +78,6 @@ export function useOfflineShell() {
       if (!waiting) return;
       requested.current = true;
       waiting.postMessage({ type: "skip-waiting" });
-    },
-    retry: () => {
-      setStatus("waiting");
-      setAttempt((value) => value + 1);
     },
   };
 }

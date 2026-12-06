@@ -27,7 +27,14 @@ export async function downloadAccount(user: User, format: "csv" | "json") {
     },
   ];
   let readTime: Time | undefined;
-  for (const section of ["journal", "entries", "weeklyMenus", "settings"]) {
+  for (const section of [
+    "profile",
+    "foods",
+    "savedMeals",
+    "logs",
+    "weeks",
+    "settings",
+  ]) {
     let after: string | null = null;
     do {
       const input: { section: string; after?: string; readTime?: Time } = {
@@ -36,7 +43,7 @@ export async function downloadAccount(user: User, format: "csv" | "json") {
         ...(readTime && { readTime }),
       };
       const page: Page = await callFunction<typeof input, Page>(
-        "exportJournalPage",
+        "exportAccount",
         input,
         60000,
       );
@@ -71,18 +78,14 @@ export async function downloadAccount(user: User, format: "csv" | "json") {
             "value_json",
           ],
           ...rows.map(({ section, id, value }) => {
-            const food = value.food as { name?: string } | undefined;
-            const calculation = value.calculation as
-              | { nutrients?: Record<string, number | null> }
+            const nutrients = value.nutrients as
+              | Record<string, number | null>
               | undefined;
-            const nutrients =
-              calculation?.nutrients ??
-              (value.nutrients as Record<string, number | null> | undefined);
             return [
               section,
               id,
               value.date,
-              food?.name ?? value.name,
+              value.name,
               ...["kcal", "protein", "carbs", "fat", "fiber"].map(
                 (k) => nutrients?.[k],
               ),

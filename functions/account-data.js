@@ -2,7 +2,6 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
-import { assemblePlan, partId } from "./plan-parts.js";
 import {
   accountRef,
   assertAccountActive,
@@ -10,8 +9,18 @@ import {
   menuDatabase,
 } from "./weekly-menu.js";
 
+export const exportSections = [
+  "profile",
+  "foods",
+  "savedMeals",
+  "logs",
+  "weeks",
+  "settings",
+];
+const pageSize = 200;
+
 const exportPage = z.strictObject({
-  section: z.enum(["journal", "entries", "weeklyMenus", "settings"]),
+  section: z.enum(exportSections),
   after: z
     .string()
     .min(1)
@@ -26,79 +35,62 @@ const exportPage = z.strictObject({
     .optional(),
 });
 
-// Use one server read time across all pages so mid-export edits cannot mix versions.
+/** Document data with timestamps as ISO strings, so it survives JSON. */
+function plain(value) {
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  if (Array.isArray(value)) return value.map(plain);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, plain(item)]),
+    );
+  return value;
+}
+
+function record(section, doc) {
+  if (section !== "settings")
+    return { section, id: doc.id, value: plain(doc.data()) };
+  // The sealed Gemini key lives elsewhere and is never exported.
+  return {
+    section,
+    id: doc.id,
+    value: {
+      ownGeminiKey: Boolean(doc.get("ownKey")),
+      serverAccess: Boolean(doc.get("serverAccess")),
+    },
+  };
+}
+
+// One server read time across all pages, so edits made mid-export cannot mix versions.
 export async function exportAccountPage(uid, input) {
   const parsed = exportPage.safeParse(input);
   if (!parsed.success)
     throw new HttpsError("invalid-argument", "Invalid export page.");
   const { section, after, readTime } = parsed.data;
   const owner = accountRef(uid);
-  const database = owner.firestore;
   await assertAccountActive(uid);
-  const collection = owner.collection(section);
-  let query = collection.orderBy(FieldPath.documentId());
-  if (after) query = query.startAfter(after);
-  else if (section === "journal") query = query.startAt("foods~");
-  return database.runTransaction(
+  return owner.firestore.runTransaction(
     async (tx) => {
-      const snapshot = await tx.get(query.limit(26));
-      const docs = snapshot.docs.slice(0, 25);
-      const partRefs = docs.flatMap((doc) => {
-        const record = doc.data();
-        if (section !== "journal" || record.deleted || !record.partCount)
-          return [];
-        return Array.from({ length: record.partCount }, (_, index) =>
-          collection.doc(partId(doc.id, index + 1)),
-        );
-      });
-      const parts = partRefs.length ? await tx.getAll(...partRefs) : [];
-      const byId = new Map(parts.map((part) => [part.id, part.data()]));
-      const records = [];
-      for (const doc of docs) {
-        const record = doc.data();
-        if (section === "journal" || section === "entries") {
-          if (record.deleted || !record.value) continue;
-          const value = assemblePlan(record, byId);
-          if (!value)
-            throw new HttpsError(
-              "data-loss",
-              "A saved template is missing a part.",
-            );
-          records.push({ section: record.kind, id: record.id, value });
-        } else if (section === "weeklyMenus") {
-          records.push({
-            section,
-            id: doc.id,
-            value: {
-              weekStart: doc.id,
-              revision: record.revision,
-              slots: record.slots,
-            },
-          });
-        } else if (doc.id === "planning") {
-          records.push({
-            section,
-            id: doc.id,
-            value: { timeZone: record.timeZone },
-          });
-        } else if (doc.id === "ai") {
-          // The sealed key lives elsewhere and is never exported.
-          records.push({
-            section,
-            id: doc.id,
-            value: {
-              ownGeminiKey: Boolean(record.ownKey),
-              serverAccess: Boolean(record.serverAccess),
-            },
-          });
-        }
+      let docs;
+      let more = false;
+      let time;
+      if (section === "profile") {
+        const doc = await tx.get(owner);
+        docs = doc.exists ? [doc] : [];
+        time = doc.readTime;
+      } else {
+        let query = owner.collection(section).orderBy(FieldPath.documentId());
+        if (after) query = query.startAfter(after);
+        const snapshot = await tx.get(query.limit(pageSize + 1));
+        docs = snapshot.docs.slice(0, pageSize);
+        more = snapshot.size > pageSize;
+        time = snapshot.readTime;
       }
       return {
-        records,
-        after: snapshot.size > 25 ? docs.at(-1).id : null,
+        records: docs.map((doc) => record(section, doc)),
+        after: more ? docs.at(-1).id : null,
         readTime: readTime ?? {
-          seconds: snapshot.readTime.seconds,
-          nanoseconds: snapshot.readTime.nanoseconds,
+          seconds: time.seconds,
+          nanoseconds: time.nanoseconds,
         },
       };
     },
@@ -157,7 +149,7 @@ export async function eraseAccount(uid) {
     clearOwnedTokens(uid, "menuOAuthTokens"),
   ]);
   await ignoreMissing(auth.deleteUser(uid));
-  // Keep the fence beyond every outstanding receipt/tombstone event and ID token.
+  // Keep the fence past every ID token and queued offline write from that account.
   await request.set({
     completedAt: FieldValue.serverTimestamp(),
     expireAt: Timestamp.fromMillis(Date.now() + 31 * 24 * 60 * 60 * 1000),

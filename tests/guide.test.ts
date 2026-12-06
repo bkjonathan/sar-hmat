@@ -48,11 +48,14 @@ test("button names quoted in the guide match the app's wording", () => {
   // Spot-check that key button names match the app's own wording.
   const english = new Set(Object.values(messages).map((m) => m.en));
   for (const name of [
-    "Log food",
+    "Set up starter foods",
+    "Add them",
     "Save entry",
     "Save goals",
     "Update now",
     "Fill with AI",
+    "Fill from recipe text with AI",
+    "Remove from Foods",
     "Log this meal",
     "Continue with Google",
     "Confirm with Google and delete",

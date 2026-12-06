@@ -206,11 +206,6 @@ test(
     const previous = existing.docs.find(
       (doc) => doc.get("clientId") === "chatgpt",
     );
-    const legacy = owner.collection("menuConnections").doc("chatgpt");
-    const move = owner.firestore.batch();
-    move.set(legacy, previous.data());
-    move.delete(previous.ref);
-    await move.commit();
     const refresh = {
       grant_type: "refresh_token",
       client_id: "chatgpt",
@@ -222,7 +217,6 @@ test(
       400,
     );
     assert.equal((await exchange(refresh)).status, 200);
-    assert.equal((await legacy.get()).exists, false);
     assert.equal((await previous.ref.get()).exists, true);
     assert.equal((await exchange(refresh)).status, 400);
     const check = (token) =>

@@ -302,13 +302,13 @@ export const reportClientError = onCall({ maxInstances: 1 }, (request) => {
 });
 
 export const getMenuConnectionStatus = accountCallable(menuConnectionStatus);
-export const exportJournalPage = accountCallable(exportAccountPage);
-export const deleteJournalAccount = onCall({ maxInstances: 3 }, (request) => {
+export const exportAccount = accountCallable(exportAccountPage);
+export const deleteAccount = onCall({ maxInstances: 3 }, (request) => {
   if (!request.auth)
     throw new HttpsError("unauthenticated", "Sign in to delete your account.");
   return requestAccountDeletion(request.auth);
 });
-export const eraseJournalAccount = onDocumentCreated(
+export const eraseDeletedAccount = onDocumentCreated(
   { document: "accountDeletions/{uid}", retry: true, timeoutSeconds: 540 },
   (event) => eraseAccount(event.params.uid),
 );
@@ -364,5 +364,3 @@ export const searchUsdaFoods = onCall(
     }
   },
 );
-
-export { retainCatalogueWrite, retainDiaryWrite } from "./journal-retention.js";

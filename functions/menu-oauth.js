@@ -10,7 +10,7 @@ import express from "express";
 import { getAuth } from "firebase-admin/auth";
 import { Timestamp } from "firebase-admin/firestore";
 import { handleToolRequest, menuTools } from "./menu-mcp.js";
-import { accountRef, deletionRef, menuDatabase } from "./weekly-menu.js";
+import { deletionRef, menuDatabase } from "./weekly-menu.js";
 
 const menuScopes = ["menu:read", "templates:read", "menu:write"];
 const minute = 60000;
@@ -29,34 +29,12 @@ const connection = (uid, clientId) =>
   menuDatabase()
     .collection("oauthGrants")
     .doc(hash(JSON.stringify([uid, clientId])));
-const legacyConnection = (uid, clientId) =>
-  accountRef(uid).collection("menuConnections").doc(clientId);
-
 async function readGrant(tx, uid, clientId) {
-  const ref = connection(uid, clientId);
-  const legacyRef = legacyConnection(uid, clientId);
-  const [current, legacy, deletion] = await tx.getAll(
-    ref,
-    legacyRef,
+  const [current, deletion] = await tx.getAll(
+    connection(uid, clientId),
     deletionRef(uid),
   );
-  if (deletion.exists) return undefined;
-  // Never replace a newer grant with an older grant or revive a revoked grant.
-  const old = legacy.data();
-  if (legacy.exists) tx.delete(legacyRef);
-  if (current.exists) return current.data();
-  if (old?.uid !== uid || old.clientId !== clientId || !live(old))
-    return undefined;
-  tx.set(ref, old);
-  return old;
-}
-
-export function migrateMenuConnection(legacyRef) {
-  const uid = legacyRef.parent.parent.id;
-  if (!menuClients.includes(legacyRef.id)) return legacyRef.delete();
-  return menuDatabase().runTransaction((tx) =>
-    readGrant(tx, uid, legacyRef.id),
-  );
+  return deletion.exists ? undefined : current.data();
 }
 
 export async function menuConnectionStatus(uid) {
@@ -339,7 +317,6 @@ async function consent(req, res, origin, clients) {
         resource: request.resource,
         scopes,
       };
-      tx.delete(legacyConnection(user.uid, request.clientId));
       tx.set(connection(user.uid, request.clientId), {
         ...grant,
         expiresAt: lifetime(30 * 24 * 60 * minute),
@@ -433,9 +410,6 @@ export function connectorApp(config) {
 
 export async function disconnectMenu(uid, clientId) {
   if (!menuClients.includes(clientId)) throw new InvalidRequestError();
-  const batch = menuDatabase().batch();
-  batch.delete(connection(uid, clientId));
-  batch.delete(legacyConnection(uid, clientId));
-  await batch.commit();
+  await connection(uid, clientId).delete();
   return { disconnected: true };
 }
