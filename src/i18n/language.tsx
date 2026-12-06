@@ -75,9 +75,26 @@ export function useLanguage() {
       : text;
   }
 
-  function foodName(food: { name: string; english?: string }) {
-    return language === "en" && food.english ? food.english : food.name;
+  function foodName(food: { name: string; nameEn?: string; english?: string }) {
+    const english = food.nameEn || food.english;
+    return language === "en" && english ? english : food.name;
   }
 
-  return { language, setLanguage, t, foodName, labels: labels[language] };
+  /** "g" and "ml" as symbols; household units as words. */
+  function unitName(unit: keyof (typeof labels)["en"]["units"]) {
+    return unit === "g" || unit === "kg" || unit === "ml"
+      ? unit
+      : unit === "l"
+        ? "L"
+        : labels[language].units[unit];
+  }
+
+  return {
+    language,
+    setLanguage,
+    t,
+    foodName,
+    unitName,
+    labels: labels[language],
+  };
 }

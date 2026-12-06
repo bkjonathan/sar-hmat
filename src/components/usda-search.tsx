@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { callFunction } from "@/data/call-function";
-import type { Nutrients } from "@/domain/nutrition";
+import type { Nutrients } from "@/domain/model";
 import { useLanguage } from "@/i18n/language";
 
 export type UsdaFood = Nutrients & { fdcId: number; description: string };

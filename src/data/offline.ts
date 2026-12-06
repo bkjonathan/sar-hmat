@@ -2,9 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export const preparationKey = (uid: string) =>
-  `sarhmat-offline-prepared:${uid}`;
-
 export function useOfflineShell() {
   const [status, setStatus] = useState<"waiting" | "ready" | "error">(
     "waiting",
@@ -97,30 +94,4 @@ export function useOfflineShell() {
       setAttempt((value) => value + 1);
     },
   };
-}
-
-export function probePersistentStorage(): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
-    try {
-      const request = indexedDB.open("sarhmat-storage-check", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("check");
-      request.onerror = () => resolve(false);
-      request.onblocked = () => resolve(false);
-      request.onsuccess = () => {
-        const database = request.result;
-        const transaction = database.transaction("check", "readwrite");
-        transaction.objectStore("check").put(true, "writable");
-        transaction.oncomplete = () => {
-          database.close();
-          resolve(true);
-        };
-        transaction.onabort = () => {
-          database.close();
-          resolve(false);
-        };
-      };
-    } catch {
-      resolve(false);
-    }
-  });
 }

@@ -1,4 +1,7 @@
 import { starterFoods } from "./catalogue.ts";
+
+export { dateParts, diaryDateLabel, localDate } from "./dates.ts";
+
 import {
   type Calculation,
   calculate,
@@ -104,93 +107,6 @@ export function currentFoods(
   return [...merged.values()]
     .filter((item) => !item.archived)
     .map(({ archived: _archived, ...food }) => food);
-}
-
-export function localDate(date = new Date()): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-const months = [
-  "ဇန်နဝါရီ",
-  "ဖေဖော်ဝါရီ",
-  "မတ်",
-  "ဧပြီ",
-  "မေ",
-  "ဇွန်",
-  "ဇူလိုင်",
-  "ဩဂုတ်",
-  "စက်တင်ဘာ",
-  "အောက်တိုဘာ",
-  "နိုဝင်ဘာ",
-  "ဒီဇင်ဘာ",
-];
-const weekdays = [
-  "တနင်္ဂနွေ",
-  "တနင်္လာ",
-  "အင်္ဂါ",
-  "ဗုဒ္ဓဟူး",
-  "ကြာသပတေး",
-  "သောကြာ",
-  "စနေ",
-];
-
-// The one-syllable forms used on Myanmar calendars.
-const weekdaysShort = ["နွေ", "လာ", "ဂါ", "ဟူး", "ကြာ", "သော", "နေ"];
-
-const englishDate = new Intl.DateTimeFormat("en-GB", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-
-export function diaryDateLabel(value: string, language: "my" | "en"): string {
-  if (!value) return "";
-  const date = new Date(`${value}T12:00:00`);
-  if (!Number.isFinite(date.getTime())) return "";
-  if (language === "en") return englishDate.format(date);
-  return `${weekdays[date.getDay()]}၊ ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
-}
-
-const englishParts = {
-  weekday: new Intl.DateTimeFormat("en-GB", { weekday: "long" }),
-  weekdayShort: new Intl.DateTimeFormat("en-GB", { weekday: "short" }),
-  month: new Intl.DateTimeFormat("en-GB", { month: "long" }),
-  monthShort: new Intl.DateTimeFormat("en-GB", { month: "short" }),
-};
-
-/** Calendar pieces for compact labels such as a week strip or day header. */
-export function dateParts(value: string, language: "my" | "en") {
-  const date = new Date(`${value}T12:00:00`);
-  const valid = Number.isFinite(date.getTime());
-  if (!valid)
-    return {
-      weekday: "",
-      weekdayShort: "",
-      day: "",
-      month: "",
-      monthShort: "",
-      year: "",
-    };
-  const english = language === "en";
-  return {
-    weekday: english
-      ? englishParts.weekday.format(date)
-      : weekdays[date.getDay()],
-    weekdayShort: english
-      ? englishParts.weekdayShort.format(date)
-      : weekdaysShort[date.getDay()],
-    day: String(date.getDate()),
-    month: english ? englishParts.month.format(date) : months[date.getMonth()],
-    monthShort: english
-      ? englishParts.monthShort.format(date)
-      : months[date.getMonth()],
-    year: String(date.getFullYear()),
-  };
 }
 
 export function goalOn(goals: readonly DatedGoal[], date: string): Goal {

@@ -16,7 +16,6 @@ import {
   connectFirestoreEmulator,
   type Firestore,
   initializeFirestore,
-  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from "firebase/firestore";
@@ -66,15 +65,13 @@ export function googleProvider() {
   return provider;
 }
 
-export function journalDatabase(
-  app: FirebaseApp,
-  persistent: boolean,
-): Firestore {
+/** Firestore with an offline copy on this device, shared across tabs. */
+export function appDatabase(app: FirebaseApp): Firestore {
   if (!database) {
     database = initializeFirestore(app, {
-      localCache: persistent
-        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-        : memoryLocalCache(),
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
     });
     if (emulator)
       connectFirestoreEmulator(database, window.location.hostname, 8080);

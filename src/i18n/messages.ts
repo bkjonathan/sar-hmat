@@ -17,6 +17,56 @@ export const appMetadata = {
 } satisfies Record<Language, Record<string, string>>;
 
 export const messages = {
+  diary: { my: "နေ့စဉ်မှတ်တမ်း", en: "Diary" },
+  menu: { my: "စားစဉ်", en: "Menu" },
+  newItem: { my: "အသစ်", en: "New" },
+  starterFoods: { my: "အခြေခံ အစားအစာများ", en: "Starter foods" },
+  starterTitle: {
+    my: "အခြေခံ အစားအစာများ ထည့်မယ်",
+    en: "Set up starter foods",
+  },
+  starterEmpty: {
+    my: "အစားအစာစာရင်း မရှိသေးပါ။ အခြေခံ အစားအစာများနဲ့ စလိုက်ပါ၊ ဒါမှမဟုတ် ကိုယ်တိုင် ထည့်ပါ။",
+    en: "Your food list is empty. Start with the starter foods, or add your own.",
+  },
+  starterConfirm: {
+    my: "အစားအစာနှင့် ချက်နည်း {foods} ခု၊ သိမ်းထားတဲ့ အတွဲ {meals} ခုကို သင့်စာရင်းထဲ ထည့်ပါမယ်။ ထည့်ပြီးသားတွေကို ထပ်မထည့်ဘဲ ပြင်ထားတဲ့အတိုင်း ထားပါမယ်။",
+    en: "This adds {foods} foods and recipes and {meals} saved meals to your lists. Any you already added stay as they are and are not added again.",
+  },
+  starterAdd: { my: "ထည့်မယ်", en: "Add them" },
+  starterDone: {
+    my: "{added} ခု ထည့်ပြီး၊ {skipped} ခု ရှိပြီးသား",
+    en: "Added {added}, skipped {skipped}",
+  },
+  starterFailed: {
+    my: "အခြေခံ အစားအစာများ မထည့်နိုင်ပါ။ ပြန်စမ်းပါ။",
+    en: "Couldn't add the starter foods. Try again.",
+  },
+  emptyFoods: { my: "ဒီမှာ ဘာမှ မရှိသေးပါ", en: "Nothing here yet" },
+  setGoals: { my: "နေ့စဉ် ပန်းတိုင် သတ်မှတ်မယ်", en: "Set daily goals" },
+  offlineBanner: {
+    my: "အော့ဖ်လိုင်း ဖြစ်နေပါတယ်။ ပြောင်းလဲမှုတွေကို ဒီစက်မှာ သိမ်းထားပြီး ပြန်ချိတ်မိရင် ပို့ပါမယ်။",
+    en: "You're offline. Changes are kept on this device and sync when you reconnect.",
+  },
+  chooseFood: { my: "အစားအစာ ရွေးပါ", en: "Choose a food" },
+  addPortion: { my: "အိမ်သုံး ယူနစ် ထည့်မယ်", en: "Add a household unit" },
+  portionError: {
+    my: "အိမ်သုံး ယူနစ်တိုင်းအတွက် သုညထက်ကြီးတဲ့ ပမာဏ ထည့်ပါ။",
+    en: "Enter an amount greater than zero for each household unit.",
+  },
+  remove: { my: "ဖယ်မယ်", en: "Remove" },
+  grams: { my: "ဂရမ်", en: "Grams" },
+  recipeAiFromText: {
+    my: "ချက်နည်း စာသားကနေ AI နဲ့ ဖြည့်မယ်",
+    en: "Fill from recipe text with AI",
+  },
+  newIngredientTag: { my: "အသစ်", en: "New" },
+  logItems: { my: "{count} ခု ထည့်မယ်", en: "Log {count} items" },
+  itemCount: { my: "{count} ခု", en: "{count} items" },
+  menuRebuilding: {
+    my: "စားစဉ်ကို ပြန်တည်ဆောက်နေပါတယ်။ မကြာခင် ပြန်ရပါမယ်။",
+    en: "The weekly menu is being rebuilt and will be back shortly.",
+  },
   carbs: { my: "ကာဗိုဟိုက်ဒရိတ်", en: "Carbs" },
   fat: { my: "အဆီ", en: "Fat" },
   fiber: { my: "အမျှင်ဓာတ်", en: "Fiber" },

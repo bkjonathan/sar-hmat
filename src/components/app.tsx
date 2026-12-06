@@ -1,0 +1,574 @@
+"use client";
+
+import type { User } from "firebase/auth";
+import type { Firestore } from "firebase/firestore";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  addStarterPack,
+  defaultProfile,
+  remove,
+  save,
+  saveProfile,
+  watchList,
+  watchLogs,
+  watchProfile,
+} from "@/data/repo";
+import { addDays, localDate } from "@/domain/dates";
+import { recentFoodIds } from "@/domain/diary";
+import type { Food, Log, Meal, Profile, SavedMeal } from "@/domain/model";
+import { recipeValues } from "@/domain/nutrition";
+import { useLanguage } from "@/i18n/language";
+import type { Message } from "@/i18n/messages";
+import { useAiStatus } from "./ai-settings";
+import { Diary } from "./diary";
+import {
+  IngredientForm,
+  MealForm,
+  RecipeForm,
+  RemoveButton,
+} from "./food-forms";
+import { Foods, type NewKind, NewSheet, type Segment, segments } from "./foods";
+import { type LogDraft, LogSheet } from "./log-sheet";
+import { MenuConsent } from "./menu-consent";
+import { usePwa } from "./pwa";
+import { Settings, StarterPack } from "./settings";
+import { type Notice, Toast } from "./toast";
+import { Brand, Icon, Panel } from "./ui";
+
+const tabs = ["diary", "menu", "foods", "settings"] as const;
+type Tab = (typeof tabs)[number];
+type Route = { tab: Tab; date?: string; segment: Segment; ticket?: string };
+type Sheet =
+  | { kind: "log"; draft: LogDraft }
+  | { kind: "new" }
+  | { kind: "ingredient"; food?: Food }
+  | { kind: "recipe"; food?: Food }
+  | { kind: "savedMeal"; meal?: SavedMeal };
+
+const isDate = (value?: string): value is string =>
+  !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+function readRoute(): Route | null {
+  const [name, detail] = window.location.hash.slice(1).split("/");
+  if (name === "main-content") return null;
+  const segment = segments.find((item) => item === detail) ?? "ingredients";
+  if (name === "connect-menu") return { tab: "menu", segment, ticket: detail };
+  if (name === "foods") return { tab: "foods", segment };
+  if (name === "menu" || name === "week") return { tab: "menu", segment };
+  if (name === "settings") return { tab: "settings", segment };
+  return { tab: "diary", segment, date: isDate(detail) ? detail : undefined };
+}
+
+/** A live Firestore value. `key` names everything `start` reads. */
+function useLive<T>(
+  key: string,
+  start: (onData: (value: T) => void, onError: () => void) => () => void,
+) {
+  const [state, setState] = useState<{
+    key: string;
+    value?: T;
+    failed?: boolean;
+  }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key changes whenever the query does.
+  useEffect(
+    () =>
+      start(
+        (value) => setState({ key, value }),
+        () => setState({ key, failed: true }),
+      ),
+    [key],
+  );
+  return state?.key === key ? state : undefined;
+}
+
+export function App({
+  database: db,
+  user,
+  onSignOut,
+}: {
+  database: Firestore;
+  user: User;
+  onSignOut: () => Promise<void>;
+}) {
+  const uid = user.uid;
+  const { foodName, labels, language, setLanguage, t } = useLanguage();
+  const [route, setRoute] = useState<Route>({
+    tab: "diary",
+    segment: "ingredients",
+  });
+  const [today, setToday] = useState("");
+  const [online, setOnline] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>();
+  const [notice, setNotice] = useState<Notice>();
+  const dismissNotice = useCallback(() => setNotice(undefined), []);
+  const { shell } = usePwa();
+  const ai = useAiStatus(db, uid);
+  const date = route.date ?? today;
+
+  const foodState = useLive<Food[]>(`foods/${uid}`, (ok, fail) =>
+    watchList(db, uid, "foods", ok, fail),
+  );
+  const mealState = useLive<SavedMeal[]>(`meals/${uid}`, (ok, fail) =>
+    watchList(db, uid, "savedMeals", ok, fail),
+  );
+  const profileState = useLive<Profile>(`profile/${uid}`, (ok, fail) =>
+    watchProfile(db, uid, ok, fail),
+  );
+  const dayState = useLive<Log[]>(`day/${uid}/${date}`, (ok, fail) =>
+    date ? watchLogs(db, uid, date, date, ok, fail) : () => {},
+  );
+  const recentFrom = today && addDays(today, -30);
+  const recentState = useLive<Log[]>(`recent/${uid}/${today}`, (ok, fail) =>
+    today ? watchLogs(db, uid, recentFrom, today, ok, fail) : () => {},
+  );
+  const foods = foodState?.value ?? [];
+  const savedMeals = mealState?.value ?? [];
+  const saved = profileState?.value;
+  // Until the profile is first saved, keep the language chosen at sign-in.
+  const profile: Profile =
+    saved && saved.createdAt !== undefined
+      ? saved
+      : { ...(saved ?? defaultProfile()), language };
+  const readFailed = [foodState, mealState, profileState, dayState].some(
+    (state) => state?.failed,
+  );
+  const loaded = Boolean(foodState?.value && mealState?.value);
+  const savedLanguage =
+    saved?.createdAt !== undefined ? saved.language : undefined;
+
+  useEffect(() => {
+    if (savedLanguage) setLanguage(savedLanguage);
+  }, [savedLanguage, setLanguage]);
+
+  useEffect(() => {
+    const readLocation = () => {
+      const next = readRoute();
+      if (!next) return;
+      setRoute(next);
+      setSheet(undefined);
+    };
+    const readDate = () => setToday(localDate());
+    const readConnection = () => setOnline(navigator.onLine);
+    readLocation();
+    readDate();
+    readConnection();
+    const clock = window.setInterval(readDate, 30_000);
+    window.addEventListener("focus", readDate);
+    window.addEventListener("hashchange", readLocation);
+    window.addEventListener("online", readConnection);
+    window.addEventListener("offline", readConnection);
+    return () => {
+      window.clearInterval(clock);
+      window.removeEventListener("focus", readDate);
+      window.removeEventListener("hashchange", readLocation);
+      window.removeEventListener("online", readConnection);
+      window.removeEventListener("offline", readConnection);
+    };
+  }, []);
+
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const title = titleRef.current;
+    if (!title || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setScrolled(!entry.isIntersecting),
+      { rootMargin: "-44px 0px 0px 0px" },
+    );
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, []);
+
+  /** Writes queue offline; only a rejected write needs the banner. */
+  function write(promise: Promise<void>) {
+    promise.catch(() => setFailed(true));
+  }
+
+  function notify(message: string, undo?: () => Promise<void>) {
+    setNotice({
+      id: Date.now(),
+      message,
+      undo: undo && (() => write(undo())),
+    });
+  }
+
+  function selectDate(next: string) {
+    const hash = next === today ? "#diary" : `#diary/${next}`;
+    window.history.replaceState(null, "", hash);
+    setRoute({ ...route, date: next === today ? undefined : next });
+  }
+
+  function saveLogs(logs: Log[], previous?: Log) {
+    write(save(db, uid, "logs", logs));
+    setSheet(undefined);
+    const meal = labels.meals[logs[0].meal];
+    if (previous) {
+      notify(t("toastUpdated", { food: logName(logs[0]) }), () =>
+        save(db, uid, "logs", [previous]),
+      );
+      return;
+    }
+    const ids = logs.map((log) => log.id);
+    notify(
+      logs.length === 1
+        ? t("toastLogged", { food: logName(logs[0]), meal })
+        : t("toastLoggedCount", { count: String(logs.length), meal }),
+      () => remove(db, uid, "logs", ids),
+    );
+  }
+
+  function logName(log: Log) {
+    const food = foods.find((item) => item.id === log.foodId);
+    return food ? foodName(food) : log.name;
+  }
+
+  function deleteLog(log: Log) {
+    write(remove(db, uid, "logs", [log.id]));
+    setSheet(undefined);
+    notify(t("toastDeleted", { food: logName(log) }), () =>
+      save(db, uid, "logs", [log]),
+    );
+  }
+
+  /** Saves foods, and refreshes every recipe that uses a changed ingredient. */
+  function saveFoods(changed: Food[]) {
+    const all = [
+      ...foods.filter((food) => !changed.some((item) => item.id === food.id)),
+      ...changed,
+    ];
+    const ids = new Set(changed.map((food) => food.id));
+    const recipes = all
+      .filter(
+        (food) =>
+          food.type === "recipe" &&
+          !ids.has(food.id) &&
+          food.ingredients?.some((item) => ids.has(item.foodId)),
+      )
+      .map((recipe) => ({
+        ...recipe,
+        ...recipeValues(recipe.ingredients ?? [], all, recipe.yield),
+      }));
+    write(save(db, uid, "foods", [...changed, ...recipes]));
+  }
+
+  function archive(food: Food, archived: boolean) {
+    saveFoods([{ ...food, archived }]);
+    setSheet(undefined);
+    notify(
+      t(archived ? "toastRemoved" : "toastRestored", { name: foodName(food) }),
+      () => save(db, uid, "foods", [food]),
+    );
+  }
+
+  function updateProfile(next: Profile) {
+    write(saveProfile(db, uid, next));
+  }
+
+  function starterPack() {
+    addStarterPack(db, uid).then(
+      ({ added, skipped }) =>
+        notify(
+          t("starterDone", { added: String(added), skipped: String(skipped) }),
+        ),
+      () => notify(t("starterFailed")),
+    );
+  }
+
+  function openNew(kind: NewKind) {
+    setSheet({ kind });
+  }
+
+  const starter =
+    loaded && !foods.length ? (
+      <StarterPack card onConfirm={starterPack} />
+    ) : undefined;
+  const pageTitle = t(
+    route.tab === "diary"
+      ? "diary"
+      : route.tab === "settings"
+        ? "settingsTab"
+        : route.tab,
+  );
+  const banner: Message | undefined = readFailed
+    ? "readFailed"
+    : failed
+      ? "writeFailed"
+      : !online
+        ? "offlineBanner"
+        : undefined;
+
+  return (
+    <div className="app-frame">
+      <a className="skip-link" href="#main-content">
+        {t("skipToContent")}
+      </a>
+      <aside className="rail">
+        <Brand />
+        <nav aria-label={t("navigation")} data-active={route.tab}>
+          {tabs.map((name) => (
+            <a
+              key={name}
+              href={`#${name}`}
+              aria-current={route.tab === name ? "page" : undefined}
+              onClick={() => window.scrollTo(0, 0)}
+            >
+              <Icon name={name} />
+              <span>{t(name === "settings" ? "settingsTab" : name)}</span>
+            </a>
+          ))}
+        </nav>
+      </aside>
+      <div className="top-bar" data-scrolled={scrolled || undefined}>
+        <span aria-hidden="true">{pageTitle}</span>
+      </div>
+      <main
+        id="main-content"
+        className="main-content"
+        data-view={route.tab}
+        tabIndex={-1}
+      >
+        <header className="page-heading">
+          <div className="page-heading-copy">
+            <h1 ref={titleRef}>{pageTitle}</h1>
+          </div>
+          {route.tab === "foods" && (
+            <div className="page-tools actions">
+              <button
+                className="primary page-add"
+                type="button"
+                onClick={() => setSheet({ kind: "new" })}
+              >
+                <Icon name="plus" />
+                {t("newItem")}
+              </button>
+            </div>
+          )}
+        </header>
+        {banner && (
+          <div
+            className="callout status-banner"
+            data-tone={banner === "offlineBanner" ? undefined : "error"}
+            role={banner === "offlineBanner" ? undefined : "alert"}
+          >
+            <p>{t(banner)}</p>
+            {banner === "writeFailed" && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setFailed(false)}
+              >
+                {t("dismiss")}
+              </button>
+            )}
+            {banner === "readFailed" && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => window.location.reload()}
+              >
+                {t("reopen")}
+              </button>
+            )}
+          </div>
+        )}
+        {shell.replaced ? (
+          <div className="callout update-callout" data-tone="error">
+            <p role="alert">{t("updatedElsewhere")}</p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => window.location.reload()}
+            >
+              {t("reloadApp")}
+            </button>
+          </div>
+        ) : (
+          shell.update && (
+            <div className="callout update-callout">
+              <p>{t("updateReady")}</p>
+              <button
+                type="button"
+                className="secondary"
+                disabled={Boolean(sheet)}
+                onClick={shell.applyUpdate}
+              >
+                {t("updateNow")}
+              </button>
+            </div>
+          )
+        )}
+        {route.tab === "diary" && date && (
+          <Diary
+            date={date}
+            today={today}
+            logs={dayState?.value ?? []}
+            foods={foods}
+            profile={profile}
+            starter={starter}
+            onDate={selectDate}
+            onAdd={(meal: Meal) =>
+              setSheet({ kind: "log", draft: { date, meal } })
+            }
+            onEdit={(log) =>
+              setSheet({
+                kind: "log",
+                draft: { date: log.date, meal: log.meal, log },
+              })
+            }
+          />
+        )}
+        {route.tab === "menu" && (
+          <p className="callout">{t("menuRebuilding")}</p>
+        )}
+        {route.tab === "foods" && (
+          <Foods
+            segment={route.segment}
+            foods={foods}
+            savedMeals={savedMeals}
+            starter={starter}
+            onFood={(food) => setSheet({ kind: food.type, food })}
+            onMeal={(meal) => setSheet({ kind: "savedMeal", meal })}
+            onRestore={(food) => archive(food, false)}
+          />
+        )}
+        {route.tab === "settings" && (
+          <Settings
+            database={db}
+            user={user}
+            profile={profile}
+            offline={!online}
+            onProfile={updateProfile}
+            onStarterPack={starterPack}
+            onSignOut={onSignOut}
+          />
+        )}
+      </main>
+      {route.ticket && (
+        <MenuConsent
+          key={route.ticket}
+          user={user}
+          ticket={route.ticket}
+          onClose={() => {
+            window.location.hash = "menu";
+          }}
+        />
+      )}
+      {sheet?.kind === "log" && (
+        <LogSheet
+          draft={sheet.draft}
+          foods={foods}
+          savedMeals={savedMeals}
+          recentIds={recentFoodIds(recentState?.value ?? [])}
+          ai={ai}
+          offline={!online}
+          onSave={saveLogs}
+          onDelete={deleteLog}
+          onNewFood={(food) => saveFoods([food])}
+          onClose={() => setSheet(undefined)}
+        />
+      )}
+      {sheet?.kind === "new" && (
+        <NewSheet onChoose={openNew} onClose={() => setSheet(undefined)} />
+      )}
+      {sheet?.kind === "ingredient" && (
+        <Panel
+          title={sheet.food ? foodName(sheet.food) : t("newFood")}
+          onClose={() => setSheet(undefined)}
+        >
+          <IngredientForm
+            food={sheet.food}
+            ai={ai}
+            offline={!online}
+            onCancel={() => setSheet(undefined)}
+            onSave={(food) => {
+              saveFoods([food]);
+              setSheet(undefined);
+              if (route.tab === "foods") window.location.hash = "foods";
+            }}
+            remove={
+              sheet.food && (
+                <ArchiveButton food={sheet.food} onArchive={archive} />
+              )
+            }
+          />
+        </Panel>
+      )}
+      {sheet?.kind === "recipe" && (
+        <Panel
+          title={sheet.food ? foodName(sheet.food) : t("newRecipe")}
+          onClose={() => setSheet(undefined)}
+        >
+          <RecipeForm
+            food={sheet.food}
+            foods={foods}
+            ai={ai}
+            offline={!online}
+            onCancel={() => setSheet(undefined)}
+            onSave={(recipe, added) => {
+              write(save(db, uid, "foods", [...added, recipe]));
+              setSheet(undefined);
+              if (route.tab === "foods") window.location.hash = "foods/recipes";
+            }}
+            remove={
+              sheet.food && (
+                <ArchiveButton food={sheet.food} onArchive={archive} />
+              )
+            }
+          />
+        </Panel>
+      )}
+      {sheet?.kind === "savedMeal" && (
+        <Panel
+          title={sheet.meal ? foodName(sheet.meal) : t("newSavedMeal")}
+          onClose={() => setSheet(undefined)}
+        >
+          <MealForm
+            meal={sheet.meal}
+            foods={foods}
+            onCancel={() => setSheet(undefined)}
+            onSave={(meal) => {
+              write(save(db, uid, "savedMeals", [meal]));
+              setSheet(undefined);
+              if (route.tab === "foods") window.location.hash = "foods/meals";
+            }}
+            remove={
+              sheet.meal && (
+                <RemoveButton
+                  label="delete"
+                  prompt="deletePlanPrompt"
+                  onConfirm={() => {
+                    const meal = sheet.meal;
+                    if (!meal) return;
+                    write(remove(db, uid, "savedMeals", [meal.id]));
+                    setSheet(undefined);
+                    notify(t("toastRemoved", { name: foodName(meal) }), () =>
+                      save(db, uid, "savedMeals", [meal]),
+                    );
+                  }}
+                />
+              )
+            }
+          />
+        </Panel>
+      )}
+      <Toast notice={notice} onDone={dismissNotice} />
+    </div>
+  );
+}
+
+function ArchiveButton({
+  food,
+  onArchive,
+}: {
+  food: Food;
+  onArchive: (food: Food, archived: boolean) => void;
+}) {
+  return food.archived ? null : (
+    <RemoveButton
+      label="archiveFood"
+      prompt="archiveFoodPrompt"
+      onConfirm={() => onArchive(food, true)}
+    />
+  );
+}

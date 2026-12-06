@@ -2,12 +2,9 @@
 
 import {
   type Auth,
-  browserLocalPersistence,
-  browserSessionPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -18,21 +15,18 @@ import {
   clearIndexedDbPersistence,
   type Firestore,
   terminate,
+  waitForPendingWrites,
 } from "firebase/firestore";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { firebaseAuth, googleProvider, journalDatabase } from "@/data/firebase";
-import { preparationKey, probePersistentStorage } from "@/data/offline";
-import { clearWriteRecovery } from "@/data/write-recovery";
+import { appDatabase, firebaseAuth, googleProvider } from "@/data/firebase";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
-import { Journal } from "./journal";
+import { App } from "./app";
 import { LanguageSwitch } from "./language-switch";
 import { LegalLinks } from "./legal-page";
 import { InstallButton } from "./pwa";
 import { Brand, Icon } from "./ui";
-
-const trustKey = "sarhmat-trusted-account";
 
 function GoogleMark() {
   return (
@@ -61,8 +55,6 @@ export function Account() {
   const { t } = useLanguage();
   const [auth, setAuth] = useState<Auth>();
   const [user, setUser] = useState<User | null>();
-  const [trusted, setTrusted] = useState(false);
-  const [persistence, setPersistenceState] = useState(false);
   const [available, setAvailable] = useState<boolean>();
   const [database, setDatabase] = useState<Firestore>();
   const [closing, setClosing] = useState(false);
@@ -75,52 +67,29 @@ export function Account() {
     setAuth(service);
     return onAuthStateChanged(service, (account) => {
       if (interactive.current) return;
-      let persistent = false;
-      try {
-        persistent = Boolean(
-          account && localStorage.getItem(trustKey) === account.uid,
-        );
-      } catch {
-        /* Storage is unavailable. */
-      }
-      setTrusted(persistent);
       setUser(account);
     });
   }, []);
 
   useEffect(() => {
-    if (!user || !auth || closing) return;
-    let active = true;
-    void (trusted ? probePersistentStorage() : Promise.resolve(false)).then(
-      (persistent) => {
-        if (!active) return;
-        setPersistenceState(persistent);
-        setDatabase(journalDatabase(auth.app, persistent));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [auth, user, trusted, closing]);
+    if (user && auth && !closing) setDatabase(appDatabase(auth.app));
+  }, [auth, user, closing]);
 
+  // Wait for queued writes, then sign out and clear this device's copy.
   async function endSession() {
     if (!auth) return;
     setClosing(true);
     try {
+      if (database) await waitForPendingWrites(database);
       await signOut(auth);
     } catch (error) {
       setClosing(false);
       throw error;
     }
     try {
-      localStorage.removeItem(trustKey);
-      if (user) {
-        localStorage.removeItem(preparationKey(user.uid));
-        clearWriteRecovery(user.uid);
-      }
       if (database) {
         await terminate(database);
-        if (trusted) await clearIndexedDbPersistence(database);
+        await clearIndexedDbPersistence(database);
       }
     } catch {
       // A second tab may still have the cache open. Its auth listener also signs out.
@@ -154,12 +123,10 @@ export function Account() {
     );
   if (user && database)
     return (
-      <Journal
+      <App
         key={user.uid}
         database={database}
         user={user}
-        trusted={trusted}
-        persistent={persistence}
         onSignOut={endSession}
       />
     );
@@ -170,10 +137,7 @@ export function Account() {
         onWorking={(value) => {
           interactive.current = value;
         }}
-        onSignedIn={(account, trust) => {
-          setTrusted(trust);
-          setUser(account);
-        }}
+        onSignedIn={setUser}
       />
     </AccountFrame>
   );
@@ -207,14 +171,13 @@ function SignIn({
 }: {
   auth: Auth;
   onWorking: (value: boolean) => void;
-  onSignedIn: (account: User, trusted: boolean) => void;
+  onSignedIn: (account: User) => void;
 }) {
   const { t } = useLanguage();
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [trust, setTrust] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<Message>();
   const [reset, setReset] = useState(false);
@@ -232,19 +195,8 @@ function SignIn({
     onWorking(true);
     setError(undefined);
     try {
-      await setPersistence(
-        auth,
-        trust ? browserLocalPersistence : browserSessionPersistence,
-      );
       const credential = await signIn();
-      let enabled = trust;
-      try {
-        if (trust) localStorage.setItem(trustKey, credential.user.uid);
-        else localStorage.removeItem(trustKey);
-      } catch {
-        enabled = false;
-      }
-      onSignedIn(credential.user, enabled);
+      onSignedIn(credential.user);
     } catch (cause) {
       const code =
         typeof cause === "object" && cause !== null && "code" in cause
@@ -338,14 +290,6 @@ function SignIn({
           </button>
         </span>
       </div>
-      <label className="checkbox">
-        <span>{t("trustDevice")}</span>
-        <input
-          type="checkbox"
-          checked={trust}
-          onChange={(event) => setTrust(event.target.checked)}
-        />
-      </label>
       {!creating && (
         <button
           className="link-button"

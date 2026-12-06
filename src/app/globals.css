@@ -2724,7 +2724,7 @@ summary {
     width: auto;
     max-width: 30rem;
     margin: auto;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
     padding: 0.3rem;
     border-radius: 2.4rem;
@@ -2736,24 +2736,21 @@ summary {
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
   }
-  .rail nav[data-active="foods"] {
+  .rail nav[data-active="menu"] {
     --tab: 1;
   }
-  .rail nav[data-active="history"] {
+  .rail nav[data-active="foods"] {
     --tab: 2;
   }
-  .rail nav[data-active="week"] {
-    --tab: 3;
-  }
   .rail nav[data-active="settings"] {
-    --tab: 4;
+    --tab: 3;
   }
   .rail nav::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset: 0.3rem auto 0.3rem 0.3rem;
-    width: calc((100% - 0.6rem) / 5);
+    width: calc((100% - 0.6rem) / 4);
     border-radius: 2rem;
     background: var(--fill);
     transform: translateX(calc(100% * var(--tab)));
@@ -3311,4 +3308,126 @@ body:has(.subpage) {
   content: "";
   flex: 1;
   border-top: 1px solid var(--line);
+}
+
+/* ───────────────────────── Diary, sheets and banners ───────────────────────── */
+.diary-view {
+  max-width: 46rem;
+}
+.diary-view > * {
+  grid-area: auto;
+}
+.date-bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.date-label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.date-label small {
+  color: var(--secondary-text);
+  font-weight: 400;
+}
+.date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.day-totals {
+  display: grid;
+  gap: 0.9rem;
+}
+.progress-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+}
+.progress-row small {
+  color: var(--secondary-text);
+}
+.progress-row progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.55rem;
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--fill);
+  accent-color: var(--accent);
+}
+.progress-row progress::-webkit-progress-bar {
+  background: var(--fill);
+}
+.progress-row progress::-webkit-progress-value {
+  border-radius: 1rem;
+  background: var(--accent);
+}
+.progress-row progress::-moz-progress-bar {
+  border-radius: 1rem;
+  background: var(--accent);
+}
+.status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.starter-card {
+  justify-items: start;
+}
+.food-result-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.1rem;
+}
+.food-result-copy small {
+  color: var(--secondary-text);
+}
+.portion-row,
+.ingredient-row,
+.meal-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+.meal-row {
+  grid-template-columns: minmax(0, 1.4fr) minmax(4rem, 0.6fr) minmax(0, 1fr) auto;
+}
+.new-tag {
+  grid-column: 1 / -1;
+  color: var(--accent);
+  font-weight: 600;
+}
+.ai-recipe summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.log-food-heading {
+  justify-content: space-between;
+}
+@media (max-width: 520px) {
+  .meal-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .meal-row > :first-child {
+    grid-column: 1 / -1;
+  }
 }
