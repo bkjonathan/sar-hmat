@@ -243,8 +243,10 @@ if ! "$dry_run"; then
 fi
 
 step "Functions, Firestore rules and indexes"
+# --force: without a terminal, Firebase refuses to delete functions that are no
+# longer in the source or to deploy one with a retry policy (eraseDeletedAccount).
 # shellcheck disable=SC2086
-fb deploy --only functions:singapore,firestore:rules,firestore:indexes $flags
+fb deploy --only functions:singapore,firestore:rules,firestore:indexes --force $flags
 
 step "Hosting"
 # shellcheck disable=SC2086
