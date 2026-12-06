@@ -2,7 +2,8 @@
 
 import type { User } from "firebase/auth";
 import { type Firestore, waitForPendingWrites } from "firebase/firestore";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { callFunction } from "@/data/call-function";
 import { starterPackSize } from "@/data/repo";
 import type { Profile } from "@/domain/model";
 import { parseAmount } from "@/domain/nutrition";
@@ -157,6 +158,105 @@ function GoalForm({
   );
 }
 
+type ClientId = "chatgpt" | "claude";
+
+/** ChatGPT and Claude links to the weekly menu, with disconnect. */
+function ChatConnections({ offline }: { offline: boolean }) {
+  const { t } = useLanguage();
+  const [status, setStatus] = useState<Record<ClientId, boolean>>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry performs a fresh status request.
+  useEffect(() => {
+    if (offline) return;
+    let active = true;
+    callFunction<Record<string, never>, Record<ClientId, boolean>>(
+      "getMenuConnectionStatus",
+      {},
+      15000,
+    ).then(
+      (latest) => {
+        if (!active) return;
+        setStatus(latest);
+        setError(false);
+      },
+      () => {
+        if (active) setError(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [offline, attempt]);
+
+  async function disconnect(clientId: ClientId) {
+    setBusy(true);
+    try {
+      await callFunction("disconnectMenuClient", { clientId }, 15000);
+      setStatus((current) => current && { ...current, [clientId]: false });
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="list">
+      {offline && <p className="row muted">{t("connectionOffline")}</p>}
+      {!offline && !status && !error && (
+        <output className="row muted">{t("appLoading")}</output>
+      )}
+      {status &&
+        (["chatgpt", "claude"] as const).map((id) => {
+          const client = id === "chatgpt" ? "ChatGPT" : "Claude";
+          return status[id] ? (
+            <button
+              className="row row-button destructive"
+              key={id}
+              type="button"
+              disabled={busy || offline}
+              onClick={() => void disconnect(id)}
+            >
+              <span className="row-icon" data-tone="green">
+                <Icon name="link" />
+              </span>
+              <span className="row-label">
+                {t("menuDisconnect", { client })}
+              </span>
+            </button>
+          ) : (
+            <p className="row" key={id}>
+              <span className="row-icon" data-tone="gray">
+                <Icon name="link" />
+              </span>
+              <span className="row-label muted">
+                {t("menuDisconnected", { client })}
+              </span>
+            </p>
+          );
+        })}
+      {error && (
+        <div className="row">
+          <p role="alert" className="row-label error">
+            {t("connectionFailed")}
+          </p>
+          <button
+            className="secondary compact"
+            type="button"
+            disabled={offline || busy}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            {t("retry")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="group">
@@ -248,6 +348,9 @@ export function Settings({
       </Group>
       <Group title={t("aiSettings")}>
         <AiSettings database={database} uid={user.uid} offline={offline} />
+      </Group>
+      <Group title={t("menuConnectionsTitle")}>
+        <ChatConnections offline={offline} />
       </Group>
       <Group title={t("account")}>
         <div className="list">

@@ -24,12 +24,6 @@
       "fieldPath": "expiresAt",
       "ttl": true,
       "indexes": []
-    },
-    {
-      "collectionGroup": "receipts",
-      "fieldPath": "expiresAt",
-      "ttl": true,
-      "indexes": []
     }
   ]
 }

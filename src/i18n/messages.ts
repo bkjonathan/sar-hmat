@@ -63,18 +63,10 @@ export const messages = {
   newIngredientTag: { my: "အသစ်", en: "New" },
   logItems: { my: "{count} ခု ထည့်မယ်", en: "Log {count} items" },
   itemCount: { my: "{count} ခု", en: "{count} items" },
-  menuRebuilding: {
-    my: "စားစဉ်ကို ပြန်တည်ဆောက်နေပါတယ်။ မကြာခင် ပြန်ရပါမယ်။",
-    en: "The weekly menu is being rebuilt and will be back shortly.",
-  },
   carbs: { my: "ကာဗိုဟိုက်ဒရိတ်", en: "Carbs" },
   fat: { my: "အဆီ", en: "Fat" },
   fiber: { my: "အမျှင်ဓာတ်", en: "Fiber" },
-  missingTemplate: { my: "မူရင်းအစားအစာကို ဖျက်ထားသည်", en: "Template removed" },
-  missingIngredient: {
-    my: "ပါဝင်ပစ္စည်း သို့မဟုတ် ပမာဏ ပြောင်းထားသည်။ ချက်နည်းတွင် ပြင်ပေးပါ။",
-    en: "An ingredient or its portion is unavailable. Edit the recipe to update it.",
-  },
+  missingTemplate: { my: "မူရင်းအစားအစာကို ဖျက်ထားသည်", en: "No longer in Foods" },
   plannedWeek: { my: "တစ်ပတ်စာ စားစဉ်စုစုပေါင်း", en: "Planned week total" },
   menuPlannedCount: {
     my: "စားစဉ် {total} ခုထဲက {count} ခု စီစဉ်ပြီး",
@@ -105,12 +97,7 @@ export const messages = {
   },
   plannedDay: { my: "တစ်နေ့တာ စားစဉ်စုစုပေါင်း", en: "Planned day total" },
   dailyGoalBasis: { my: "တစ်နေ့တာ ပန်းတိုင်နှင့် နှိုင်းယှဉ်ထားသည်", en: "of daily goal" },
-  setMenuZone: {
-    my: "ဆက်တင်များထဲမှာ စားစဉ်အတွက် စံတော်ချိန် သတ်မှတ်ပါ",
-    en: "Set your planning time zone in Settings",
-  },
   hideBreakfast: { my: "မနက်စာ အကွက်ကို ဖျောက်ထားမယ်", en: "Hide breakfast slots" },
-  menuSettings: { my: "စားစဉ် ဆက်တင်များ", en: "Menu settings" },
   planLimit: {
     my: "အများဆုံး {count} မျိုး ထည့်လို့ရပါတယ်။",
     en: "You can add up to {count} items.",
@@ -144,8 +131,8 @@ export const messages = {
   },
   menuReadPermission: { my: "စားစဉ်ကို ကြည့်ရန်", en: "Read weekly menus" },
   menuTemplatePermission: {
-    my: "သိမ်းထားတဲ့ အတွဲနဲ့ ချက်နည်းတွေကို ကြည့်ရန်",
-    en: "Read saved meals and recipes",
+    my: "အစားအစာ၊ ချက်နည်းနဲ့ သိမ်းထားတဲ့ အတွဲတွေကို ကြည့်ရန်",
+    en: "Read foods, recipes and saved meals",
   },
   menuWritePermission: {
     my: "စားစဉ်ကို ပြင်ဆင်သိမ်းဆည်းရန်",
@@ -220,22 +207,6 @@ export const messages = {
   menuSwap: { my: "နေရာလဲမယ်", en: "Swap with" },
   menuLog: { my: "စားပြီးတာ မှတ်မယ်", en: "Log this meal" },
   menuLoading: { my: "စားစဉ် ဖွင့်နေပါတယ်…", en: "Loading menu…" },
-  menuOffline: {
-    my: "သိမ်းထားတဲ့ စားစဉ်ပါ။ ပြင်ဖို့ အင်တာနက် ချိတ်ပါ။",
-    en: "Showing the cached menu. Connect to edit.",
-  },
-  menuUnknown: {
-    my: "စားစဉ်ကို ဖွင့်ဖို့ အင်တာနက် ချိတ်ပါ။",
-    en: "Connect to load this menu.",
-  },
-  menuFailed: {
-    my: "စားစဉ် မသိမ်းနိုင်ပါ။ ရွေးထားတာတွေ စစ်ပြီး ပြန်ကြိုးစားပါ။",
-    en: "Couldn’t save. Check your selection and try again.",
-  },
-  menuStale: {
-    my: "စားစဉ် ပြောင်းသွားပါပြီ။ ပြန်ကြည့်ပြီး ပြင်ပါ။",
-    en: "The menu changed. Close this edit and review the latest week.",
-  },
   today: { my: "ယနေ့", en: "Today" },
   foods: { my: "အစားအစာ", en: "Foods" },
   historyTrends: { my: "စားသောက်မှတ်တမ်း အနှစ်ချုပ်", en: "Nutrition trends" },
@@ -902,10 +873,6 @@ export const messages = {
   menuFull: {
     my: "တစ်ကြိမ်စာမှာ အများဆုံး {count} မျိုးပဲ ထည့်လို့ရပါတယ်။ ထပ်ထည့်ချင်ရင် တစ်ခုခု ဖယ်ပါ သို့မဟုတ် အားလုံး အစားထိုးပါ။",
     en: "A meal holds up to {count} items. Remove one or replace the whole meal.",
-  },
-  menuZoneSaving: {
-    my: "သင့်အချိန်ဇုန်ကို သတ်မှတ်နေပါတယ်…",
-    en: "Setting your time zone…",
   },
 } satisfies Record<string, Record<Language, string>>;
 

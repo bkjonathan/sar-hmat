@@ -22,7 +22,19 @@ import { useLanguage } from "@/i18n/language";
 import { type AiState, IngredientForm } from "./food-forms";
 import { Icon, type IconName, Nutrition, Panel, Select } from "./ui";
 
-export type LogDraft = { date: string; meal: Meal; log?: Log; food?: Food };
+export type LogDraft = {
+  date: string;
+  meal: Meal;
+  /** The entry being edited. */
+  log?: Log;
+  /** Start with this food, in this amount when given. */
+  food?: Food;
+  portion?: { amount: number; unit: Unit };
+  /** Start with this saved meal. */
+  savedMeal?: SavedMeal;
+  /** Start the search with this text, such as a planned dish's name. */
+  query?: string;
+};
 
 type Step =
   | { kind: "pick" }
@@ -60,11 +72,15 @@ export function LogSheet({
     draft.food ??
     (previous && foods.find((item) => item.id === previous.foodId));
   const [step, setStep] = useState<Step>(
-    previous || start ? { kind: "food", food: start } : { kind: "pick" },
+    previous || start
+      ? { kind: "food", food: start }
+      : draft.savedMeal
+        ? { kind: "saved", saved: draft.savedMeal }
+        : { kind: "pick" },
   );
   const [meal, setMeal] = useState(draft.meal);
-  const [query, setQuery] = useState("");
-  const first = previous ?? (start && defaultPortion(start));
+  const [query, setQuery] = useState(draft.query ?? "");
+  const first = previous ?? draft.portion ?? (start && defaultPortion(start));
   const [amount, setAmount] = useState(first ? String(first.amount) : "");
   const [unit, setUnit] = useState<Unit>(first?.unit ?? "g");
   const [tried, setTried] = useState(false);

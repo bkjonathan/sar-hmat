@@ -26,7 +26,6 @@ import {
 } from "./menu-oauth.js";
 import { recipeNutrition } from "./recipe-nutrition.js";
 import { usdaResults } from "./usda.js";
-import { setMenuZone, updateMenu } from "./weekly-menu.js";
 
 setGlobalOptions({ region: "asia-southeast1" });
 
@@ -313,9 +312,6 @@ export const eraseJournalAccount = onDocumentCreated(
   { document: "accountDeletions/{uid}", retry: true, timeoutSeconds: 540 },
   (event) => eraseAccount(event.params.uid),
 );
-
-export const updateWeekMenu = accountCallable(updateMenu);
-export const setPlanningZone = accountCallable(setMenuZone);
 
 export const disconnectMenuClient = accountCallable((uid, input) =>
   disconnectMenu(uid, input?.clientId),

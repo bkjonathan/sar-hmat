@@ -9,16 +9,27 @@ import {
   remove,
   save,
   saveProfile,
+  saveWeek,
   watchList,
   watchLogs,
   watchProfile,
+  watchWeek,
 } from "@/data/repo";
-import { addDays, localDate } from "@/domain/dates";
+import { addDays, localDate, weekOf } from "@/domain/dates";
 import { recentFoodIds } from "@/domain/diary";
-import type { Food, Log, Meal, Profile, SavedMeal } from "@/domain/model";
+import type {
+  Food,
+  Log,
+  Meal,
+  MenuItem,
+  Profile,
+  SavedMeal,
+  Week,
+} from "@/domain/model";
 import { recipeValues } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
+import { applyChange } from "../../functions/menu-week.js";
 import { useAiStatus } from "./ai-settings";
 import { Diary } from "./diary";
 import {
@@ -34,6 +45,7 @@ import { usePwa } from "./pwa";
 import { Settings, StarterPack } from "./settings";
 import { type Notice, Toast } from "./toast";
 import { Brand, Icon, Panel } from "./ui";
+import { type MenuChange, WeeklyMenu } from "./weekly-menu";
 
 const tabs = ["diary", "menu", "foods", "settings"] as const;
 type Tab = (typeof tabs)[number];
@@ -105,6 +117,8 @@ export function App({
   const { shell } = usePwa();
   const ai = useAiStatus(db, uid);
   const date = route.date ?? today;
+  const [menuWeek, setMenuWeek] = useState<string>();
+  const weekStart = menuWeek ?? (today && weekOf(today));
 
   const foodState = useLive<Food[]>(`foods/${uid}`, (ok, fail) =>
     watchList(db, uid, "foods", ok, fail),
@@ -118,6 +132,9 @@ export function App({
   const dayState = useLive<Log[]>(`day/${uid}/${date}`, (ok, fail) =>
     date ? watchLogs(db, uid, date, date, ok, fail) : () => {},
   );
+  const weekState = useLive<Week>(`week/${uid}/${weekStart}`, (ok, fail) =>
+    weekStart ? watchWeek(db, uid, weekStart, ok, fail) : () => {},
+  );
   const recentFrom = today && addDays(today, -30);
   const recentState = useLive<Log[]>(`recent/${uid}/${today}`, (ok, fail) =>
     today ? watchLogs(db, uid, recentFrom, today, ok, fail) : () => {},
@@ -130,9 +147,13 @@ export function App({
     saved && saved.createdAt !== undefined
       ? saved
       : { ...(saved ?? defaultProfile()), language };
-  const readFailed = [foodState, mealState, profileState, dayState].some(
-    (state) => state?.failed,
-  );
+  const readFailed = [
+    foodState,
+    mealState,
+    profileState,
+    dayState,
+    weekState,
+  ].some((state) => state?.failed);
   const loaded = Boolean(foodState?.value && mealState?.value);
   const savedLanguage =
     saved?.createdAt !== undefined ? saved.language : undefined;
@@ -259,6 +280,37 @@ export function App({
       t(archived ? "toastRemoved" : "toastRestored", { name: foodName(food) }),
       () => save(db, uid, "foods", [food]),
     );
+  }
+
+  function changeMenu(change: MenuChange) {
+    const week = weekState?.value;
+    if (!week) return;
+    // Every day it writes holds all four meals.
+    const days = applyChange(week.days, change) as Week["days"];
+    write(saveWeek(db, uid, { ...week, days }));
+  }
+
+  /** Opens the log sheet with what was planned. */
+  function logPlanned(day: string, meal: Meal, item: MenuItem) {
+    const draft = { date: day, meal };
+    const food =
+      item.kind === "food" && foods.find((each) => each.id === item.foodId);
+    const saved =
+      item.kind === "savedMeal" &&
+      savedMeals.find((each) => each.id === item.mealId);
+    setSheet({
+      kind: "log",
+      draft:
+        food && item.kind === "food"
+          ? {
+              ...draft,
+              food,
+              portion: { amount: item.amount, unit: item.unit },
+            }
+          : saved
+            ? { ...draft, savedMeal: saved }
+            : { ...draft, query: item.kind === "dish" ? item.name : "" },
+    });
   }
 
   function updateProfile(next: Profile) {
@@ -418,8 +470,19 @@ export function App({
             }
           />
         )}
-        {route.tab === "menu" && (
-          <p className="callout">{t("menuRebuilding")}</p>
+        {route.tab === "menu" && weekStart && (
+          <WeeklyMenu
+            key={weekStart}
+            start={weekStart}
+            today={today}
+            week={weekState?.value}
+            foods={foods}
+            savedMeals={savedMeals}
+            profile={profile}
+            onWeek={setMenuWeek}
+            onChange={changeMenu}
+            onLog={logPlanned}
+          />
         )}
         {route.tab === "foods" && (
           <Foods

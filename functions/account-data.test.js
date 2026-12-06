@@ -6,7 +6,7 @@ import {
   exportAccountPage,
   requestAccountDeletion,
 } from "./account-data.js";
-import { accountRef, deletionRef, setMenuZone } from "./weekly-menu.js";
+import { accountRef, deletionRef, updateMenu } from "./weekly-menu.js";
 
 test(
   "account export reads all pages and deletion erases only the confirmed user and their tokens",
@@ -77,9 +77,15 @@ test(
       uid: owner.id,
       token: { auth_time: Math.floor(Date.now() / 1000) },
     });
-    await assert.rejects(setMenuZone(owner.id, { timeZone: "Asia/Bangkok" }), {
-      code: "failed-precondition",
-    });
+    const clear = { date: "2026-11-30", meal: "lunch", op: "clear" };
+    await assert.rejects(
+      updateMenu(owner.id, {
+        weekStart: "2026-11-30",
+        expectedRevision: 0,
+        changes: [clear],
+      }),
+      { code: "failed-precondition" },
+    );
     await eraseAccount(owner.id);
     await eraseAccount(owner.id);
     for (const ref of [token, grant, nested, plan, diary.doc("001")])

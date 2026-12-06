@@ -7,7 +7,7 @@ import {
   disconnectMenu,
   menuConnectionStatus,
 } from "./menu-oauth.js";
-import { accountRef, setMenuZone } from "./weekly-menu.js";
+import { accountRef } from "./weekly-menu.js";
 
 test(
   "OAuth discovery, Firebase consent, PKCE, scoped HTTP tools and disconnect",
@@ -45,7 +45,7 @@ test(
     );
     assert.equal(accountResponse.status, 200);
     const { idToken, localId } = await accountResponse.json();
-    await setMenuZone(localId, { timeZone: "Asia/Bangkok" });
+    await accountRef(localId).set({ timeZone: "Asia/Bangkok" });
     const metadata = await (
       await fetch(`${base}/.well-known/oauth-protected-resource/mcp`)
     ).json();
@@ -173,7 +173,6 @@ test(
       arguments: {
         weekStart,
         expectedRevision: 0,
-        requestId: crypto.randomUUID(),
         changes: [
           {
             op: "set",
@@ -191,7 +190,7 @@ test(
           name: "get_week_menu",
           arguments: { weekStart },
         })
-      ).structuredContent.slots[`${weekStart}_lunch`][0].name,
+      ).structuredContent.days[weekStart].lunch[0].name,
       "မုန့်ဟင်းခါး",
     );
     const owner = accountRef(localId);

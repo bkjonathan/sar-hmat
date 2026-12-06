@@ -1,7 +1,7 @@
 // Calendar dates are local "YYYY-MM-DD" strings.
-import { addDays } from "../../functions/menu-calendar.js";
+import { addDays, weekOf } from "../../functions/menu-calendar.js";
 
-export { addDays };
+export { addDays, weekOf };
 
 export function localDate(date = new Date()): string {
   return [
