@@ -1,3 +1,5 @@
+import type * as model from "./model.ts";
+
 export const units = [
   "g",
   "kg",
@@ -232,4 +234,131 @@ export function displayNumber(
         minimumFractionDigits: precision,
         maximumFractionDigits: precision,
       }).format(value);
+}
+
+// Food math for the stored food documents in model.ts.
+
+const metricSizes: Partial<Record<Unit, number>> = {
+  g: 1,
+  kg: 1000,
+  ml: 1,
+  l: 1000,
+};
+
+/** A food is measured in ml when its nutrients are per ml, otherwise in grams. */
+export function metricUnit(food: model.Food): "g" | "ml" {
+  return food.per.unit === "ml" ? "ml" : "g";
+}
+
+/** Grams (or ml) in one unit of the food, or null when the unit does not convert. */
+function unitSize(food: model.Food, unit: Unit): number | null {
+  const metric = metricSizes[unit];
+  if (metric !== undefined)
+    return (unit === "g" || unit === "kg") === (metricUnit(food) === "g")
+      ? metric
+      : null;
+  const portion = food.portions[unit];
+  return portion !== undefined && positive(portion) ? portion : null;
+}
+
+/** Grams (or ml) in an amount of the food, or null when it cannot be known. */
+export function gramsFor(
+  food: model.Food,
+  amount: number,
+  unit: Unit,
+): number | null {
+  const size = unitSize(food, unit);
+  return size === null || !positive(amount) ? null : amount * size;
+}
+
+export function nutrientsFor(
+  food: model.Food,
+  amount: number,
+  unit: Unit,
+): model.Nutrients | null {
+  if (!positive(amount) || !positive(food.per.amount)) return null;
+  let factor = amount / food.per.amount;
+  if (unit !== food.per.unit) {
+    const from = unitSize(food, unit);
+    const to = unitSize(food, food.per.unit);
+    if (from === null || to === null) return null;
+    factor = (amount * from) / (food.per.amount * to);
+  }
+  return roundAll(food.nutrients, factor);
+}
+
+/** The units an amount of this food can be entered in. */
+export function unitsFor(food: model.Food): Unit[] {
+  return units.filter((unit) => nutrientsFor(food, 1, unit) !== null);
+}
+
+function roundAll(values: model.Nutrients, scale = 1): model.Nutrients {
+  const result = { ...values };
+  for (const key of nutrientKeys) {
+    const value = values[key];
+    result[key] = value === null ? null : Number((value * scale).toFixed(3));
+  }
+  return result;
+}
+
+/** Sums nutrients. Any unknown value makes that nutrient's total unknown. */
+export function sumNutrients(
+  items: readonly model.Nutrients[],
+): model.Nutrients {
+  const total: model.Nutrients = {
+    kcal: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    fiber: 0,
+  };
+  for (const item of items)
+    for (const key of nutrientKeys) {
+      const value = item[key];
+      const sum = total[key];
+      total[key] = sum === null || value === null ? null : sum + value;
+    }
+  return roundAll(total);
+}
+
+/**
+ * The basis, nutrients and portions of a recipe made from these ingredients.
+ * With a cooked weight the nutrients are per batch weight; with only servings
+ * they are per batch of servings; with neither, per raw ingredient weight.
+ */
+export function recipeValues(
+  ingredients: readonly model.Ingredient[],
+  foods: readonly model.Food[],
+  made: NonNullable<model.Food["yield"]> = {},
+): Pick<model.Food, "per" | "nutrients" | "portions"> {
+  const nutrients = sumNutrients(
+    ingredients.map(({ foodId, grams }) => {
+      const food = foods.find((item) => item.id === foodId);
+      return (
+        (food && nutrientsFor(food, grams, metricUnit(food))) ?? {
+          kcal: null,
+          protein: null,
+          carbs: null,
+          fat: null,
+          fiber: null,
+        }
+      );
+    }),
+  );
+  const { grams, servings } = made;
+  if (grams && positive(grams))
+    return {
+      per: { amount: grams, unit: "g" },
+      nutrients,
+      portions:
+        servings && positive(servings) ? { serving: grams / servings } : {},
+    };
+  if (servings && positive(servings))
+    return {
+      per: { amount: servings, unit: "serving" },
+      nutrients,
+      portions: {},
+    };
+  const raw = ingredients.reduce((sum, item) => sum + item.grams, 0);
+  return { per: { amount: raw, unit: "g" }, nutrients, portions: {} };
 }

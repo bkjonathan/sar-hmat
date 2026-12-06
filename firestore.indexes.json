@@ -2,24 +2,6 @@
   "indexes": [],
   "fieldOverrides": [
     {
-      "collectionGroup": "journal",
-      "fieldPath": "expireAt",
-      "ttl": true,
-      "indexes": []
-    },
-    {
-      "collectionGroup": "entries",
-      "fieldPath": "expireAt",
-      "ttl": true,
-      "indexes": []
-    },
-    {
-      "collectionGroup": "journalReceipts",
-      "fieldPath": "expireAt",
-      "ttl": true,
-      "indexes": []
-    },
-    {
       "collectionGroup": "accountDeletions",
       "fieldPath": "expireAt",
       "ttl": true,
