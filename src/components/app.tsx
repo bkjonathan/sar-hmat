@@ -15,8 +15,8 @@ import {
   watchProfile,
   watchWeek,
 } from "@/data/repo";
-import { addDays, localDate, weekOf } from "@/domain/dates";
-import { recentFoodIds } from "@/domain/diary";
+import { addDays, diaryDateLabel, localDate, weekOf } from "@/domain/dates";
+import { recentFoodIds, repeatLogs } from "@/domain/diary";
 import type {
   Food,
   Log,
@@ -31,7 +31,7 @@ import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { applyChange } from "../../functions/menu-week.js";
 import { useAiStatus } from "./ai-settings";
-import { Diary } from "./diary";
+import { DayPicker, Diary, GoalSetup, Totals } from "./diary";
 import {
   IngredientForm,
   MealForm,
@@ -39,6 +39,7 @@ import {
   RemoveButton,
 } from "./food-forms";
 import { Foods, type NewKind, NewSheet, type Segment, segments } from "./foods";
+import { Trends } from "./history";
 import { type LogDraft, LogSheet } from "./log-sheet";
 import { MenuConsent } from "./menu-consent";
 import { usePwa } from "./pwa";
@@ -47,7 +48,7 @@ import { type Notice, Toast } from "./toast";
 import { Brand, Icon, Panel } from "./ui";
 import { type MenuChange, WeeklyMenu } from "./weekly-menu";
 
-const tabs = ["diary", "menu", "foods", "settings"] as const;
+const tabs = ["today", "foods", "history", "menu", "settings"] as const;
 type Tab = (typeof tabs)[number];
 type Route = { tab: Tab; date?: string; segment: Segment; ticket?: string };
 type Sheet =
@@ -68,7 +69,21 @@ function readRoute(): Route | null {
   if (name === "foods") return { tab: "foods", segment };
   if (name === "menu" || name === "week") return { tab: "menu", segment };
   if (name === "settings") return { tab: "settings", segment };
-  return { tab: "diary", segment, date: isDate(detail) ? detail : undefined };
+  if ((name === "history" || name === "diary") && isDate(detail))
+    return { tab: "history", segment, date: detail };
+  if (name === "history") return { tab: "history", segment };
+  return { tab: "today", segment };
+}
+
+const goalSkipKey = "sarhmat-goal-setup-skipped";
+
+/** The meal a new entry starts in, from the time of day. */
+function mealNow(hideBreakfast: boolean): Meal {
+  const hour = new Date().getHours();
+  if (hour < 11 && !hideBreakfast) return "breakfast";
+  if (hour < 16) return "lunch";
+  if (hour < 21) return "dinner";
+  return "snack";
 }
 
 /** A live Firestore value. `key` names everything `start` reads. */
@@ -105,9 +120,10 @@ export function App({
   const uid = user.uid;
   const { foodName, labels, language, setLanguage, t } = useLanguage();
   const [route, setRoute] = useState<Route>({
-    tab: "diary",
+    tab: "today",
     segment: "ingredients",
   });
+  const [goalSkipped, setGoalSkipped] = useState(false);
   const [today, setToday] = useState("");
   const [online, setOnline] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -116,7 +132,11 @@ export function App({
   const dismissNotice = useCallback(() => setNotice(undefined), []);
   const { shell } = usePwa();
   const ai = useAiStatus(db, uid);
-  const date = route.date ?? today;
+  // History shows the chosen day (yesterday by default); Today shows today.
+  const date =
+    route.tab === "history"
+      ? (route.date ?? (today && addDays(today, -1)))
+      : today;
   const [menuWeek, setMenuWeek] = useState<string>();
   const weekStart = menuWeek ?? (today && weekOf(today));
 
@@ -126,22 +146,24 @@ export function App({
   const mealState = useLive<SavedMeal[]>(`meals/${uid}`, (ok, fail) =>
     watchList(db, uid, "savedMeals", ok, fail),
   );
-  const profileState = useLive<Profile>(`profile/${uid}`, (ok, fail) =>
-    watchProfile(db, uid, ok, fail),
+  const profileState = useLive<{ profile: Profile; isNew: boolean }>(
+    `profile/${uid}`,
+    (ok, fail) =>
+      watchProfile(db, uid, (profile, isNew) => ok({ profile, isNew }), fail),
   );
-  const dayState = useLive<Log[]>(`day/${uid}/${date}`, (ok, fail) =>
-    date ? watchLogs(db, uid, date, date, ok, fail) : () => {},
+  // The shown day and the 30 days before it: trends, repeats and recents.
+  const windowStart = date && addDays(date, -30);
+  const windowState = useLive<Log[]>(`logs/${uid}/${date}`, (ok, fail) =>
+    date ? watchLogs(db, uid, windowStart, date, ok, fail) : () => {},
   );
   const weekState = useLive<Week>(`week/${uid}/${weekStart}`, (ok, fail) =>
     weekStart ? watchWeek(db, uid, weekStart, ok, fail) : () => {},
   );
-  const recentFrom = today && addDays(today, -30);
-  const recentState = useLive<Log[]>(`recent/${uid}/${today}`, (ok, fail) =>
-    today ? watchLogs(db, uid, recentFrom, today, ok, fail) : () => {},
-  );
   const foods = foodState?.value ?? [];
   const savedMeals = mealState?.value ?? [];
-  const saved = profileState?.value;
+  const saved = profileState?.value?.profile;
+  const windowLogs = windowState?.value ?? [];
+  const dayLogs = windowLogs.filter((log) => log.date === date);
   // Until the profile is first saved, keep the language chosen at sign-in.
   const profile: Profile =
     saved && saved.createdAt !== undefined
@@ -151,7 +173,7 @@ export function App({
     foodState,
     mealState,
     profileState,
-    dayState,
+    windowState,
     weekState,
   ].some((state) => state?.failed);
   const loaded = Boolean(foodState?.value && mealState?.value);
@@ -161,6 +183,26 @@ export function App({
   useEffect(() => {
     if (savedLanguage) setLanguage(savedLanguage);
   }, [savedLanguage, setLanguage]);
+
+  useEffect(() => {
+    setGoalSkipped(localStorage.getItem(goalSkipKey) === "yes");
+  }, []);
+
+  // A new account gets its profile and the starter foods, so no screen
+  // starts empty. Running the pack again never duplicates anything.
+  const isNew = profileState?.value?.isNew === true;
+  const seeded = useRef(false);
+  const [seeding, setSeeding] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per new account.
+  useEffect(() => {
+    if (!isNew || seeded.current) return;
+    seeded.current = true;
+    setSeeding(true);
+    write(saveProfile(db, uid, { ...defaultProfile(), language }));
+    addStarterPack(db, uid)
+      .catch(() => setFailed(true))
+      .finally(() => setSeeding(false));
+  }, [isNew]);
 
   useEffect(() => {
     const readLocation = () => {
@@ -215,9 +257,27 @@ export function App({
   }
 
   function selectDate(next: string) {
-    const hash = next === today ? "#diary" : `#diary/${next}`;
-    window.history.replaceState(null, "", hash);
-    setRoute({ ...route, date: next === today ? undefined : next });
+    window.history.replaceState(null, "", `#history/${next}`);
+    setRoute({ ...route, tab: "history", date: next });
+  }
+
+  function repeatMeal(meal: Meal, source: Log[]) {
+    const copies = repeatLogs(source, date);
+    if (!copies.length) return;
+    write(save(db, uid, "logs", copies));
+    notify(
+      t("toastLoggedCount", {
+        count: String(copies.length),
+        meal: labels.meals[meal],
+      }),
+      () =>
+        remove(
+          db,
+          uid,
+          "logs",
+          copies.map((log) => log.id),
+        ),
+    );
   }
 
   function saveLogs(logs: Log[], previous?: Log) {
@@ -332,16 +392,11 @@ export function App({
   }
 
   const starter =
-    loaded && !foods.length ? (
+    loaded && !foods.length && !isNew && !seeding ? (
       <StarterPack card onConfirm={starterPack} />
     ) : undefined;
-  const pageTitle = t(
-    route.tab === "diary"
-      ? "diary"
-      : route.tab === "settings"
-        ? "settingsTab"
-        : route.tab,
-  );
+  const pageTitle = t(route.tab === "settings" ? "settingsTab" : route.tab);
+  const dayView = route.tab === "today" || route.tab === "history";
   const banner: Message | undefined = readFailed
     ? "readFailed"
     : failed
@@ -382,18 +437,48 @@ export function App({
       >
         <header className="page-heading">
           <div className="page-heading-copy">
+            {dayView && date && (
+              <p className="page-date">{diaryDateLabel(date, language)}</p>
+            )}
             <h1 ref={titleRef}>{pageTitle}</h1>
           </div>
-          {route.tab === "foods" && (
+          {(dayView || route.tab === "foods") && (
             <div className="page-tools actions">
-              <button
-                className="primary page-add"
-                type="button"
-                onClick={() => setSheet({ kind: "new" })}
-              >
-                <Icon name="plus" />
-                {t("newItem")}
-              </button>
+              {dayView && (
+                <button
+                  className="primary page-add"
+                  type="button"
+                  disabled={!date}
+                  onClick={() =>
+                    setSheet({
+                      kind: "log",
+                      draft: { date, meal: mealNow(profile.hideBreakfast) },
+                    })
+                  }
+                >
+                  <Icon name="plus" />
+                  {t("logFood")}
+                </button>
+              )}
+              {route.tab !== "history" && (
+                <button
+                  className={
+                    route.tab === "foods"
+                      ? "primary page-add"
+                      : "secondary tool"
+                  }
+                  type="button"
+                  title={t("createNew")}
+                  onClick={() => setSheet({ kind: "new" })}
+                >
+                  <Icon name={route.tab === "foods" ? "plus" : "create"} />
+                  <span
+                    className={route.tab === "foods" ? undefined : "tool-label"}
+                  >
+                    {t("newItem")}
+                  </span>
+                </button>
+              )}
             </div>
           )}
         </header>
@@ -450,25 +535,55 @@ export function App({
             </div>
           )
         )}
-        {route.tab === "diary" && date && (
-          <Diary
-            date={date}
-            today={today}
-            logs={dayState?.value ?? []}
-            foods={foods}
-            profile={profile}
-            starter={starter}
-            onDate={selectDate}
-            onAdd={(meal: Meal) =>
-              setSheet({ kind: "log", draft: { date, meal } })
-            }
-            onEdit={(log) =>
-              setSheet({
-                kind: "log",
-                draft: { date: log.date, meal: log.meal, log },
-              })
-            }
-          />
+        {route.tab === "history" && date && (
+          <>
+            <DayPicker date={date} today={today} onDate={selectDate} />
+            {windowState?.value && (
+              <Trends
+                logs={windowLogs}
+                goals={profile.goals}
+                date={date}
+                onDate={selectDate}
+              />
+            )}
+          </>
+        )}
+        {route.tab === "today" &&
+          profileState?.value &&
+          !profileState.value.isNew &&
+          profile.goals.protein === null &&
+          profile.goals.kcal === null &&
+          !goalSkipped && (
+            <GoalSetup
+              onSave={(goals) => updateProfile({ ...profile, goals })}
+              onSkip={() => {
+                localStorage.setItem(goalSkipKey, "yes");
+                setGoalSkipped(true);
+              }}
+            />
+          )}
+        {dayView && starter}
+        {dayView && date && (
+          <div className="today-grid">
+            <Totals logs={dayLogs} goals={profile.goals} />
+            <Diary
+              date={date}
+              logs={dayLogs}
+              earlier={windowLogs}
+              foods={foods}
+              hideBreakfast={profile.hideBreakfast}
+              onAdd={(meal: Meal) =>
+                setSheet({ kind: "log", draft: { date, meal } })
+              }
+              onEdit={(log) =>
+                setSheet({
+                  kind: "log",
+                  draft: { date: log.date, meal: log.meal, log },
+                })
+              }
+              onRepeat={repeatMeal}
+            />
+          </div>
         )}
         {route.tab === "menu" && weekStart && (
           <WeeklyMenu
@@ -522,7 +637,7 @@ export function App({
           draft={sheet.draft}
           foods={foods}
           savedMeals={savedMeals}
-          recentIds={recentFoodIds(recentState?.value ?? [])}
+          recentIds={recentFoodIds(windowLogs)}
           ai={ai}
           offline={!online}
           onSave={saveLogs}

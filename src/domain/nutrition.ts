@@ -63,11 +63,14 @@ export function parseAmount(input: string, allowZero = false): number | null {
     : null;
 }
 
-/** A whole number for display, or a dash when the value is unknown. */
-export function displayNumber(value: number | null): string {
+/** A number for display (whole by default), or a dash when it is unknown. */
+export function displayNumber(value: number | null, digits = 0): string {
   return value === null
     ? "—"
-    : new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(value);
+    : new Intl.NumberFormat("en", {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(value);
 }
 
 const metricSizes: Partial<Record<Unit, number>> = {

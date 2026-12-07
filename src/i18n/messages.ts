@@ -17,6 +17,56 @@ export const appMetadata = {
 } satisfies Record<Language, Record<string, string>>;
 
 export const messages = {
+  proteinGoal: { my: "ပရိုတင်း ပန်းတိုင်", en: "Protein goal" },
+  noProteinGoal: {
+    my: "ပရိုတင်း ပန်းတိုင် မသတ်မှတ်ရသေးပါ",
+    en: "No protein goal set",
+  },
+  proteinGoalReached: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်ပြီ", en: "Protein goal reached" },
+  proteinRemaining: {
+    my: "ပန်းတိုင်ရောက်ဖို့ {amount} g လိုသေးတယ်",
+    en: "{amount} g to reach your goal",
+  },
+  proteinOver: {
+    my: "ပန်းတိုင်ထက် {amount} g ကျော်တယ်",
+    en: "{amount} g over your goal",
+  },
+  caloriesLogged: { my: "စားထားတဲ့ ကယ်လိုရီ", en: "Calories logged" },
+  historyTrends: { my: "စားသောက်မှတ်တမ်း အနှစ်ချုပ်", en: "Nutrition trends" },
+  historyDays: { my: "{count} ရက်", en: "{count} days" },
+  averageProtein: { my: "တစ်ရက် ပျမ်းမျှ ပရိုတင်း", en: "Average daily protein" },
+  averageCalories: { my: "တစ်ရက် ပျမ်းမျှ ကယ်လိုရီ", en: "Average daily calories" },
+  proteinStreak: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်တဲ့ ရက်ဆက်", en: "Protein goal streak" },
+  oneDay: { my: "၁ ရက်", en: "1 day" },
+  trendChart: { my: "နေ့အလိုက် အာဟာရပမာဏ", en: "Daily intake chart" },
+  historyUnknown: { my: "အာဟာရပမာဏ မပြည့်စုံပါ", en: "Incomplete nutrient data" },
+  historyEmptyDay: { my: "မှတ်တမ်းမရှိ", en: "No entries" },
+  historyMethod: {
+    my: "ပျမ်းမျှတွက်ရာမှာ အာဟာရတန်ဖိုး အစုံပါသော မှတ်တမ်းရှိရက်များကို သုံးပါတယ်။ ရက်ဆက်ကို ရွေးထားတဲ့ ကာလထဲမှာ နောက်ဆုံးရက်ကနေ ပြန်ရေတွက်ပါတယ်။",
+    en: "Each average uses logged days with a complete value for that nutrient. The streak counts consecutive days up to the selected date within this period.",
+  },
+  goalSetupTitle: {
+    my: "သင့်နေ့စဉ် ပန်းတိုင် သတ်မှတ်ပါ",
+    en: "Set your daily goal",
+  },
+  goalSetupDetail: {
+    my: "တိုးတက်မှုကို ကြည့်ဖို့ တစ်နေ့ ပရိုတင်း ပန်းတိုင် ထည့်ပါ။ ကယ်လိုရီ ပန်းတိုင်လည်း ထည့်နိုင်ပြီး ဆက်တင်မှာ အချိန်မရွေး ပြင်နိုင်ပါတယ်။",
+    en: "Add a daily protein target to track your progress. You can add a calorie target too, and change both any time in Settings.",
+  },
+  notNow: { my: "နောက်မှ", en: "Not now" },
+  menuSettings: { my: "စားစဉ် ဆက်တင်များ", en: "Menu settings" },
+  repeatYesterday: {
+    my: "မနေ့ကအတိုင်း ထပ်ထည့်မယ် ({count})",
+    en: "Repeat yesterday ({count})",
+  },
+  repeatDay: {
+    my: "{day} ကအတိုင်း ထပ်ထည့်မယ် ({count})",
+    en: "Repeat {day} ({count})",
+  },
+  profileSynced: {
+    my: "မှတ်တမ်းကို အကောင့်မှာ သိမ်းထားပြီး အင်တာနက်မရှိလည်း သုံးနိုင်ပါတယ်။",
+    en: "Your diary is saved to your account and works without internet.",
+  },
   diary: { my: "နေ့စဉ်မှတ်တမ်း", en: "Diary" },
   menu: { my: "စားစဉ်", en: "Menu" },
   newItem: { my: "အသစ်", en: "New" },

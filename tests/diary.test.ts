@@ -5,8 +5,11 @@ import {
   defaultPortion,
   logFor,
   matches,
+  previousMeal,
   recentFoodIds,
+  repeatLogs,
   savedMealLogs,
+  trends,
 } from "../src/domain/diary.ts";
 import type { Log } from "../src/domain/model.ts";
 import { starterFoods, starterMeals } from "../src/domain/starter-pack.ts";
@@ -114,4 +117,68 @@ test("search matches every word in either name", () => {
   assert.ok(matches("ထမင်း", "ထမင်းဖြူ", "Cooked white rice"));
   assert.ok(!matches("rice fish", "ထမင်းဖြူ", "Cooked white rice"));
   assert.ok(matches("", "anything"));
+});
+
+const entry = (
+  date: string,
+  meal: Log["meal"],
+  protein: number | null,
+  kcal: number | null = 100,
+): Log => ({
+  id: `${date}-${meal}-${protein}`,
+  date,
+  meal,
+  foodId: null,
+  name: "x",
+  amount: 1,
+  unit: "g",
+  grams: 1,
+  nutrients: { kcal, protein, carbs: 0, fat: 0, fiber: 0 },
+  createdAt: 1,
+});
+
+test("trends average logged days and count the protein streak", () => {
+  const logs = [
+    entry("2026-12-01", "lunch", 20),
+    entry("2026-12-05", "lunch", 60),
+    entry("2026-12-06", "lunch", 30),
+    entry("2026-12-06", "dinner", 40),
+    entry("2026-12-07", "lunch", 80),
+  ];
+  const result = trends(logs, { protein: 60, kcal: null }, "2026-12-07", 7);
+  assert.equal(result.days.length, 7);
+  assert.equal(result.days[0].date, "2026-12-01");
+  assert.equal(result.days[6].date, "2026-12-07");
+  assert.equal(result.days[5].protein, 70);
+  assert.equal(result.days[1].logged, false);
+  assert.equal(result.protein, (20 + 60 + 70 + 80) / 4);
+  assert.equal(result.streak, 3);
+  const unknown = trends(
+    [entry("2026-12-07", "lunch", null)],
+    { protein: null, kcal: null },
+    "2026-12-07",
+    7,
+  );
+  assert.equal(unknown.days[6].logged, true);
+  assert.equal(unknown.days[6].protein, null);
+  assert.equal(unknown.protein, null);
+  assert.equal(unknown.streak, 0);
+});
+
+test("an empty meal can repeat the latest earlier day with that meal", () => {
+  const logs = [
+    entry("2026-12-03", "breakfast", 10),
+    entry("2026-12-05", "breakfast", 12),
+    entry("2026-12-05", "lunch", 30),
+    entry("2026-12-07", "breakfast", 15),
+  ];
+  const found = previousMeal(logs, "2026-12-07", "breakfast");
+  assert.equal(found?.date, "2026-12-05");
+  assert.equal(found?.logs.length, 1);
+  assert.equal(previousMeal(logs, "2026-12-03", "breakfast"), null);
+  const copies = repeatLogs(found?.logs ?? [], "2026-12-07");
+  assert.equal(copies[0].date, "2026-12-07");
+  assert.notEqual(copies[0].id, logs[1].id);
+  assert.equal(copies[0].createdAt, undefined);
+  assert.equal(copies[0].nutrients.protein, 12);
 });

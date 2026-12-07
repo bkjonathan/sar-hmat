@@ -20,6 +20,7 @@ import {
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { type AiState, IngredientForm } from "./food-forms";
+import { foodLook } from "./foods";
 import { Icon, type IconName, Nutrition, Panel, Select } from "./ui";
 
 export type LogDraft = {
@@ -194,14 +195,15 @@ export function LogSheet({
                           : choose(item)
                       }
                     >
-                      <span className="row-icon" data-tone="green">
+                      <span
+                        className="row-icon"
+                        data-tone={
+                          "items" in item ? "blue" : foodLook(item).tone
+                        }
+                      >
                         <Icon
                           name={
-                            "items" in item
-                              ? "bookmark"
-                              : item.type === "recipe"
-                                ? "bowl"
-                                : "seed"
+                            "items" in item ? "bookmark" : foodLook(item).icon
                           }
                         />
                       </span>

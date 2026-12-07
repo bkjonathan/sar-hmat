@@ -40,6 +40,9 @@
   --error-tint: rgb(215 0 21 / 9%);
   /* Text-safe semantic colors */
   /* Vivid tones for icon tiles, rings and meters */
+  /* Text-safe semantic colors */
+  --green: #248a3d;
+  --orange: #c25400;
   --tone-red: #ff3b30;
   --tone-orange: #ff9500;
   --tone-green: #34c759;
@@ -87,6 +90,8 @@
     --tint: rgb(255 122 156 / 16%);
     --error: #ff6961;
     --error-tint: rgb(255 105 97 / 15%);
+    --green: #30d158;
+    --orange: #ff9f0a;
     --tone-red: #ff453a;
     --tone-orange: #ff9f0a;
     --tone-green: #30d158;
@@ -1486,6 +1491,458 @@ summary {
   rotate: 180deg;
 }
 
+/* ───────────────────────── Today and History dashboard ───────────────────────── */
+.page-date {
+  color: var(--secondary-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.page-date:lang(my) {
+  letter-spacing: normal;
+}
+.today-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+  grid-template-areas: "summary diary";
+  align-items: start;
+  gap: 1.25rem;
+}
+.totals {
+  grid-area: summary;
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.25rem;
+}
+.nutrition-heading {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+.totals-copy {
+  min-width: 0;
+}
+.totals h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--accent);
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+.totals h2 .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.protein-number {
+  line-height: 1.1;
+  margin-block: 0.35rem 0.25rem;
+}
+.protein-number strong {
+  font-size: clamp(2.3rem, 2rem + 1.2vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.protein-number span {
+  color: var(--secondary-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.remaining {
+  color: var(--secondary-text);
+  font-size: 0.875rem;
+}
+.remaining[data-done] {
+  color: var(--green);
+  font-weight: 600;
+}
+.goal-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(6.25rem, 9vw, 7.75rem);
+  aspect-ratio: 1;
+  flex: none;
+}
+.goal-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.goal-ring circle {
+  fill: none;
+  stroke-width: 11;
+}
+.ring-track {
+  stroke: color-mix(in srgb, var(--tone-pink) 18%, transparent);
+}
+.ring-fill {
+  stroke: var(--tone-pink);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.7s var(--spring);
+}
+.energy-track {
+  stroke: color-mix(in srgb, var(--tone-orange) 18%, transparent);
+}
+.energy-fill {
+  stroke: var(--tone-orange);
+}
+.goal-ring span {
+  position: relative;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.goal-ring small {
+  font-size: 0.7rem;
+  margin-left: 0.05rem;
+}
+.energy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 0.95rem;
+  background: color-mix(in srgb, var(--tone-orange) 11%, transparent);
+  font-size: 0.875rem;
+}
+.energy > span {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--orange);
+  font-weight: 600;
+}
+.energy .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.energy strong {
+  font-size: 1.15rem;
+}
+.energy small {
+  color: var(--secondary-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.macro-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+.macro-tiles > div {
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.9rem;
+  background: var(--fill);
+}
+.macro-tiles dt {
+  color: var(--secondary-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.macro-tiles dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.macro-tiles small {
+  color: var(--secondary-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* Repeat an earlier day's meal from an empty meal card. */
+.repeat-meal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-top: 0.5px solid var(--line);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: start;
+}
+.repeat-meal .icon {
+  width: 1.1rem;
+  flex: none;
+}
+@media (hover: hover) {
+  .repeat-meal:hover {
+    background: var(--tint);
+  }
+}
+
+/* ───────────────────────── History ───────────────────────── */
+/* ───────────────────────── History ───────────────────────── */
+.history-date {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.15rem;
+  margin-bottom: 1rem;
+  padding: 0.25rem;
+  border-radius: 100vmax;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.history-date .field input {
+  width: auto;
+  max-width: 100%;
+  min-height: 2.6rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: center;
+}
+.history-date .field input:focus {
+  box-shadow: none;
+}
+.history-date .icon-button {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+.history-summary {
+  margin-bottom: 1.25rem;
+}
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.history-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+.history-stats > div {
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.95rem;
+  background: var(--fill);
+}
+.history-stats dt {
+  color: var(--secondary-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.history-stats dd {
+  margin: 0.15rem 0 0;
+  color: var(--tone);
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.history-stats [data-tone="accent"] dd {
+  color: var(--accent);
+}
+.history-stats [data-tone="orange"] dd {
+  color: var(--orange);
+}
+.history-stats [data-tone="green"] dd {
+  color: var(--green);
+}
+.history-stats small {
+  color: var(--secondary-text);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.history-metric {
+  justify-self: start;
+}
+.history-chart {
+  margin: 0;
+  --bar: var(--tone-pink);
+}
+.history-chart[data-metric="kcal"] {
+  --bar: var(--tone-orange);
+}
+.history-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.history-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--secondary-text);
+  font-size: 0.72rem;
+  text-align: end;
+}
+.history-bars {
+  position: relative;
+  display: flex;
+  gap: 0.4rem;
+  height: 9.5rem;
+  align-items: stretch;
+  border-bottom: 0.5px solid var(--line);
+}
+.history-bars[data-length="30"] {
+  gap: 2px;
+}
+.history-goal {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1.5px dashed color-mix(in srgb, var(--bar) 70%, transparent);
+  pointer-events: none;
+}
+.history-bars button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.4rem 0.4rem 0 0;
+  background: transparent;
+}
+.history-bars button span {
+  width: 100%;
+  max-width: 2.4rem;
+  border-radius: 0.35rem 0.35rem 0.1rem 0.1rem;
+  background: color-mix(in srgb, var(--bar) 45%, transparent);
+  transition: height 500ms var(--spring);
+}
+.history-bars button[data-met] span {
+  background: var(--bar);
+}
+.history-bars button[aria-current] {
+  background: var(--fill);
+}
+.history-bars button[aria-current] span {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--bar);
+}
+.history-bars button:active {
+  transform: none;
+}
+.history-bars button:focus-visible {
+  z-index: 1;
+}
+.history-chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.35rem;
+  color: var(--secondary-text);
+  font-size: 0.75rem;
+}
+.goal-setup .link-button {
+  justify-self: start;
+}
+
+/* Settings: a profile card, then groups that flow into two columns on wide screens. */
+.settings-layout {
+  display: grid;
+  gap: 1.75rem;
+  min-width: 0;
+  max-width: 46rem;
+}
+@media (min-width: 1100px) {
+  .settings-layout {
+    display: block;
+    max-width: none;
+    columns: 2;
+    column-gap: 1.5rem;
+  }
+  .settings-layout > * {
+    break-inside: avoid;
+    margin: 0 0 1.75rem;
+  }
+}
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  margin-bottom: 1.75rem;
+  max-width: 46rem;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #d9577c, var(--accent-fill));
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+.profile-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+.today-grid,
+.profile-card,
+.history-summary {
+  animation: settle 360ms var(--spring);
+}
+@media (max-width: 880px) {
+  .totals {
+    position: static;
+  }
+}
+@media (max-width: 720px) {
+  .today-grid {
+    grid-template: "summary" auto "diary" auto / minmax(0, 1fr);
+  }
+  .history-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .history-stats > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 420px) {
+  .nutrition-heading {
+    gap: 1rem;
+  }
+  .macro-tiles {
+    gap: 0.4rem;
+  }
+  .macro-tiles > div {
+    padding: 0.55rem 0.6rem;
+  }
+}
+@media (max-width: 370px) {
+  .nutrition-heading {
+    flex-wrap: wrap;
+  }
+}
+@media (forced-colors: active) {
+  .goal-ring circle {
+    stroke: GrayText;
+  }
+  .goal-ring .ring-fill {
+    stroke: Highlight;
+  }
+  .history-bars button span {
+    background: Highlight;
+  }
+}
+
 /* ───────────────────────── Foods ───────────────────────── */
 .catalogue {
   gap: 1rem;
@@ -2174,7 +2631,7 @@ summary {
     width: auto;
     max-width: 30rem;
     margin: auto;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
     padding: 0.3rem;
     border-radius: 2.4rem;
@@ -2186,21 +2643,24 @@ summary {
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
   }
-  .rail nav[data-active="menu"] {
+  .rail nav[data-active="foods"] {
     --tab: 1;
   }
-  .rail nav[data-active="foods"] {
+  .rail nav[data-active="history"] {
     --tab: 2;
   }
-  .rail nav[data-active="settings"] {
+  .rail nav[data-active="menu"] {
     --tab: 3;
+  }
+  .rail nav[data-active="settings"] {
+    --tab: 4;
   }
   .rail nav::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset: 0.3rem auto 0.3rem 0.3rem;
-    width: calc((100% - 0.6rem) / 4);
+    width: calc((100% - 0.6rem) / 5);
     border-radius: 2rem;
     background: var(--fill);
     transform: translateX(calc(100% * var(--tab)));
@@ -2716,74 +3176,6 @@ body:has(.subpage) {
 }
 
 /* ───────────────────────── Diary, sheets and banners ───────────────────────── */
-.diary-view {
-  max-width: 46rem;
-}
-.diary-view > * {
-  grid-area: auto;
-}
-.date-bar {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 0.5rem;
-}
-.date-label {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  padding: 0.35rem 0.75rem;
-  border-radius: 0.9rem;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
-}
-.date-label small {
-  color: var(--secondary-text);
-  font-weight: 400;
-}
-.date-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-.day-totals {
-  display: grid;
-  gap: 0.9rem;
-}
-.progress-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.35rem 0.75rem;
-  align-items: baseline;
-}
-.progress-row small {
-  color: var(--secondary-text);
-}
-.progress-row progress {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 0.55rem;
-  appearance: none;
-  border: 0;
-  border-radius: 1rem;
-  overflow: hidden;
-  background: var(--fill);
-  accent-color: var(--accent);
-}
-.progress-row progress::-webkit-progress-bar {
-  background: var(--fill);
-}
-.progress-row progress::-webkit-progress-value {
-  border-radius: 1rem;
-  background: var(--accent);
-}
-.progress-row progress::-moz-progress-bar {
-  border-radius: 1rem;
-  background: var(--accent);
-}
 .status-banner {
   display: flex;
   flex-wrap: wrap;

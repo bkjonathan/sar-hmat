@@ -62,7 +62,14 @@ async function signUp(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button(page, "Create account").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Diary");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+}
+
+/** Waits until a new account's starter foods are in Foods, then goes back to Today. */
+async function starterReady(page: Page) {
+  await tab(page, "Foods");
+  await expect(page.locator(".food-results li")).toHaveCount(ingredientCount);
+  await tab(page, "Today");
 }
 
 async function signIn(page: Page, email: string) {
@@ -135,57 +142,67 @@ for (const [size, viewport] of [
   test.describe(size, () => {
     test.use({ viewport });
 
-    test("a new account starts empty, the starter pack fills Foods, and a food is logged", async ({
+    test("a new account starts with the starter foods and the dashboard, and a food is logged", async ({
       page,
     }) => {
       await english(page);
       await signUp(page, newEmail("start"));
 
-      // Empty: no foods, no saved meals, nothing logged.
-      const starterCard = page.locator(".starter-card");
-      await expect(starterCard).toContainText("Your food list is empty");
+      // Today: the goal card, the protein ring and four empty meals.
+      await expect(
+        page.getByRole("heading", { name: "Set your daily goal" }),
+      ).toBeVisible();
+      await expect(page.locator(".totals")).toContainText(
+        "No protein goal set",
+      );
+      await expect(page.locator(".totals .energy")).toContainText("0 kcal");
       for (const name of ["breakfast", "lunch", "dinner", "snack"])
         await expect(meal(page, name)).toContainText("No food logged yet");
-      await expect(page.locator(".day-totals")).toContainText("0 kcal");
+      await expect(page.locator(".starter-card")).toHaveCount(0);
       await noSideScroll(page);
 
+      // The starter foods were added by themselves.
       await tab(page, "Foods");
-      await expect(page.getByText("Nothing here yet")).toBeVisible();
-      await page.getByRole("link", { name: "Saved meals" }).click();
-      await expect(page.getByText("No saved meals yet")).toBeVisible();
-      await noSideScroll(page);
-
-      // The empty state's button writes the whole pack.
-      await addStarterPack(page, starterCard, packSize);
-      await expect(starterCard).toBeHidden();
-      await expect(page.locator(".food-results li")).toHaveCount(
-        starterMeals.length,
-      );
-      await expect(page.locator(".food-results")).toContainText(
-        "Bread and egg breakfast",
-      );
-      await page.getByRole("link", { name: "Recipes" }).click();
-      await expect(page.locator(".food-results li")).toHaveCount(recipeCount);
-      await expect(page.locator(".food-results")).toContainText("Mohinga");
-      await page.getByRole("link", { name: "Ingredients" }).click();
       await expect(page.locator(".food-results li")).toHaveCount(
         ingredientCount,
       );
       await expect(page.locator(".food-results")).toContainText(
         "Cooked white rice",
       );
+      await expect(page.locator(".food-results")).toContainText("ထမင်းဖြူ");
+      await page.getByRole("link", { name: "Recipes" }).click();
+      await expect(page.locator(".food-results li")).toHaveCount(recipeCount);
+      await expect(page.locator(".food-results")).toContainText("Mohinga");
+      await page.getByRole("link", { name: "Saved meals" }).click();
+      await expect(page.locator(".food-results li")).toHaveCount(
+        starterMeals.length,
+      );
+      await expect(page.locator(".food-results")).toContainText(
+        "Bread and egg breakfast",
+      );
       await noSideScroll(page);
 
-      // Running it again from Settings adds nothing.
+      // Running the pack again from Settings adds nothing.
       await tab(page, "Settings");
+      await expect(page.locator(".profile-card")).toBeVisible();
       await addStarterPack(page, page.locator("main"), 0);
       await tab(page, "Foods");
       await expect(page.locator(".food-results li")).toHaveCount(
         ingredientCount,
       );
 
+      // History shows the trends.
+      await tab(page, "History");
+      await expect(
+        page.getByRole("heading", { name: "Nutrition trends" }),
+      ).toBeVisible();
+      await expect(page.locator(".history-bars button")).toHaveCount(7);
+      await button(page, "30 days").click();
+      await expect(page.locator(".history-bars button")).toHaveCount(30);
+      await noSideScroll(page);
+
       // Log a food: + on the meal, search, amount and unit, live preview, save.
-      await tab(page, "Diary");
+      await tab(page, "Today");
       await button(page, "Log Lunch").click();
       await dialog(page).getByRole("searchbox").fill("rice");
       await button(dialog(page), "Cooked white rice").click();
@@ -201,7 +218,7 @@ for (const [size, viewport] of [
         "Cooked white rice logged to Lunch",
       );
       await expect(entry(page, "Cooked white rice")).toContainText("205 kcal");
-      await expect(page.locator(".day-totals")).toContainText("205");
+      await expect(page.locator(".totals .energy")).toContainText("205");
 
       // Undo takes it back.
       await button(toast(page), "Undo").click();
@@ -225,7 +242,7 @@ for (const [size, viewport] of [
 
       await page.reload();
       await expect(entry(page, "Cooked white rice")).toHaveCount(2);
-      await expect(page.locator(".day-totals")).toContainText("411 kcal");
+      await expect(page.locator(".totals .energy")).toContainText("411 kcal");
     });
   });
 }
@@ -254,9 +271,9 @@ test("Burmese is the default, and Google sign-in confirms deletion with Google",
   await generate.click();
   await picker.getByRole("button", { name: /sign in with google/i }).click();
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("နေ့စဉ်မှတ်တမ်း");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ယနေ့");
   await expect(
-    button(page.locator(".starter-card"), "အခြေခံ အစားအစာများ ထည့်မယ်"),
+    page.getByRole("heading", { name: "သင့်နေ့စဉ် ပန်းတိုင် သတ်မှတ်ပါ" }),
   ).toBeVisible();
   await expect(page.locator(".sync-status")).toHaveCount(0);
 
@@ -275,7 +292,7 @@ test("a saved meal logs all its items, and editing and deleting can be undone", 
   await english(page);
   await page.setViewportSize(phone);
   await signUp(page, newEmail("saved"));
-  await addStarterPack(page, page.locator(".starter-card"), packSize);
+  await starterReady(page);
 
   await button(page, "Log Breakfast").click();
   await button(dialog(page), "Bread and egg breakfast").click();
@@ -300,15 +317,27 @@ test("a saved meal logs all its items, and editing and deleting can be undone", 
   await button(toast(page), "Undo").click();
   await expect(entry(page, "Hard-boiled egg")).toHaveCount(1);
 
-  // The date arrows move through the diary; another day is empty.
-  await button(page, "Previous day").click();
-  await expect(page.locator(".date-label")).not.toContainText("Today");
+  // History opens on yesterday; the arrows move through the days.
+  await tab(page, "History");
   await expect(breakfast).toContainText("No food logged yet");
   await expect(button(page, "Next day")).toBeEnabled();
+  await logFood(page, "Lunch", "rice", "Cooked white rice", "1", "cup");
+  await expect(entry(page, "Cooked white rice")).toHaveCount(1);
   await button(page, "Next day").click();
-  await expect(page.locator(".date-label")).toContainText("Today");
   await expect(button(page, "Next day")).toBeDisabled();
   await expect(breakfast.locator(".entry-list li")).toHaveCount(3);
+
+  // Today's empty lunch repeats yesterday's in one tap.
+  await tab(page, "Today");
+  await button(meal(page, "lunch"), "Repeat yesterday (1)").click();
+  await expect(toast(page)).toContainText("1 items logged to Lunch");
+  await expect(
+    meal(page, "lunch").getByRole("button", {
+      name: "Edit Cooked white rice entry",
+    }),
+  ).toHaveCount(1);
+  await button(toast(page), "Undo").click();
+  await expect(meal(page, "lunch")).toContainText("No food logged yet");
 });
 
 test("goals and language follow the account to a second device", async ({
@@ -323,7 +352,7 @@ test("goals and language follow the account to a second device", async ({
     await english(page);
     await signUp(page, email);
     await expect(
-      page.getByRole("link", { name: "Set daily goals" }),
+      page.getByRole("heading", { name: "Set your daily goal" }),
     ).toBeVisible();
     await tab(page, "Settings");
     await page.getByLabel("Daily protein (g)").fill("60");
@@ -339,11 +368,10 @@ test("goals and language follow the account to a second device", async ({
     await other.getByLabel("အီးမေးလ်").fill(email);
     await other.getByLabel("စကားဝှက်", { exact: true }).fill(password);
     await button(other, "အကောင့် ဝင်မယ်").click();
-    await expect(other.getByRole("heading", { level: 1 })).toHaveText(
-      "နေ့စဉ်မှတ်တမ်း",
-    );
-    await expect(other.locator(".day-totals")).toContainText("/ 1,800");
-    await expect(other.locator(".day-totals")).toContainText("/ 60");
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText("ယနေ့");
+    await expect(other.locator(".totals")).toContainText("/ 1,800");
+    await expect(other.locator(".totals")).toContainText("/ 60");
+    await expect(other.locator(".goal-setup")).toHaveCount(0);
   } finally {
     await first.close();
     await second.close();
@@ -356,7 +384,7 @@ test("the weekly menu plans a dish and a food, and logs from the plan", async ({
   await english(page);
   await page.setViewportSize(phone);
   await signUp(page, newEmail("menu"));
-  await addStarterPack(page, page.locator(".starter-card"), packSize);
+  await starterReady(page);
   const today = await localToday(page);
 
   await tab(page, "Menu");
@@ -398,7 +426,7 @@ test("the weekly menu plans a dish and a food, and logs from the plan", async ({
   await button(dialog(page), "Save entry").click();
   await expect(dialog(page)).toBeHidden();
 
-  await tab(page, "Diary");
+  await tab(page, "Today");
   await expect(
     meal(page, "dinner").getByRole("button", {
       name: "Edit Cooked white rice entry",
@@ -416,7 +444,7 @@ test("offline, a banner shows and logged food syncs on reconnect", async ({
     const page = await context.newPage();
     await english(page);
     await signUp(page, email);
-    await addStarterPack(page, page.locator(".starter-card"), packSize);
+    await starterReady(page);
     await expect(page.locator(".status-banner")).toHaveCount(0);
 
     await context.setOffline(true);

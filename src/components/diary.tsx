@@ -1,9 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useRef } from "react";
-import { addDays, diaryDateLabel } from "@/domain/dates";
-import { byCreation, dayTotals } from "@/domain/diary";
+import { addDays, dateParts } from "@/domain/dates";
+import { byCreation, previousMeal } from "@/domain/diary";
 import {
   type Food,
   type Log,
@@ -13,6 +11,7 @@ import {
 } from "@/domain/model";
 import { displayNumber, sumNutrients } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
+import { GoalForm } from "./settings";
 import { Icon, type IconName, Nutrition } from "./ui";
 
 export const mealIcons: Record<Meal, IconName> = {
@@ -22,7 +21,279 @@ export const mealIcons: Record<Meal, IconName> = {
   snack: "foods",
 };
 
-function DateBar({
+const extraNutrients = ["carbs", "fat", "fiber"] as const;
+
+/** The day's protein ring, calories and other nutrients. */
+export function Totals({
+  logs,
+  goals,
+}: {
+  logs: readonly Log[];
+  goals: Profile["goals"];
+}) {
+  const { t } = useLanguage();
+  const total = sumNutrients(logs.map((log) => log.nutrients));
+  // Known amounts only; an unknown value is flagged below.
+  const known = (key: "protein" | "kcal") =>
+    logs.reduce((sum, log) => sum + (log.nutrients[key] ?? 0), 0);
+  const protein = known("protein");
+  const kcal = known("kcal");
+  const unknown = total.protein === null || total.kcal === null;
+  const target = goals.protein;
+  const delta = target === null ? null : target - protein;
+  const percent =
+    target === null || target <= 0
+      ? 0
+      : Math.min(100, (protein / target) * 100);
+  const energyPercent =
+    goals.kcal && goals.kcal > 0
+      ? Math.min(100, (kcal / goals.kcal) * 100)
+      : null;
+  return (
+    <section className="totals card" aria-labelledby="protein-heading">
+      <div className="nutrition-heading">
+        <div className="goal-ring">
+          <progress
+            className="visually-hidden"
+            value={percent}
+            max={100}
+            aria-label={t("proteinGoal")}
+          />
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle className="ring-track" cx="50" cy="50" r="44" />
+            <circle
+              className="ring-fill"
+              cx="50"
+              cy="50"
+              r="44"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={100 - percent}
+              opacity={percent > 0 ? 1 : 0}
+            />
+            {energyPercent !== null && (
+              <>
+                <circle
+                  className="ring-track energy-track"
+                  cx="50"
+                  cy="50"
+                  r="31"
+                />
+                <circle
+                  className="ring-fill energy-fill"
+                  cx="50"
+                  cy="50"
+                  r="31"
+                  pathLength="100"
+                  strokeDasharray="100"
+                  strokeDashoffset={100 - energyPercent}
+                  opacity={energyPercent > 0 ? 1 : 0}
+                />
+              </>
+            )}
+          </svg>
+          <span aria-hidden="true">
+            {target === null ? (
+              "—"
+            ) : (
+              <>
+                {Math.floor(percent)}
+                <small>%</small>
+              </>
+            )}
+          </span>
+        </div>
+        <div className="totals-copy">
+          <h2 id="protein-heading">
+            <Icon name="seed" />
+            {t("protein")}
+          </h2>
+          <p className="protein-number">
+            <strong>{displayNumber(protein)}</strong>{" "}
+            <span>
+              {target === null ? "g" : `/ ${displayNumber(target)} g`}
+            </span>
+          </p>
+          <p
+            className="remaining"
+            data-done={(delta !== null && delta <= 0) || undefined}
+          >
+            {delta === null
+              ? t("noProteinGoal")
+              : Math.round(Math.abs(delta)) === 0
+                ? t("proteinGoalReached")
+                : t(delta > 0 ? "proteinRemaining" : "proteinOver", {
+                    amount: displayNumber(Math.abs(delta)),
+                  })}
+          </p>
+        </div>
+      </div>
+      <div className="energy">
+        <span>
+          <Icon name="flame" />
+          {t("caloriesLogged")}
+        </span>
+        <strong>
+          {displayNumber(kcal)}{" "}
+          <small>
+            kcal
+            {goals.kcal !== null && <> / {displayNumber(goals.kcal)}</>}
+          </small>
+        </strong>
+      </div>
+      <dl className="macro-tiles">
+        {extraNutrients.map((key) => (
+          <div key={key} data-nutrient={key}>
+            <dt>{t(key)}</dt>
+            <dd>
+              {displayNumber(total[key], 1)} <small>g</small>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {unknown && <p className="footnote">{t("unknownNutrients")}</p>}
+    </section>
+  );
+}
+
+/** The day's meals, each with its entries and a "+" button. */
+export function Diary({
+  date,
+  logs,
+  earlier,
+  foods,
+  hideBreakfast,
+  onAdd,
+  onEdit,
+  onRepeat,
+}: {
+  date: string;
+  /** The logs of this date. */
+  logs: readonly Log[];
+  /** Logs of earlier days, for repeating a meal. */
+  earlier: readonly Log[];
+  foods: readonly Food[];
+  hideBreakfast: boolean;
+  onAdd: (meal: Meal) => void;
+  onEdit: (log: Log) => void;
+  onRepeat: (meal: Meal, source: Log[]) => void;
+}) {
+  const { foodName, labels, language, t, unitName } = useLanguage();
+  const yesterday = addDays(date, -1);
+  const name = (log: Log) => {
+    const food = foods.find((item) => item.id === log.foodId);
+    return food ? foodName(food) : log.name;
+  };
+  return (
+    <section className="diary" aria-labelledby="diary-heading">
+      <h2 id="diary-heading" className="group-title">
+        {t("foodDiary")}
+      </h2>
+      {meals.map((meal) => {
+        const items = logs
+          .filter((item) => item.meal === meal)
+          .sort(byCreation);
+        if (hideBreakfast && meal === "breakfast" && !items.length) return null;
+        const repeat = items.length ? null : previousMeal(earlier, date, meal);
+        const total = sumNutrients(items.map((item) => item.nutrients));
+        return (
+          <section className="meal" key={meal} data-meal={meal}>
+            <header>
+              <span className="meal-icon">
+                <Icon name={mealIcons[meal]} />
+              </span>
+              <div className="meal-label">
+                <h3>{labels.meals[meal]}</h3>
+                {items.length > 0 ? (
+                  <p className="meal-total">
+                    <Nutrition value={total} />
+                  </p>
+                ) : (
+                  <p className="empty-meal">{t("emptyMeal")}</p>
+                )}
+              </div>
+              <button
+                className="icon-button"
+                aria-label={t("addToMeal", { meal: labels.meals[meal] })}
+                type="button"
+                onClick={() => onAdd(meal)}
+              >
+                <Icon name="plus" />
+              </button>
+            </header>
+            {repeat && (
+              <button
+                type="button"
+                className="repeat-meal"
+                onClick={() => onRepeat(meal, repeat.logs)}
+              >
+                <Icon name="history" />
+                {repeat.date === yesterday
+                  ? t("repeatYesterday", { count: String(repeat.logs.length) })
+                  : t("repeatDay", {
+                      day: (({ day, monthShort }) => `${day} ${monthShort}`)(
+                        dateParts(repeat.date, language),
+                      ),
+                      count: String(repeat.logs.length),
+                    })}
+              </button>
+            )}
+            {items.length > 0 && (
+              <ul className="entry-list">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="entry-button"
+                      aria-label={t("editEntryFor", { food: name(item) })}
+                      onClick={() => onEdit(item)}
+                    >
+                      <span className="entry-copy">
+                        <strong>{name(item)}</strong>
+                        <small>
+                          {item.amount} {unitName(item.unit)}
+                        </small>
+                      </span>
+                      <Nutrition value={item.nutrients} />
+                      <Icon name="chevron" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+
+/** First-run card that asks for a daily goal. */
+export function GoalSetup({
+  onSave,
+  onSkip,
+}: {
+  onSave: (goals: Profile["goals"]) => void;
+  onSkip: () => void;
+}) {
+  const { t } = useLanguage();
+  return (
+    <section
+      className="card stack goal-setup"
+      aria-labelledby="goal-setup-heading"
+    >
+      <h2 id="goal-setup-heading">{t("goalSetupTitle")}</h2>
+      <p className="muted">{t("goalSetupDetail")}</p>
+      <GoalForm bare goals={{ protein: null, kcal: null }} onSave={onSave} />
+      <button type="button" className="link-button" onClick={onSkip}>
+        {t("notNow")}
+      </button>
+    </section>
+  );
+}
+
+/** The History date: previous day, a date field and next day. */
+export function DayPicker({
   date,
   today,
   onDate,
@@ -31,10 +302,9 @@ function DateBar({
   today: string;
   onDate: (date: string) => void;
 }) {
-  const { language, t } = useLanguage();
-  const picker = useRef<HTMLInputElement>(null);
+  const { t } = useLanguage();
   return (
-    <div className="date-bar">
+    <div className="history-date">
       <button
         type="button"
         className="icon-button previous-day"
@@ -43,20 +313,16 @@ function DateBar({
       >
         <Icon name="chevron" />
       </button>
-      <label className="date-label">
-        <span>
-          {date === today ? t("today") : diaryDateLabel(date, language)}
-        </span>
-        {date === today && <small>{diaryDateLabel(date, language)}</small>}
+      <label className="field">
+        <span className="visually-hidden">{t("chooseDate")}</span>
         <input
-          ref={picker}
           type="date"
-          className="date-input"
-          aria-label={t("chooseDate")}
           value={date}
           max={today}
-          onClick={() => picker.current?.showPicker?.()}
-          onChange={(event) => event.target.value && onDate(event.target.value)}
+          onChange={(event) =>
+            event.target.value &&
+            onDate(event.target.value > today ? today : event.target.value)
+          }
         />
       </label>
       <button
@@ -68,147 +334,6 @@ function DateBar({
       >
         <Icon name="chevron" />
       </button>
-    </div>
-  );
-}
-
-function Progress({
-  label,
-  value,
-  goal,
-  unit,
-}: {
-  label: string;
-  value: number;
-  goal: number | null;
-  unit: string;
-}) {
-  return (
-    <div className="progress-row">
-      <span>{label}</span>
-      <strong>
-        {displayNumber(value)}
-        {goal !== null && <small> / {displayNumber(goal)}</small>} {unit}
-      </strong>
-      {goal !== null && (
-        <progress value={Math.min(value, goal)} max={goal} aria-label={label} />
-      )}
-    </div>
-  );
-}
-
-export function Diary({
-  date,
-  today,
-  logs,
-  foods,
-  profile,
-  starter,
-  onDate,
-  onAdd,
-  onEdit,
-}: {
-  date: string;
-  today: string;
-  /** The logs of this date. */
-  logs: readonly Log[];
-  foods: readonly Food[];
-  profile: Profile;
-  /** Shown while the account has no foods yet. */
-  starter?: ReactNode;
-  onDate: (date: string) => void;
-  onAdd: (meal: Meal) => void;
-  onEdit: (log: Log) => void;
-}) {
-  const { foodName, labels, t, unitName } = useLanguage();
-  const totals = dayTotals(logs);
-  const { goals } = profile;
-  const name = (log: Log) => {
-    const food = foods.find((item) => item.id === log.foodId);
-    return food ? foodName(food) : log.name;
-  };
-  return (
-    <div className="diary-view stack">
-      <DateBar date={date} today={today} onDate={onDate} />
-      <section className="card day-totals" aria-label={t("dailyGoals")}>
-        <Progress
-          label={t("calories")}
-          value={totals.kcal}
-          goal={goals.kcal}
-          unit="kcal"
-        />
-        <Progress
-          label={t("protein")}
-          value={totals.protein}
-          goal={goals.protein}
-          unit="g"
-        />
-        {totals.unknown && <p className="footnote">{t("unknownNutrients")}</p>}
-        {goals.protein === null && goals.kcal === null && (
-          <a className="link-button" href="#settings">
-            {t("setGoals")}
-          </a>
-        )}
-      </section>
-      {starter}
-      <section className="diary" aria-label={t("foodDiary")}>
-        {meals.map((meal) => {
-          const items = logs
-            .filter((item) => item.meal === meal)
-            .sort(byCreation);
-          const total = sumNutrients(items.map((item) => item.nutrients));
-          return (
-            <section className="meal" key={meal} data-meal={meal}>
-              <header>
-                <span className="meal-icon">
-                  <Icon name={mealIcons[meal]} />
-                </span>
-                <div className="meal-label">
-                  <h3>{labels.meals[meal]}</h3>
-                  {items.length > 0 ? (
-                    <p className="meal-total">
-                      <Nutrition value={total} />
-                    </p>
-                  ) : (
-                    <p className="empty-meal">{t("emptyMeal")}</p>
-                  )}
-                </div>
-                <button
-                  className="icon-button"
-                  aria-label={t("addToMeal", { meal: labels.meals[meal] })}
-                  type="button"
-                  onClick={() => onAdd(meal)}
-                >
-                  <Icon name="plus" />
-                </button>
-              </header>
-              {items.length > 0 && (
-                <ul className="entry-list">
-                  {items.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="entry-button"
-                        aria-label={t("editEntryFor", { food: name(item) })}
-                        onClick={() => onEdit(item)}
-                      >
-                        <span className="entry-copy">
-                          <strong>{name(item)}</strong>
-                          <small>
-                            {item.amount} {unitName(item.unit)}
-                          </small>
-                        </span>
-                        <Nutrition value={item.nutrients} />
-                        <Icon name="chevron" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-      </section>
     </div>
   );
 }

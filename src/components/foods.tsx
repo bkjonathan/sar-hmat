@@ -5,19 +5,46 @@ import { matches } from "@/domain/diary";
 import type { Food, SavedMeal } from "@/domain/model";
 import { nutrientsFor } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
-import { Icon, Nutrition, Panel } from "./ui";
+import { Icon, type IconName, Nutrition, Panel } from "./ui";
+
+const cooked =
+  /\b(cooked|boiled|roasted|fried|steamed|grilled|baked|stewed|curry)\b/i;
+const packaged =
+  /\b(canned|tinned|sugar|oil|butter|milk|bread|sauce|powder|noodles?|biscuits?|snack|drink|juice)\b/i;
+
+/**
+ * The icon and colour of a food in lists. Recipes, label and AI foods show
+ * where they came from; other foods look cooked, packaged or fresh by name.
+ */
+export function foodLook(food: Food): { icon: IconName; tone: string } {
+  if (food.type === "recipe") return { icon: "bowl", tone: "orange" };
+  if (food.source?.kind === "label") return { icon: "box", tone: "blue" };
+  if (food.source?.kind === "ai") return { icon: "sparkle", tone: "purple" };
+  if (cooked.test(food.nameEn)) return { icon: "bowl", tone: "orange" };
+  if (packaged.test(food.nameEn)) return { icon: "box", tone: "blue" };
+  return { icon: "seed", tone: "green" };
+}
 
 export const segments = ["ingredients", "recipes", "meals"] as const;
 export type Segment = (typeof segments)[number];
 export type NewKind = "ingredient" | "recipe" | "savedMeal";
 
-/** One line about a food's values, such as "Per 100 g · 130 kcal · 3 g protein". */
+/**
+ * One line about a food: its name in the other language, then its values,
+ * such as "ထမင်းဖြူ · Per 100 g · 130 kcal · 3 g protein".
+ */
 function FoodSummary({ food }: { food: Food }) {
-  const { t, unitName } = useLanguage();
+  const { language, t, unitName } = useLanguage();
   const serving =
     food.type === "recipe" ? nutrientsFor(food, 1, "serving") : null;
+  const other = language === "en" ? food.name : food.nameEn;
   return (
     <small>
+      {other && (
+        <>
+          <span lang={language === "en" ? "my" : "en"}>{other}</span> ·{" "}
+        </>
+      )}
       {serving
         ? t("perServing")
         : t("perQuantity", {
@@ -128,11 +155,8 @@ export function Foods({
                   className="list-button"
                   onClick={() => onFood(food)}
                 >
-                  <span
-                    className="row-icon"
-                    data-tone={food.type === "recipe" ? "orange" : "green"}
-                  >
-                    <Icon name={food.type === "recipe" ? "bowl" : "seed"} />
+                  <span className="row-icon" data-tone={foodLook(food).tone}>
+                    <Icon name={foodLook(food).icon} />
                   </span>
                   <span className="food-result-copy">
                     <strong>{foodName(food)}</strong>

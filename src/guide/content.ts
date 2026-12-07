@@ -69,13 +69,14 @@ const en: GuideDocument = {
         ),
         h3("Find your way around"),
         p(
-          "Four tabs sit at the bottom of the screen on a phone and down the side on a wider screen:",
+          "Five tabs sit at the bottom of the screen on a phone and down the side on a wider screen:",
         ),
         list(
-          "**Diary**: what you ate on any day, with your calories and protein.",
-          "**Menu**: a weekly meal plan.",
+          "**Today**: what you ate today, with your protein, calories and other nutrients.",
           "**Foods**: your ingredients, recipes and saved meals.",
-          "**Settings**: starter foods, goals, preferences, AI, connected apps and your account.",
+          "**History**: any earlier day, with your 7-day and 30-day trends.",
+          "**Menu**: a weekly meal plan.",
+          "**Settings**: goals, preferences, AI, connected apps, starter foods and your account.",
         ),
       ],
     },
@@ -84,10 +85,10 @@ const en: GuideDocument = {
       heading: "2. Start with the starter foods",
       blocks: [
         p(
-          "A new account has no foods. You can add your own one by one, or start with a ready-made set of everyday ingredients (rice, eggs, chicken, fish, tofu, oil, vegetables, fruit and more, with values from USDA FoodData Central), a few home recipes such as mohinga, and a few saved meals.",
+          "A new account starts with a ready-made set of everyday ingredients (rice, eggs, chicken, fish, tofu, oil, vegetables, fruit and more, with values from USDA FoodData Central), a few home recipes such as mohinga, and a few saved meals, so you can log right away.",
         ),
         steps(
-          "Tap **Set up starter foods**. You’ll find it in **Settings → Starter foods**, and on the empty **Diary** and **Foods** screens.",
+          "To bring back starter foods you removed, tap **Set up starter foods** in **Settings → Starter foods**.",
           "Check how many foods and saved meals will be added, then tap **Add them**.",
         ),
         p(
@@ -100,26 +101,26 @@ const en: GuideDocument = {
       heading: "3. Set your daily goals",
       blocks: [
         steps(
-          "Open **Settings** and find **Daily goals**. If you have no goals yet, **Set daily goals** on the **Diary** takes you there.",
+          "The first time you open **Today**, the **Set your daily goal** card asks for them. Later, open **Settings → Daily goals**.",
           "Enter **Daily protein (g)** and, if you want, **Daily calories (kcal)**. Leave a box blank for no goal.",
           "Tap **Save goals**.",
         ),
         tip(
-          "There is one current goal. The **Diary** and the weekly **Menu** compare every day with it.",
+          "There is one current goal. **Today**, **History** and the weekly **Menu** compare every day with it.",
         ),
       ],
     },
     {
       id: "diary",
-      heading: "4. The Diary",
+      heading: "4. Today and History",
       blocks: [
         p(
-          "The **Diary** opens on today. At the top, **Calories** and **Protein** show what you have eaten against your goals. Below are four meals, **Breakfast**, **Lunch**, **Dinner** and **Snack**, each listing what you logged with its calories and protein.",
+          "**Today** opens first. The ring shows your protein against your goal (the inner ring is calories, when you set a calorie goal), with **Calories logged** and your carbs, fat and fiber below it. Next to it are four meals, **Breakfast**, **Lunch**, **Dinner** and **Snack**, each listing what you logged with its calories and protein.",
         ),
         list(
-          "Use **Previous day** and **Next day** (the ‹ › arrows) to move between days.",
-          "Tap the date to pick any day from a calendar.",
-          "Everything works the same on past days: add, edit and delete entries there too.",
+          "An empty meal offers **Repeat yesterday** (or an earlier day) to log the same food again in one tap.",
+          "**History** shows **Nutrition trends** for 7 or 30 days: average protein and calories, your protein goal streak and a daily chart. Tap a bar to open that day.",
+          "On **History**, use the ‹ › arrows or the date field to open any past day. Add, edit and delete entries there just as on **Today**.",
         ),
         note(
           "If you see **Totals exclude unknown nutrient values.**, at least one food has a blank value. Blank means unknown, which is different from zero. Edit the food to fill it in.",
@@ -233,7 +234,7 @@ const en: GuideDocument = {
           "Tap **Save**. It appears in **Foods → Saved meals**.",
         ),
         p(
-          "To use it, tap **+** on a meal in the **Diary** and pick it. Each item becomes its own entry that you can edit or delete. Deleting a saved meal never removes entries already in your diary.",
+          "To use it, tap **+** on a meal in **Today** and pick it. Each item becomes its own entry that you can edit or delete. Deleting a saved meal never removes entries already in your diary.",
         ),
       ],
     },
@@ -264,8 +265,8 @@ const en: GuideDocument = {
         ),
         h3("Options"),
         list(
-          "**Settings → Preferences → Hide breakfast slots** hides breakfast in the menu.",
-          "**Settings → Preferences → Planning time zone** sets which day counts as today in the menu.",
+          "**Settings → Menu settings → Hide breakfast slots** hides breakfast in the menu, and on **Today** and **History** when nothing is logged for it.",
+          "**Settings → Menu settings → Planning time zone** sets which day counts as today in the menu.",
           "Menu changes made offline are kept on this device and sync when you reconnect.",
         ),
       ],
@@ -461,12 +462,13 @@ const my: GuideDocument = {
           "စားမှတ်ကို မြန်မာ နဲ့ English နှစ်မျိုးလုံးဖြင့် သုံးနိုင်ပါတယ်။ အကောင့်ဝင်တဲ့ စာမျက်နှာ၊ ဒီလမ်းညွှန်ရဲ့ အပေါ်ဆုံး သို့မဟုတ် **ဆက်တင် → အသုံးပြုပုံ → ဘာသာစကား** မှာ ပြောင်းနိုင်ပါတယ်။ ရွေးထားတဲ့ ဘာသာစကားကို အကောင့်မှာ သိမ်းထားလို့ တခြားစက်တွေမှာလည်း အတူတူ ဖြစ်နေပါမယ်။",
         ),
         h3("မီနူး တစ်ခုချင်း"),
-        p("ဖုန်းမှာ မျက်နှာပြင်အောက်ခြေ၊ မျက်နှာပြင်ကျယ်ရင် ဘေးဘက်မှာ မီနူး လေးခု ရှိပါတယ် -"),
+        p("ဖုန်းမှာ မျက်နှာပြင်အောက်ခြေ၊ မျက်နှာပြင်ကျယ်ရင် ဘေးဘက်မှာ မီနူး ငါးခု ရှိပါတယ် -"),
         list(
-          "**နေ့စဉ်မှတ်တမ်း** - ဘယ်နေ့မဆို စားထားတာနဲ့ ကယ်လိုရီ၊ ပရိုတင်း။",
-          "**စားစဉ်** - တစ်ပတ်စာ စားစဉ် စီစဉ်ချက်။",
+          "**ယနေ့** - ဒီနေ့ စားထားတာနဲ့ ပရိုတင်း၊ ကယ်လိုရီ၊ တခြား အာဟာရများ။",
           "**အစားအစာ** - ကိုယ်ပိုင် ပါဝင်ပစ္စည်း၊ ချက်နည်းနဲ့ သိမ်းထားတဲ့ အတွဲများ။",
-          "**ဆက်တင်** - အခြေခံ အစားအစာ၊ ပန်းတိုင်၊ အသုံးပြုပုံ၊ AI၊ ချိတ်ဆက်ထားသော အက်ပ်များနဲ့ အကောင့်။",
+          "**မှတ်တမ်း** - အရင်ရက်တွေနဲ့ ၇ ရက်၊ ၃၀ ရက် အနှစ်ချုပ်။",
+          "**စားစဉ်** - တစ်ပတ်စာ စားစဉ် စီစဉ်ချက်။",
+          "**ဆက်တင်** - ပန်းတိုင်၊ အသုံးပြုပုံ၊ AI၊ ချိတ်ဆက်ထားသော အက်ပ်များ၊ အခြေခံ အစားအစာနဲ့ အကောင့်။",
         ),
       ],
     },
@@ -475,10 +477,10 @@ const my: GuideDocument = {
       heading: "၂။ အခြေခံ အစားအစာများနဲ့ စခြင်း",
       blocks: [
         p(
-          "အကောင့်အသစ်မှာ အစားအစာ မရှိသေးပါ။ တစ်ခုချင်း ကိုယ်တိုင် ထည့်နိုင်သလို နေ့စဉ်စားနေကျ ပါဝင်ပစ္စည်းများ (ထမင်း၊ ကြက်ဥ၊ ကြက်သား၊ ငါး၊ တို့ဟူး၊ ဆီ၊ ဟင်းသီးဟင်းရွက်၊ သစ်သီး စသည်၊ USDA FoodData Central တန်ဖိုးများဖြင့်)၊ မုန့်ဟင်းခါး လိုမျိုး အိမ်ချက်နည်း အချို့နဲ့ သိမ်းထားတဲ့ အတွဲ အချို့ကို တစ်ခါတည်း ထည့်နိုင်ပါတယ်။",
+          "အကောင့်အသစ်မှာ နေ့စဉ်စားနေကျ ပါဝင်ပစ္စည်းများ (ထမင်း၊ ကြက်ဥ၊ ကြက်သား၊ ငါး၊ တို့ဟူး၊ ဆီ၊ ဟင်းသီးဟင်းရွက်၊ သစ်သီး စသည်၊ USDA FoodData Central တန်ဖိုးများဖြင့်)၊ မုန့်ဟင်းခါး လိုမျိုး အိမ်ချက်နည်း အချို့နဲ့ သိမ်းထားတဲ့ အတွဲ အချို့ ကြိုတင်ပါလာလို့ ချက်ချင်း စမှတ်နိုင်ပါတယ်။",
         ),
         steps(
-          "**အခြေခံ အစားအစာများ ထည့်မယ်** ကို နှိပ်ပါ။ **ဆက်တင် → အခြေခံ အစားအစာများ** မှာ၊ အလွတ်ဖြစ်နေတဲ့ **နေ့စဉ်မှတ်တမ်း** နဲ့ **အစားအစာ** စာမျက်နှာမှာ တွေ့နိုင်ပါတယ်။",
+          "ဖယ်ထားတဲ့ အခြေခံ အစားအစာတွေ ပြန်လိုချင်ရင် **ဆက်တင် → အခြေခံ အစားအစာများ** မှာ **အခြေခံ အစားအစာများ ထည့်မယ်** ကို နှိပ်ပါ။",
           "အစားအစာနဲ့ အတွဲ ဘယ်နှခု ထည့်မလဲ စစ်ပြီး **ထည့်မယ်** ကို နှိပ်ပါ။",
         ),
         p(
@@ -491,26 +493,26 @@ const my: GuideDocument = {
       heading: "၃။ နေ့စဉ် ပန်းတိုင် သတ်မှတ်ခြင်း",
       blocks: [
         steps(
-          "**ဆက်တင်** ကို ဖွင့်ပြီး **နေ့စဉ် ပန်းတိုင်** ကို ရှာပါ။ ပန်းတိုင် မရှိသေးရင် **နေ့စဉ်မှတ်တမ်း** က **နေ့စဉ် ပန်းတိုင် သတ်မှတ်မယ်** ကို နှိပ်ပြီးလည်း ရောက်နိုင်ပါတယ်။",
+          "**ယနေ့** ကို ပထမဆုံး ဖွင့်တဲ့အခါ **သင့်နေ့စဉ် ပန်းတိုင် သတ်မှတ်ပါ** ကတ်က မေးပါလိမ့်မယ်။ နောက်ပိုင်း **ဆက်တင် → နေ့စဉ် ပန်းတိုင်** မှာ ပြင်နိုင်ပါတယ်။",
           "**တစ်နေ့ ပရိုတင်း (g)** နဲ့ လိုချင်ရင် **တစ်နေ့ ကယ်လိုရီ (kcal)** ကို ထည့်ပါ။ ပန်းတိုင် မထားချင်ရင် ကွက်လပ် ထားခဲ့ပါ။",
           "**ပန်းတိုင် သိမ်းမယ်** ကို နှိပ်ပါ။",
         ),
         tip(
-          "လက်ရှိ ပန်းတိုင် တစ်ခုပဲ ရှိပါတယ်။ **နေ့စဉ်မှတ်တမ်း** နဲ့ **စားစဉ်** က ရက်တိုင်းကို အဲဒီပန်းတိုင်နဲ့ နှိုင်းယှဉ်ပါတယ်။",
+          "လက်ရှိ ပန်းတိုင် တစ်ခုပဲ ရှိပါတယ်။ **ယနေ့**၊ **မှတ်တမ်း** နဲ့ **စားစဉ်** က ရက်တိုင်းကို အဲဒီပန်းတိုင်နဲ့ နှိုင်းယှဉ်ပါတယ်။",
         ),
       ],
     },
     {
       id: "diary",
-      heading: "၄။ နေ့စဉ်မှတ်တမ်း",
+      heading: "၄။ ယနေ့ နဲ့ မှတ်တမ်း",
       blocks: [
         p(
-          "**နေ့စဉ်မှတ်တမ်း** က ဒီနေ့ကနေ စဖွင့်ပါတယ်။ အပေါ်မှာ **ကယ်လိုရီ** နဲ့ **ပရိုတင်း** ကို ပန်းတိုင်နဲ့ နှိုင်းယှဉ်ပြပါတယ်။ အောက်မှာ **မနက်စာ**၊ **နေ့လယ်စာ**၊ **ညစာ**၊ **သရေစာ** လေးခု ရှိပြီး တစ်ခုချင်းမှာ မှတ်ထားတာတွေကို ကယ်လိုရီ၊ ပရိုတင်းနဲ့အတူ ပြပါတယ်။",
+          "အက်ပ်ဖွင့်ရင် **ယနေ့** ကို အရင်ပြပါတယ်။ အဝိုင်းက ပရိုတင်းကို ပန်းတိုင်နဲ့ နှိုင်းယှဉ်ပြပြီး (ကယ်လိုရီ ပန်းတိုင် ထားရင် အတွင်းအဝိုင်းက ကယ်လိုရီ)၊ အောက်မှာ **စားထားတဲ့ ကယ်လိုရီ** နဲ့ ကာဗိုဟိုက်ဒရိတ်၊ အဆီ၊ အမျှင်ဓာတ် ကို ပြပါတယ်။ ဘေးမှာ **မနက်စာ**၊ **နေ့လယ်စာ**၊ **ညစာ**၊ **သရေစာ** လေးခု ရှိပြီး တစ်ခုချင်းမှာ မှတ်ထားတာတွေကို ကယ်လိုရီ၊ ပရိုတင်းနဲ့အတူ ပြပါတယ်။",
         ),
         list(
-          "**အရင်နေ့** နဲ့ **နောက်နေ့** (‹ › မြှားများ) နဲ့ ရက်ပြောင်းပါ။",
-          "ရက်စွဲကို နှိပ်ပြီး ပြက္ခဒိန်ကနေ ဘယ်နေ့မဆို ရွေးနိုင်ပါတယ်။",
-          "အရင်ရက်တွေမှာလည်း ဒီနေ့လိုပဲ ထည့်၊ ပြင်၊ ဖျက် နိုင်ပါတယ်။",
+          "အလွတ်ဖြစ်နေတဲ့ အချိန်မှာ **မနေ့ကအတိုင်း ထပ်ထည့်မယ်** (သို့မဟုတ် အရင်ရက်) ကို တစ်ချက်နှိပ်ရုံနဲ့ အတူတူ ပြန်မှတ်နိုင်ပါတယ်။",
+          "**မှတ်တမ်း** မှာ **စားသောက်မှတ်တမ်း အနှစ်ချုပ်** ကို ၇ ရက် သို့မဟုတ် ၃၀ ရက်စာ ပြပါတယ် - ပျမ်းမျှ ပရိုတင်း၊ ကယ်လိုရီ၊ ပန်းတိုင်ပြည့်တဲ့ ရက်ဆက်နဲ့ နေ့အလိုက် ဇယား။ ဘားတစ်ခုကို နှိပ်ရင် အဲဒီနေ့ကို ဖွင့်ပါတယ်။",
+          "**မှတ်တမ်း** မှာ ‹ › မြှားများ သို့မဟုတ် ရက်စွဲကွက်နဲ့ အရင်ရက် ဘယ်နေ့မဆို ဖွင့်နိုင်ပြီး **ယနေ့** လိုပဲ ထည့်၊ ပြင်၊ ဖျက် နိုင်ပါတယ်။",
         ),
         note(
           "**မသိတဲ့ အာဟာရတန်ဖိုးတွေကို စုစုပေါင်းမှာ ချန်ထားပါတယ်။** လို့ ပေါ်ရင် အစားအစာ တစ်ခုခုမှာ တန်ဖိုး ကွက်လပ် ဖြစ်နေတာပါ။ ကွက်လပ်ဆိုတာ “မသိ” ဖြစ်ပြီး သုညနဲ့ မတူပါ။ အစားအစာကို ပြင်ပြီး ဖြည့်ပေးပါ။",
@@ -624,7 +626,7 @@ const my: GuideDocument = {
           "**သိမ်းမယ်** ကို နှိပ်ပါ။ **အစားအစာ → သိမ်းထားတဲ့ အတွဲများ** မှာ ပေါ်ပါမယ်။",
         ),
         p(
-          "သုံးချင်ရင် **နေ့စဉ်မှတ်တမ်း** မှာ အချိန်တစ်ခုရဲ့ **+** ကို နှိပ်ပြီး ရွေးပါ။ အစားအစာ တစ်ခုချင်းက သီးခြားမှတ်တမ်း ဖြစ်လို့ တစ်ခုချင်း ပြင်၊ ဖျက်နိုင်ပါတယ်။ အတွဲကို ဖျက်လိုက်လည်း မှတ်ပြီးသား မှတ်တမ်းတွေ မပျက်ပါ။",
+          "သုံးချင်ရင် **ယနေ့** မှာ အချိန်တစ်ခုရဲ့ **+** ကို နှိပ်ပြီး ရွေးပါ။ အစားအစာ တစ်ခုချင်းက သီးခြားမှတ်တမ်း ဖြစ်လို့ တစ်ခုချင်း ပြင်၊ ဖျက်နိုင်ပါတယ်။ အတွဲကို ဖျက်လိုက်လည်း မှတ်ပြီးသား မှတ်တမ်းတွေ မပျက်ပါ။",
         ),
       ],
     },
@@ -655,8 +657,8 @@ const my: GuideDocument = {
         ),
         h3("ရွေးချယ်စရာများ"),
         list(
-          "**ဆက်တင် → အသုံးပြုပုံ → မနက်စာ အကွက်ကို ဖျောက်ထားမယ်** က စားစဉ်ထဲက မနက်စာကို ဖျောက်ထားပါတယ်။",
-          "**ဆက်တင် → အသုံးပြုပုံ → စားစဉ်အတွက် အချိန်ဇုန်** က စားစဉ်မှာ ဘယ်နေ့ကို ဒီနေ့လို့ ယူမလဲ သတ်မှတ်ပါတယ်။",
+          "**ဆက်တင် → စားစဉ် ဆက်တင်များ → မနက်စာ အကွက်ကို ဖျောက်ထားမယ်** က စားစဉ်ထဲက မနက်စာကို ဖျောက်ထားပြီး **ယနေ့** နဲ့ **မှတ်တမ်း** မှာလည်း ဘာမှ မမှတ်ရသေးရင် ဖျောက်ထားပါတယ်။",
+          "**ဆက်တင် → စားစဉ် ဆက်တင်များ → စားစဉ်အတွက် အချိန်ဇုန်** က စားစဉ်မှာ ဘယ်နေ့ကို ဒီနေ့လို့ ယူမလဲ သတ်မှတ်ပါတယ်။",
           "အင်တာနက်မရှိချိန် ပြင်ထားတာတွေကို ဒီစက်မှာ သိမ်းထားပြီး ပြန်ချိတ်မိရင် တင်ပေးပါတယ်။",
         ),
       ],

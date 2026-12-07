@@ -91,11 +91,14 @@ export function StarterPack({
   );
 }
 
-function GoalForm({
+export function GoalForm({
   goals,
+  bare = false,
   onSave,
 }: {
   goals: Profile["goals"];
+  /** Without its own card, inside another one. */
+  bare?: boolean;
   onSave: (goals: Profile["goals"]) => void;
 }) {
   const { t } = useLanguage();
@@ -107,7 +110,7 @@ function GoalForm({
     value.trim() ? parseAmount(value) : undefined;
   return (
     <form
-      className="card stack"
+      className={bare ? "stack" : "card stack"}
       onSubmit={(event) => {
         event.preventDefault();
         const next = { protein: parse(protein), kcal: parse(kcal) };
@@ -293,16 +296,16 @@ export function Settings({
   });
   const [signingOut, setSigningOut] = useState(false);
   return (
-    <div className="settings stack">
-      <Group title={t("starterFoods")}>
-        <StarterPack onConfirm={onStarterPack} />
-      </Group>
-      <Group title={t("dailyGoals")}>
-        <GoalForm
-          goals={profile.goals}
-          onSave={(goals) => onProfile({ ...profile, goals })}
-        />
-      </Group>
+    <div className="settings-layout">
+      <section className="card profile-card" aria-label={t("account")}>
+        <span className="avatar" aria-hidden="true">
+          {(user.email ?? "?").slice(0, 1).toUpperCase()}
+        </span>
+        <span className="profile-copy">
+          <strong className="account-email">{user.email}</strong>
+          <span className="muted">{t("profileSynced")}</span>
+        </span>
+      </section>
       <Group title={t("preferencesGroup")}>
         <div className="list">
           <div className="row settings-language">
@@ -317,19 +320,20 @@ export function Settings({
               }}
             />
           </div>
-          <div className="row">
-            <span className="row-icon" data-tone="purple">
-              <Icon name="clock" />
-            </span>
-            <Select
-              inline
-              searchable
-              label={t("menuZone")}
-              value={profile.timeZone}
-              options={zones.map((zone) => ({ value: zone, label: zone }))}
-              onChange={(timeZone) => onProfile({ ...profile, timeZone })}
-            />
-          </div>
+        </div>
+        <InstallButton />
+      </Group>
+      <Group title={t("dailyGoals")}>
+        <GoalForm
+          goals={profile.goals}
+          onSave={(goals) => onProfile({ ...profile, goals })}
+        />
+      </Group>
+      <Group title={t("aiSettings")}>
+        <AiSettings database={database} uid={user.uid} offline={offline} />
+      </Group>
+      <Group title={t("menuSettings")}>
+        <div className="list">
           <label className="row checkbox">
             <span className="row-icon" data-tone="orange">
               <Icon name="sun" />
@@ -343,24 +347,28 @@ export function Settings({
               }
             />
           </label>
+          <div className="row">
+            <span className="row-icon" data-tone="purple">
+              <Icon name="clock" />
+            </span>
+            <Select
+              inline
+              searchable
+              label={t("menuZone")}
+              value={profile.timeZone}
+              options={zones.map((zone) => ({ value: zone, label: zone }))}
+              onChange={(timeZone) => onProfile({ ...profile, timeZone })}
+            />
+          </div>
         </div>
-        <InstallButton />
-      </Group>
-      <Group title={t("aiSettings")}>
-        <AiSettings database={database} uid={user.uid} offline={offline} />
       </Group>
       <Group title={t("menuConnectionsTitle")}>
         <ChatConnections offline={offline} />
       </Group>
+      <Group title={t("starterFoods")}>
+        <StarterPack onConfirm={onStarterPack} />
+      </Group>
       <Group title={t("account")}>
-        <div className="list">
-          <div className="row">
-            <span className="row-icon" data-tone="gray">
-              <Icon name="person" />
-            </span>
-            <span className="row-label account-email">{user.email}</span>
-          </div>
-        </div>
         <AccountTools
           user={user}
           disabled={offline || signingOut}

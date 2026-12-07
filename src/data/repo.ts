@@ -142,18 +142,24 @@ export function defaultProfile(): Profile {
   };
 }
 
-/** The saved profile, or the defaults before anything is saved. */
+/**
+ * The saved profile, or the defaults before anything is saved. `isNew` is
+ * true only when the server confirms there is no profile yet: a new account.
+ */
 export function watchProfile(
   db: Firestore,
   uid: string,
-  onData: (profile: Profile) => void,
+  onData: (profile: Profile, isNew: boolean) => void,
   onError: OnError,
 ): Unsubscribe {
   return onSnapshot(
     profileRef(db, uid),
     (snapshot) => {
       const { id: _id, ...profile } = read<Profile & { id: string }>(snapshot);
-      onData(snapshot.exists() ? profile : defaultProfile());
+      onData(
+        snapshot.exists() ? profile : defaultProfile(),
+        !snapshot.exists() && !snapshot.metadata.fromCache,
+      );
     },
     onError,
   );
