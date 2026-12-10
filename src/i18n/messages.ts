@@ -16,15 +16,117 @@ export const appMetadata = {
   },
 } satisfies Record<Language, Record<string, string>>;
 
+/** Tab titles of the pages beside the app; tests keep them in step with the pages. */
+export const pageTitles: Record<string, Record<Language, string>> = {
+  "/guide": {
+    my: "စားမှတ် အသုံးပြုနည်း လမ်းညွှန်",
+    en: "SarHmat user guide",
+  },
+  "/privacy": { my: "ကိုယ်ရေးအချက်အလက် မူဝါဒ", en: "Privacy Policy" },
+  "/terms": { my: "အသုံးပြုမှု စည်းမျဉ်းများ", en: "Terms of Use" },
+};
+
 export const messages = {
+  proteinGoal: { my: "ပရိုတင်း ပန်းတိုင်", en: "Protein goal" },
+  noProteinGoal: {
+    my: "ပရိုတင်း ပန်းတိုင် မသတ်မှတ်ရသေးပါ",
+    en: "No protein goal set",
+  },
+  proteinGoalReached: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်ပြီ", en: "Protein goal reached" },
+  proteinRemaining: {
+    my: "ပန်းတိုင်ရောက်ဖို့ {amount} g လိုသေးတယ်",
+    en: "{amount} g to reach your goal",
+  },
+  proteinOver: {
+    my: "ပန်းတိုင်ထက် {amount} g ကျော်တယ်",
+    en: "{amount} g over your goal",
+  },
+  caloriesLogged: { my: "စားထားတဲ့ ကယ်လိုရီ", en: "Calories logged" },
+  historyTrends: { my: "စားသောက်မှတ်တမ်း အနှစ်ချုပ်", en: "Nutrition trends" },
+  historyDays: { my: "{count} ရက်", en: "{count} days" },
+  averageProtein: { my: "တစ်ရက် ပျမ်းမျှ ပရိုတင်း", en: "Average daily protein" },
+  averageCalories: { my: "တစ်ရက် ပျမ်းမျှ ကယ်လိုရီ", en: "Average daily calories" },
+  proteinStreak: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်တဲ့ ရက်ဆက်", en: "Protein goal streak" },
+  oneDay: { my: "၁ ရက်", en: "1 day" },
+  trendChart: { my: "နေ့အလိုက် အာဟာရပမာဏ", en: "Daily intake chart" },
+  historyUnknown: { my: "အာဟာရပမာဏ မပြည့်စုံပါ", en: "Incomplete nutrient data" },
+  historyEmptyDay: { my: "မှတ်တမ်းမရှိ", en: "No entries" },
+  historyMethod: {
+    my: "ပျမ်းမျှတွက်ရာမှာ အာဟာရတန်ဖိုး အစုံပါသော မှတ်တမ်းရှိရက်များကို သုံးပါတယ်။ ရက်ဆက်ကို ရွေးထားတဲ့ ကာလထဲမှာ နောက်ဆုံးရက်ကနေ ပြန်ရေတွက်ပါတယ်။",
+    en: "Each average uses logged days with a complete value for that nutrient. The streak counts consecutive days up to the selected date within this period.",
+  },
+  goalSetupTitle: {
+    my: "သင့်နေ့စဉ် ပန်းတိုင် သတ်မှတ်ပါ",
+    en: "Set your daily goal",
+  },
+  goalSetupDetail: {
+    my: "တိုးတက်မှုကို ကြည့်ဖို့ တစ်နေ့ ပရိုတင်း ပန်းတိုင် ထည့်ပါ။ ကယ်လိုရီ ပန်းတိုင်လည်း ထည့်နိုင်ပြီး ဆက်တင်မှာ အချိန်မရွေး ပြင်နိုင်ပါတယ်။",
+    en: "Add a daily protein target to track your progress. You can add a calorie target too, and change both any time in Settings.",
+  },
+  notNow: { my: "နောက်မှ", en: "Not now" },
+  menuSettings: { my: "စားစဉ် ဆက်တင်များ", en: "Menu settings" },
+  repeatYesterday: {
+    my: "မနေ့ကအတိုင်း ထပ်ထည့်မယ် ({count})",
+    en: "Repeat yesterday ({count})",
+  },
+  repeatDay: {
+    my: "{day} ကအတိုင်း ထပ်ထည့်မယ် ({count})",
+    en: "Repeat {day} ({count})",
+  },
+  profileSynced: {
+    my: "မှတ်တမ်းကို အကောင့်မှာ သိမ်းထားပြီး အင်တာနက်မရှိလည်း သုံးနိုင်ပါတယ်။",
+    en: "Your diary is saved to your account and works without internet.",
+  },
+  diary: { my: "နေ့စဉ်မှတ်တမ်း", en: "Diary" },
+  menu: { my: "စားစဉ်", en: "Menu" },
+  newItem: { my: "အသစ်", en: "New" },
+  starterFoods: { my: "အခြေခံ အစားအစာများ", en: "Starter foods" },
+  starterTitle: {
+    my: "အခြေခံ အစားအစာများ ထည့်မယ်",
+    en: "Set up starter foods",
+  },
+  starterEmpty: {
+    my: "အစားအစာစာရင်း မရှိသေးပါ။ အခြေခံ အစားအစာများနဲ့ စလိုက်ပါ၊ ဒါမှမဟုတ် ကိုယ်တိုင် ထည့်ပါ။",
+    en: "Your food list is empty. Start with the starter foods, or add your own.",
+  },
+  starterConfirm: {
+    my: "အစားအစာနှင့် ချက်နည်း {foods} ခု၊ သိမ်းထားတဲ့ အတွဲ {meals} ခုကို သင့်စာရင်းထဲ ထည့်ပါမယ်။ ထည့်ပြီးသားတွေကို ထပ်မထည့်ဘဲ ပြင်ထားတဲ့အတိုင်း ထားပါမယ်။",
+    en: "This adds {foods} foods and recipes and {meals} saved meals to your lists. Any you already added stay as they are and are not added again.",
+  },
+  starterAdd: { my: "ထည့်မယ်", en: "Add them" },
+  starterDone: {
+    my: "{added} ခု ထည့်ပြီး၊ {skipped} ခု ရှိပြီးသား",
+    en: "Added {added}, skipped {skipped}",
+  },
+  starterFailed: {
+    my: "အခြေခံ အစားအစာများ မထည့်နိုင်ပါ။ ပြန်စမ်းပါ။",
+    en: "Couldn't add the starter foods. Try again.",
+  },
+  emptyFoods: { my: "ဒီမှာ ဘာမှ မရှိသေးပါ", en: "Nothing here yet" },
+  setGoals: { my: "နေ့စဉ် ပန်းတိုင် သတ်မှတ်မယ်", en: "Set daily goals" },
+  offlineBanner: {
+    my: "အော့ဖ်လိုင်း ဖြစ်နေပါတယ်။ ပြောင်းလဲမှုတွေကို ဒီစက်မှာ သိမ်းထားပြီး ပြန်ချိတ်မိရင် ပို့ပါမယ်။",
+    en: "You're offline. Changes are kept on this device and sync when you reconnect.",
+  },
+  chooseFood: { my: "အစားအစာ ရွေးပါ", en: "Choose a food" },
+  addPortion: { my: "အိမ်သုံး ယူနစ် ထည့်မယ်", en: "Add a household unit" },
+  portionError: {
+    my: "အိမ်သုံး ယူနစ်တိုင်းအတွက် သုညထက်ကြီးတဲ့ ပမာဏ ထည့်ပါ။",
+    en: "Enter an amount greater than zero for each household unit.",
+  },
+  remove: { my: "ဖယ်မယ်", en: "Remove" },
+  grams: { my: "ဂရမ်", en: "Grams" },
+  recipeAiFromText: {
+    my: "ချက်နည်း စာသားကနေ AI နဲ့ ဖြည့်မယ်",
+    en: "Fill from recipe text with AI",
+  },
+  newIngredientTag: { my: "အသစ်", en: "New" },
+  logItems: { my: "{count} ခု ထည့်မယ်", en: "Log {count} items" },
+  itemCount: { my: "{count} ခု", en: "{count} items" },
   carbs: { my: "ကာဗိုဟိုက်ဒရိတ်", en: "Carbs" },
   fat: { my: "အဆီ", en: "Fat" },
   fiber: { my: "အမျှင်ဓာတ်", en: "Fiber" },
-  missingTemplate: { my: "မူရင်းအစားအစာကို ဖျက်ထားသည်", en: "Template removed" },
-  missingIngredient: {
-    my: "ပါဝင်ပစ္စည်း သို့မဟုတ် ပမာဏ ပြောင်းထားသည်။ ချက်နည်းတွင် ပြင်ပေးပါ။",
-    en: "An ingredient or its portion is unavailable. Edit the recipe to update it.",
-  },
+  missingTemplate: { my: "မူရင်းအစားအစာကို ဖျက်ထားသည်", en: "No longer in Foods" },
   plannedWeek: { my: "တစ်ပတ်စာ စားစဉ်စုစုပေါင်း", en: "Planned week total" },
   menuPlannedCount: {
     my: "စားစဉ် {total} ခုထဲက {count} ခု စီစဉ်ပြီး",
@@ -34,8 +136,6 @@ export const messages = {
   calories: { my: "ကယ်လိုရီ", en: "Calories" },
   menuGoal: { my: "ပန်းတိုင် {amount}", en: "Goal {amount}" },
   preferencesGroup: { my: "အသုံးပြုပုံ", en: "Preferences" },
-  dataGroup: { my: "ဒေတာနှင့် အကောင့်", en: "Data and account" },
-  weeklyGoalBasis: { my: "တစ်ပတ်စာ ပန်းတိုင်နှင့် နှိုင်းယှဉ်ထားသည်", en: "of weekly goal" },
   searching: { my: "ရှာနေပါတယ်…", en: "Searching…" },
   usdaFailed: {
     my: "USDA မှာ ရှာမရသေးပါ။ ထပ်စမ်းပါ။",
@@ -54,24 +154,10 @@ export const messages = {
     en: "Food name for USDA search",
   },
   plannedDay: { my: "တစ်နေ့တာ စားစဉ်စုစုပေါင်း", en: "Planned day total" },
-  dailyGoalBasis: { my: "တစ်နေ့တာ ပန်းတိုင်နှင့် နှိုင်းယှဉ်ထားသည်", en: "of daily goal" },
-  setMenuZone: {
-    my: "ဆက်တင်များထဲမှာ စားစဉ်အတွက် စံတော်ချိန် သတ်မှတ်ပါ",
-    en: "Set your planning time zone in Settings",
-  },
   hideBreakfast: { my: "မနက်စာ အကွက်ကို ဖျောက်ထားမယ်", en: "Hide breakfast slots" },
-  menuSettings: { my: "စားစဉ် ဆက်တင်များ", en: "Menu settings" },
-  planLimit: {
-    my: "အများဆုံး {count} မျိုး ထည့်လို့ရပါတယ်။",
-    en: "You can add up to {count} items.",
-  },
   nameMy: { my: "အမည် (မြန်မာ)", en: "Name (Burmese)" },
-  perServing: { my: "တစ်နပ်စာ", en: "Per serving" },
+  perServing: { my: "တစ်ပွဲစာ", en: "Per serving" },
   perQuantity: { my: "{amount} {unit} လျှင်", en: "Per {amount} {unit}" },
-  searchMeals: { my: "အတွဲ ရှာမယ်", en: "Search meals" },
-  recentUsed: { my: "နောက်ဆုံး သုံးထားတာ", en: "Recently used" },
-  sortBy: { my: "စီစဉ်ပုံ", en: "Sort by" },
-  aiFromText: { my: "စာသားမှ AI ဖြင့် ခန့်မှန်းမယ်", en: "AI from text" },
   meals: { my: "အစားအစာအတွဲများ", en: "Meals" },
   recipes: { my: "ချက်နည်းများ", en: "Recipes" },
   ingredient: { my: "ပါဝင်ပစ္စည်း", en: "Ingredient" },
@@ -94,8 +180,8 @@ export const messages = {
   },
   menuReadPermission: { my: "စားစဉ်ကို ကြည့်ရန်", en: "Read weekly menus" },
   menuTemplatePermission: {
-    my: "သိမ်းထားတဲ့ အတွဲနဲ့ ချက်နည်းတွေကို ကြည့်ရန်",
-    en: "Read saved meals and recipes",
+    my: "အစားအစာ၊ ချက်နည်းနဲ့ သိမ်းထားတဲ့ အတွဲတွေကို ကြည့်ရန်",
+    en: "Read foods, recipes and saved meals",
   },
   menuWritePermission: {
     my: "စားစဉ်ကို ပြင်ဆင်သိမ်းဆည်းရန်",
@@ -170,67 +256,19 @@ export const messages = {
   menuSwap: { my: "နေရာလဲမယ်", en: "Swap with" },
   menuLog: { my: "စားပြီးတာ မှတ်မယ်", en: "Log this meal" },
   menuLoading: { my: "စားစဉ် ဖွင့်နေပါတယ်…", en: "Loading menu…" },
-  menuOffline: {
-    my: "သိမ်းထားတဲ့ စားစဉ်ပါ။ ပြင်ဖို့ အင်တာနက် ချိတ်ပါ။",
-    en: "Showing the cached menu. Connect to edit.",
-  },
-  menuUnknown: {
-    my: "စားစဉ်ကို ဖွင့်ဖို့ အင်တာနက် ချိတ်ပါ။",
-    en: "Connect to load this menu.",
-  },
-  menuFailed: {
-    my: "စားစဉ် မသိမ်းနိုင်ပါ။ ရွေးထားတာတွေ စစ်ပြီး ပြန်ကြိုးစားပါ။",
-    en: "Couldn’t save. Check your selection and try again.",
-  },
-  menuStale: {
-    my: "စားစဉ် ပြောင်းသွားပါပြီ။ ပြန်ကြည့်ပြီး ပြင်ပါ။",
-    en: "The menu changed. Close this edit and review the latest week.",
-  },
   today: { my: "ယနေ့", en: "Today" },
   foods: { my: "အစားအစာ", en: "Foods" },
-  historyTrends: { my: "စားသောက်မှတ်တမ်း အနှစ်ချုပ်", en: "Nutrition trends" },
-  oneDay: { my: "၁ ရက်", en: "1 day" },
-  historyDays: { my: "{count} ရက်", en: "{count} days" },
-  averageProtein: { my: "တစ်ရက် ပျမ်းမျှ ပရိုတင်း", en: "Average daily protein" },
-  averageCalories: { my: "တစ်ရက် ပျမ်းမျှ ကယ်လိုရီ", en: "Average daily calories" },
-  proteinStreak: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်တဲ့ ရက်ဆက်", en: "Protein goal streak" },
-  historyMethod: {
-    my: "ပျမ်းမျှတွက်ရာမှာ အာဟာရတန်ဖိုး အစုံပါသော မှတ်တမ်းရှိရက်များကို သုံးပါတယ်။ ရက်ဆက်ကို ရွေးထားတဲ့ ကာလထဲမှာ နောက်ဆုံးရက်ကနေ ပြန်ရေတွက်ပါတယ်။",
-    en: "Each average uses logged days with a complete value for that nutrient. The streak counts consecutive days up to the selected date within this period.",
-  },
-  trendChart: { my: "နေ့အလိုက် အာဟာရပမာဏ", en: "Daily intake chart" },
-  historyEmptyDay: { my: "မှတ်တမ်းမရှိ", en: "No entries" },
-  historyUnknown: { my: "အာဟာရပမာဏ မပြည့်စုံပါ", en: "Incomplete nutrient data" },
   history: { my: "မှတ်တမ်း", en: "History" },
   settings: { my: "သတ်မှတ်ချက်များ", en: "Settings" },
   settingsTab: { my: "ဆက်တင်", en: "Settings" },
-  brandHome: { my: "စားမှတ် · ယနေ့", en: "SarHmat · Today" },
-  proteinRemaining: {
-    my: "ပန်းတိုင်ရောက်ဖို့ {amount} g လိုသေးတယ်",
-    en: "{amount} g to reach your goal",
-  },
-  proteinOver: {
-    my: "ပန်းတိုင်ထက် {amount} g ကျော်တယ်",
-    en: "{amount} g over your goal",
-  },
+  brandHome: { my: "စားမှတ် · နေ့စဉ်မှတ်တမ်း", en: "SarHmat · Diary" },
   addToMeal: { my: "{meal} ထည့်မယ်", en: "Log {meal}" },
   editEntryFor: { my: "{food} ပြင်မယ်", en: "Edit {food} entry" },
   equivalentAmount: {
     my: "1 {unit} နဲ့ ညီမျှတဲ့ ပမာဏ",
     en: "Amount equivalent to 1 {unit}",
   },
-  editSavedMeal: { my: "{name} အတွဲ ပြင်မယ်", en: "Edit saved meal {name}" },
-  removeFood: { my: "{food} ဖယ်မယ်", en: "Remove {food}" },
   food: { my: "အစားအစာ", en: "food" },
-  displayedValue: { my: "ပြမယ့်တန်ဖိုး", en: "Displayed value" },
-  recipeSourceDetail: {
-    my: "ပါဝင်ပစ္စည်းများနှင့် ချက်ပြီးရရှိသည့် ပမာဏ",
-    en: "Ingredients and recipe yield",
-  },
-  signOutError: {
-    my: "အကောင့်ထွက်မရသေးပါ။ ထပ်စမ်းပါ။",
-    en: "Couldn't sign out. Try again.",
-  },
   brand: { my: "စားမှတ်", en: "SarHmat" },
   firebaseRequired: {
     my: "အကောင့်ချိတ်ဆက်ဖို့ Firebase ကို သတ်မှတ်ပေးဖို့ လိုပါတယ်။",
@@ -289,44 +327,20 @@ export const messages = {
   showCharacters: { my: "ရိုက်ထားတဲ့ စာလုံးတွေ ပြမယ်", en: "Show characters" },
   previousDay: { my: "အရင်နေ့", en: "Previous day" },
   nextDay: { my: "နောက်နေ့", en: "Next day" },
-  trustDevice: {
-    my: "ကိုယ်ပိုင်စက်ပါ။ အင်တာနက်မရှိလည်း သုံးနိုင်အောင် မှတ်တမ်းကို ဒီမှာ သိမ်းထားမယ်။",
-    en: "This is my own device. Keep my diary here so it works without internet.",
-  },
   authWorking: { my: "ချိတ်နေပါတယ်…", en: "Connecting…" },
   haveAccount: { my: "အကောင့် ရှိပြီးသားပါ", en: "I already have an account" },
   createNewAccount: { my: "အကောင့် အသစ်ဖွင့်မယ်", en: "Create a new account" },
   protein: { my: "ပရိုတင်း", en: "Protein" },
-  proteinGoal: { my: "ပရိုတင်း ပန်းတိုင်", en: "Protein goal" },
-  proteinGoalReached: { my: "ပရိုတင်း ပန်းတိုင် ပြည့်ပြီ", en: "Protein goal reached" },
-  caloriesLogged: { my: "စားထားတဲ့ ကယ်လိုရီ", en: "Calories logged" },
   unknownNutrients: {
     my: "မသိတဲ့ အာဟာရတန်ဖိုးတွေကို စုစုပေါင်းမှာ ချန်ထားပါတယ်။",
     en: "Totals exclude unknown nutrient values.",
   },
   foodDiary: { my: "စားသောက်မှတ်တမ်း", en: "Food diary" },
   emptyMeal: { my: "စားထားတာ မထည့်ရသေးပါ", en: "No food logged yet" },
-  equivalentError: {
-    my: "ညီမျှတဲ့ ပမာဏကို သုညထက်ကြီးအောင် ထည့်ပါ။",
-    en: "Enter an equivalent amount greater than zero.",
-  },
   foodValuesError: {
     my: "အမည်နဲ့ ပမာဏ စစ်ပါ။ အာဟာရတန်ဖိုးအတွက် သုည သို့မဟုတ် အပေါင်းကိန်း ထည့်ပါ။ မသိရင် ကွက်လပ်ထားပါ။",
     en: "Check the name and amount. Enter zero or a positive number for each nutrient, or leave it blank if unknown.",
   },
-  changedBasisError: {
-    my: "ယူနစ် ဒါမှမဟုတ် အခြေခံပမာဏ ပြောင်းထားပါတယ်။ အချိုးနဲ့ ပြောင်းတွက်ပါ သို့မဟုတ် အညွှန်းအသစ်ရဲ့ တန်ဖိုးတွေ ထည့်ပါ။",
-    en: "The unit or reference amount has changed. Convert the values or enter the values from the new label.",
-  },
-  preparationError: {
-    my: "အစိမ်း၊ ချက်ပြီး အခြေအနေ ပြောင်းထားရင် ကိုက်ညီတဲ့ အညွှန်း သို့မဟုတ် ခန့်မှန်းချက် ထည့်ပါ။",
-    en: "If the preparation changes, enter values from a matching label or use a personal estimate.",
-  },
-  sourceError: {
-    my: "အာဟာရတန်ဖိုး ပြင်ထားရင် ထုတ်ကုန်အညွှန်း သို့မဟုတ် ကိုယ်တိုင် ခန့်မှန်းချက်ကို ရွေးပါ။",
-    en: "If you edit the nutrient values, choose Product label or Personal estimate as the source.",
-  },
-  foodName: { my: "အစားအစာ အမည်", en: "Food name" },
   englishName: { my: "အင်္ဂလိပ် အမည်", en: "English name" },
   foodAiFill: { my: "AI နဲ့ ဖြည့်မယ်", en: "Fill with AI" },
   foodAiWorking: { my: "AI နဲ့ ခန့်မှန်းနေပါတယ်…", en: "Estimating with AI…" },
@@ -334,7 +348,6 @@ export const messages = {
     my: "AI ခန့်မှန်းချက်တွေပါ။ မသိမ်းခင် စစ်ပြီး လိုအပ်တာ ပြင်ပါ။",
     en: "Review and edit these AI estimates before saving.",
   },
-  foodAiSource: { my: "Gemini AI ခန့်မှန်းချက်", en: "Gemini AI estimate" },
   foodAiOffline: {
     my: "AI နဲ့ ဖြည့်ဖို့ အင်တာနက် ချိတ်ပါ။ ကိုယ်တိုင်လည်း ဖြည့်လို့ရပါတယ်။",
     en: "Connect to the internet to use AI, or fill in the fields yourself.",
@@ -347,8 +360,6 @@ export const messages = {
     my: "AI နဲ့ ဖြည့်လို့မရသေးပါ။ ထပ်စမ်းပါ သို့မဟုတ် ကိုယ်တိုင် ဖြည့်ပါ။",
     en: "Couldn't fill with AI. Try again or enter the values yourself.",
   },
-  recipeToFood: { my: "ချက်နည်းမှ အစားအစာထည့်မယ်", en: "Recipe to food" },
-  backToFoods: { my: "အစားအစာစာရင်းသို့", en: "Back to Foods" },
   recipeAiInput: { my: "ချက်နည်းအပြည့်အစုံ", en: "Full recipe" },
   recipeAiExample: {
     my: "ကြက်သားဟင်း\nကြက်သား ၄၀၀ ဂရမ်၊ ဆီ စားပွဲတင်ဇွန်း ၂ ဇွန်း၊ ကြက်သွန်နီ ၁ လုံး၊ ရေ ၁ ခွက်\nဆီနဲ့ ကြက်သွန်နီ ဆီသတ်ပြီး ကြက်သားနဲ့ ရေထည့်ကာ တည်ပါ။\nချက်ပြီး ၅၀၀ ဂရမ် ရတယ်။",
@@ -358,16 +369,7 @@ export const messages = {
     my: "ဆီ၊ ဆော့စ် အပါအဝင် ပါဝင်ပစ္စည်းတိုင်းရဲ့ ပမာဏ၊ ချက်ပုံနဲ့ သိရင် ချက်ပြီးရတဲ့ အလေးချိန် သို့မဟုတ် ထုထည်ကို ရေးပါ။ ဆီကျန်ခဲ့ရင်လည်း ထည့်ပြောပါ။",
     en: "Include the amounts of all ingredients, including oil and sauces, how you prepared them, and the finished weight or volume if you know it. Mention any oil you drained or left in the pan.",
   },
-  recipeAiSharing: {
-    my: "ကယ်လိုရီနဲ့ ပရိုတင်း ခန့်မှန်းဖို့ ရေးထားတဲ့ ချက်နည်းကို Gemini ဆီ ပို့ပါမယ်။",
-    en: "Your recipe text is sent to Gemini to estimate calories and protein.",
-  },
   recipeAiGenerate: { my: "အစားအစာ ခန့်မှန်းမယ်", en: "Generate food item" },
-  recipeAiReviewTitle: { my: "အစားအစာ ခန့်မှန်းချက်", en: "Review food estimate" },
-  recipeAiSource: {
-    my: "ချက်နည်းကို အခြေခံတဲ့ Gemini ခန့်မှန်းချက်",
-    en: "Gemini recipe estimate",
-  },
   recipeAiOffline: {
     my: "ချက်နည်းကနေ ခန့်မှန်းဖို့ အင်တာနက် ချိတ်ပါ။",
     en: "Connect to the internet to generate a food item.",
@@ -380,46 +382,23 @@ export const messages = {
     my: "ချက်နည်းကနေ ခန့်မှန်းလို့ မရသေးပါ။ ထပ်စမ်းပါ။",
     en: "Couldn't estimate this recipe. Try again.",
   },
-  preparation: { my: "အခြေအနေ", en: "Preparation" },
   referenceAmount: { my: "အခြေခံပမာဏ", en: "Reference amount" },
-  convertValues: { my: "အချိုးနဲ့ ပြောင်းတွက်မယ်", en: "Convert values" },
-  enterNewLabelValues: {
-    my: "အညွှန်းအသစ်ရဲ့ တန်ဖိုး ထည့်မယ်",
-    en: "Enter new label values",
-  },
   caloriesInput: { my: "ကယ်လိုရီ (kcal)", en: "Calories (kcal)" },
   unknown: { my: "မသိ", en: "Unknown" },
-  proteinInput: { my: "ပရိုတင်း (g)", en: "Protein (g)" },
   source: { my: "အချက်အလက် ရင်းမြစ်", en: "Source" },
   sourceDetails: { my: "ရင်းမြစ် အသေးစိတ်", en: "Source details" },
   householdMeasurements: { my: "အိမ်သုံး အတိုင်းအတာ", en: "Household measurements" },
-  standardConversions: {
-    my: "သတ်မှတ်ပြီးသား ယူနစ် · 1 kg = 1,000 g၊ 1 L = 1,000 ml",
-    en: "Standard conversions · 1 kg = 1,000 g, 1 L = 1,000 ml",
-  },
   householdUnit: { my: "အိမ်သုံးယူနစ်", en: "Household unit" },
-  addConversion: { my: "အချိုး ထည့်မယ်", en: "Add conversion" },
-  removeConversion: { my: "အချိုး ဖယ်မယ်", en: "Remove conversion" },
-  gramsPerMl: { my: "1 ml နဲ့ ညီမျှတဲ့ ဂရမ်", en: "Grams per milliliter" },
   ifKnown: { my: "သိရင် ထည့်ပါ", en: "Enter if known" },
-  original: { my: "မူလ ·", en: "Original ·" },
-  previous: { my: "အရင် ·", en: "Previous ·" },
-  edited: { my: "ပြင်ပြီး ·", en: "Edited ·" },
-  restoreFoodPrompt: {
-    my: "ကိုယ်ပိုင်ပြင်ဆင်ချက်ကို ဖျက်ပြီး နောင်ထည့်မယ့် မှတ်တမ်းတွေအတွက် မူလတန်ဖိုး သုံးမလား။",
-    en: "Remove your changes and use the original values for future entries?",
-  },
-  useOriginalValues: { my: "မူလတန်ဖိုး ပြန်သုံးမယ်", en: "Use original values" },
   cancel: { my: "မလုပ်တော့ဘူး", en: "Cancel" },
   save: { my: "သိမ်းမယ်", en: "Save" },
-  restoreDefaults: { my: "မူလအတိုင်း ပြန်ထားမယ်", en: "Restore defaults" },
   amountError: {
     my: "သုညထက်ကြီးတဲ့ ပမာဏ ထည့်ပါ။ ဥပမာ ၀.၅၊ ½၊ 100",
     en: "Enter an amount greater than zero, such as 0.5, ½, or 100.",
   },
   conversionError: {
-    my: "ဒီယူနစ်ကို ပြောင်းတွက်လို့မရသေးပါ။ ကိုက်ညီတဲ့ ယူနစ်ရွေးပါ၊ သို့မဟုတ် တွက်နည်းမှာ အချိုး သတ်မှတ်ပါ။",
-    en: "This unit can't be converted. Choose a compatible unit or set a conversion in Calculations and units.",
+    my: "ဒီယူနစ်ကို ပြောင်းတွက်လို့မရသေးပါ။ တခြားယူနစ် ရွေးပါ၊ သို့မဟုတ် အစားအစာထဲက အိမ်သုံး အတိုင်းအတာမှာ ထည့်ပါ။",
+    en: "This unit can't be converted. Choose another unit, or add it under Household measurements in the food.",
   },
   searchFoods: { my: "အစားအစာ ရှာမယ်", en: "Search foods" },
   searchExample: { my: "ထမင်း၊ peanut butter…", en: "Rice, peanut butter…" },
@@ -434,63 +413,23 @@ export const messages = {
   gramsProtein: { my: "g ပရိုတင်း", en: "g protein" },
   skipToContent: { my: "အဓိက အကြောင်းအရာသို့", en: "Skip to main content" },
   navigation: { my: "အဓိက မီနူး", en: "Main navigation" },
-  savedLocally: {
-    my: "ဒီစက်မှာ သိမ်းပြီး · အင်တာနက်ရရင် တင်ပါမယ်",
-    en: "Saved on this device · uploads when online",
-  },
-  savingLocally: { my: "ဒီစက်မှာ သိမ်းနေပါတယ်…", en: "Saving on this device…" },
-  syncPending: { my: "သိမ်းနေပါတယ်…", en: "Saving…" },
-  diaryUnavailable: { my: "မှတ်တမ်း ဖွင့်မရပါ", en: "Couldn't open the diary" },
-  diaryLoading: { my: "မှတ်တမ်း ဖွင့်နေပါတယ်…", en: "Opening diary…" },
-  offlineDiary: {
-    my: "အော့ဖ်လိုင်း · ဒီစက်မှာ သိမ်းထားတာကို ပြနေပါတယ်",
-    en: "Offline · showing what's saved on this device",
-  },
-  syncFailed: { my: "မသိမ်းရသေးပါ", en: "Not saved yet" },
-  checkingSync: {
-    my: "မသိမ်းရသေးတာ ရှိမရှိ စစ်နေပါတယ်…",
-    en: "Checking for unsaved changes…",
-  },
-  synced: { my: "အားလုံး သိမ်းပြီး", en: "All changes saved" },
   logFood: { my: "စားထားတာ ထည့်မယ်", en: "Log food" },
-  addNew: { my: "အသစ် ထည့်မယ်", en: "Add new" },
-  readDenied: {
-    my: "ဝင်ခွင့်မရလို့ မှတ်တမ်း မဖွင့်နိုင်ပါ။ အကောင့်ထွက်ပြီး ပြန်ဝင်ပါ။",
-    en: "Your diary couldn't be opened because access was denied. Sign out and sign in again.",
-  },
   readFailed: {
     my: "မှတ်တမ်း ဖွင့်မရသေးပါ။ ချိတ်ဆက်မှု စစ်ပြီး ထပ်ဖွင့်ပါ။",
     en: "Couldn't open the diary. Check your connection and try again.",
   },
   reopen: { my: "ပြန်ဖွင့်မယ်", en: "Try opening again" },
-  recoveryWarning: {
-    my: "မပို့ရသေးတဲ့ ပြင်ဆင်ချက်တွေကို ဒီစက်မှာ အရန် မသိမ်းနိုင်ပါ။ အားလုံး သိမ်းပြီးတဲ့အထိ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။",
-    en: "This device can't keep a backup of unsent changes. Keep this page open until everything is saved.",
-  },
-  reviewLatest: {
-    my: "ဒီအရာကို တခြားနေရာက ပြင်ထားပါတယ်။ သင့်ပြင်ဆင်ချက်ကို ပယ်ပြီး နောက်ဆုံးမူကို ကြည့်ကာ ပြန်ပြင်ပါ။",
-    en: "This item was changed somewhere else. Dismiss your edit, check the latest version, then edit again.",
-  },
-  writeDenied: {
-    my: "ဒီပြောင်းလဲမှုကို လက်မခံပါ။ ပြန်စမ်းပါ သို့မဟုတ် ပြန်ပြင်ပါ။",
-    en: "This change wasn't accepted. Try again or edit the entry.",
-  },
   writeFailed: {
     my: "ပြောင်းလဲမှုကို မသိမ်းနိုင်ပါ။ ပြန်စမ်းပါ သို့မဟုတ် ပြန်ပြင်ပါ။",
     en: "Couldn't save your changes. Try again or edit the entry.",
   },
   retry: { my: "ထပ်စမ်းမယ်", en: "Try again" },
   dismiss: { my: "ပယ်မယ်", en: "Dismiss" },
-  editUnsyncedEntry: { my: "မသိမ်းရသေးတာ ပြန်ပြင်မယ်", en: "Edit unsaved entry" },
   updateReady: {
     my: "စားမှတ် ဗားရှင်းအသစ် ရပါပြီ။",
     en: "A new version of SarHmat is ready.",
   },
   updateNow: { my: "အခု အပ်ဒိတ်လုပ်မယ်", en: "Update now" },
-  updateAfterDraft: {
-    my: "အပ်ဒိတ်မလုပ်ခင် ထည့်လက်စ မှတ်တမ်းကို သိမ်းပါ သို့မဟုတ် ပယ်ပါ။ သိမ်းထားတာတွေ တင်ပြီးမှ လုပ်လို့ရပါမယ်။",
-    en: "Save or cancel your open entry first. Updating also waits for saved changes to sync.",
-  },
   updatedElsewhere: {
     my: "စားမှတ်ကို တခြား window မှာ အပ်ဒိတ်လုပ်ပြီးပါပြီ။ ဆက်သုံးဖို့ ပြန်ဖွင့်ပါ။",
     en: "SarHmat was updated in another window. Reload to keep using it.",
@@ -507,46 +446,7 @@ export const messages = {
   toastDeleted: { my: "{food} ဖျက်ပြီး", en: "{food} deleted" },
   toastRemoved: { my: "{name} ဖယ်ပြီး", en: "{name} removed" },
   toastRestored: { my: "{name} ပြန်ထည့်ပြီး", en: "{name} restored" },
-  repeatYesterday: {
-    my: "မနေ့ကအတိုင်း ထပ်ထည့်မယ် ({count})",
-    en: "Repeat yesterday ({count})",
-  },
-  repeatDay: {
-    my: "{day} ကအတိုင်း ထပ်ထည့်မယ် ({count})",
-    en: "Repeat {day} ({count})",
-  },
-  resumeEntry: { my: "မှတ်တမ်း ဆက်ထည့်မယ်", en: "Resume food entry" },
   chooseDate: { my: "နေ့ရက် ရွေးမယ်", en: "Choose a date" },
-  offlineUse: { my: "အင်တာနက်မရှိဘဲ သုံးခြင်း", en: "Use without internet" },
-  offlineAppReady: {
-    my: "အင်တာနက်မရှိလည်း အက်ပ် ဖွင့်လို့ရပါတယ်",
-    en: "The app opens without internet",
-  },
-  preparingAppFiles: {
-    my: "အင်တာနက်မရှိဘဲ ဖွင့်နိုင်အောင် ပြင်ဆင်နေပါတယ်…",
-    en: "Getting the app ready to open without internet…",
-  },
-  offlineAppError: {
-    my: "အင်တာနက်မရှိဘဲ အက်ပ် မဖွင့်နိုင်သေးပါ",
-    en: "The app can't open without internet yet",
-  },
-  retryAppFiles: { my: "ထပ်စမ်းမယ်", en: "Try again" },
-  offlineDiaryReady: {
-    my: "အင်တာနက်မရှိလည်း မှတ်တမ်း ကြည့်လို့ရပါတယ်",
-    en: "Your diary is available without internet",
-  },
-  offlineStorageError: {
-    my: "ဒီဘရောက်ဇာမှာ မှတ်တမ်းကို သိမ်းမထားနိုင်ပါ။ နေရာလွတ်နဲ့ ဘရောက်ဇာ ဆက်တင်ကို စစ်ပါ။",
-    en: "This browser can't keep your diary for offline use. Check free space and browser settings.",
-  },
-  offlineConnect: {
-    my: "အင်တာနက်မရှိဘဲ သုံးနိုင်ဖို့ တစ်ကြိမ် အင်တာနက် ချိတ်ပါ",
-    en: "Go online once to make your diary available without internet",
-  },
-  offlineDiaryNotSaved: {
-    my: "ဒီစက်မှာ မှတ်တမ်းကြည့်ဖို့ အင်တာနက် လိုပါတယ်။ ပြောင်းချင်ရင် အကောင့်ထွက်ပြီး ‘ကိုယ်ပိုင်စက်’ ကို ရွေးကာ ပြန်ဝင်ပါ။",
-    en: "This device needs internet to show your diary. To change this, sign out and sign in again as your own device.",
-  },
   installApp: { my: "အက်ပ် ထည့်သွင်းမယ်", en: "Install app" },
   installTitle: { my: "စားမှတ် အက်ပ် ထည့်သွင်းမယ်", en: "Install SarHmat" },
   installBenefit: {
@@ -613,17 +513,32 @@ export const messages = {
     en: "The browser couldn’t start installation. Use the steps above to install it manually.",
   },
   account: { my: "အကောင့်", en: "Account" },
-  trustedDevice: {
-    my: "မှတ်တမ်းကို ဒီစက်မှာ သိမ်းထားလို့ အင်တာနက်မရှိလည်း သုံးနိုင်ပါတယ်။",
-    en: "Your diary is kept on this device, so it works without internet.",
+  fieldRequired: { my: "ဒီအကွက်ကို ဖြည့်ပါ။", en: "Fill in this field." },
+  emailInvalid: {
+    my: "အီးမေးလ်လိပ်စာ မှန်မှန် ထည့်ပါ။ ဥပမာ name@example.com",
+    en: "Enter an email address, such as name@example.com.",
   },
-  sharedDevice: {
-    my: "မျှဝေသုံးစက် · အကောင့်ထွက်ပြီးရင် ဒီစက်မှာ ဘာမှ မကျန်ပါ။",
-    en: "Shared device · nothing stays here after you sign out.",
+  passwordRequired: { my: "စကားဝှက် ထည့်ပါ။", en: "Enter your password." },
+  passwordTooShort: {
+    my: "စကားဝှက်ကို အနည်းဆုံး စာလုံး ၆ လုံး ထည့်ပါ။",
+    en: "Use at least 6 characters for your password.",
   },
-  syncConflict: {
-    my: "တခြားစက်ကနေ အရာတစ်ခုတည်းကို ပြင်ထားရင် နောက်ဆုံးမူကို အရင်ကြည့်ဖို့ ပြောပါမယ်။",
-    en: "If you changed the same item on another device, you'll be asked to check the latest version first.",
+  macroMismatch: {
+    my: "ပရိုတင်း၊ ကာဗိုဟိုက်ဒရိတ်နဲ့ အဆီကို ပေါင်းရင် {estimate} kcal ခန့် ဖြစ်ပြီး ထည့်ထားတဲ့ ကယ်လိုရီက {kcal} kcal ပါ။ ကိန်းဂဏန်းတွေ ပြန်စစ်ကြည့်ပါ။",
+    en: "Protein, carbs and fat add up to about {estimate} kcal, but calories say {kcal} kcal. Check the numbers.",
+  },
+  signOutConfirm: {
+    my: "ဒီစက်မှာ အကောင့်ထွက်မလား။ မှတ်တမ်းတွေက အကောင့်ထဲမှာ ဆက်ရှိပါမယ်။",
+    en: "Sign out on this device? Your diary stays in your account.",
+  },
+  unsyncedSignOut: {
+    my: "ပြင်ထားတာ တချို့ မပို့ရသေးပါ။ အခု အကောင့်ထွက်ရင် အဲဒါတွေ ပျောက်သွားပါမယ်။",
+    en: "Some changes haven't synced yet and will be lost if you sign out now.",
+  },
+  signOutAnyway: { my: "ဒါပေမဲ့ ထွက်မယ်", en: "Sign out anyway" },
+  sessionEnded: {
+    my: "အကောင့်ဝင်ထားချိန် ကုန်သွားလို့ ဒီစက်ထဲက မိတ္တူကို ဖျက်လိုက်ပါပြီ။ ပြန်ဝင်ပေးပါ။",
+    en: "Your session ended, so this device's copy was cleared. Please sign in again.",
   },
   signOutWait: {
     my: "ပြင်ဆင်ချက်တွေ သိမ်းပြီးမှ အကောင့်ထွက်ပါ။",
@@ -633,34 +548,18 @@ export const messages = {
   newRecipe: { my: "အိမ်ချက်နည်း အသစ်", en: "New recipe" },
   savedMeals: { my: "သိမ်းထားတဲ့ အတွဲများ", en: "Saved meals" },
   emptySavedMeals: { my: "သိမ်းထားတဲ့ အတွဲ မရှိသေးပါ", en: "No saved meals yet" },
-  logSavedMeal: { my: "မှတ်တမ်း ထည့်မယ်", en: "Log meal" },
   newSavedMeal: { my: "အတွဲ အသစ် သိမ်းမယ်", en: "Create a saved meal" },
   newFood: { my: "အစားအစာ အသစ်", en: "New food" },
-  calculations: { my: "တွက်နည်းနှင့် ယူနစ်များ", en: "Calculations and units" },
-  editFood: { my: "အစားအစာ ပြင်မယ်", en: "Edit food" },
-  editNamedFood: { my: "{name} ပြင်မယ်", en: "Edit {name}" },
-  editRecipe: { my: "အိမ်ချက်နည်း ပြင်မယ်", en: "Edit recipe" },
-  archiveFood: { my: "စာရင်းထဲက ဖယ်မယ်", en: "Remove from catalogue" },
+  archiveFood: { my: "စာရင်းထဲက ဖယ်မယ်", en: "Remove from Foods" },
   archiveFoodPrompt: {
     my: "အစားအစာစာရင်းက ဖယ်မလား။ အရင် စားသောက်မှတ်တမ်းတွေကို ဆက်ကြည့်လို့ရပါတယ်။",
-    en: "Remove this food from the catalogue? Past diary entries will still be available.",
+    en: "Remove this food from Foods? Past diary entries stay as they are.",
   },
   confirmRemove: { my: "အတည်ပြု ဖယ်မယ်", en: "Confirm removal" },
   editFoodEntry: { my: "စားထားတာ ပြင်မယ်", en: "Edit food entry" },
   meal: { my: "အစားအစာ အချိန်", en: "Meal" },
   chooseAgain: { my: "ပြန်ရွေးမယ်", en: "Choose another" },
-  viewCalculations: {
-    my: "တွက်နည်းနှင့် ယူနစ်များ ကြည့်မယ်",
-    en: "View calculations and units",
-  },
-  updatedValuesPrompt: {
-    my: "လက်ရှိ အညွှန်းနဲ့ ပြန်တွက်လို့ရပါတယ်။",
-    en: "You can recalculate using the latest nutrition values.",
-  },
-  current: { my: "လက်ရှိ ·", en: "Current ·" },
-  useCurrentValues: { my: "လက်ရှိတန်ဖိုး သုံးမယ်", en: "Use current values" },
   addNewFood: { my: "အစားအစာ အသစ် ထည့်မယ်", en: "Add a new food" },
-  confirmDelete: { my: "အတည်ပြု ဖျက်မယ်", en: "Confirm deletion" },
   saveEntry: { my: "မှတ်တမ်း သိမ်းမယ်", en: "Save entry" },
   delete: { my: "ဖျက်မယ်", en: "Delete" },
   planItemsError: {
@@ -676,21 +575,12 @@ export const messages = {
   name: { my: "အမည်", en: "Name" },
   ingredients: { my: "ပါဝင်ပစ္စည်းများ", en: "Ingredients" },
   planFoods: { my: "အစားအစာများ", en: "Foods" },
-  ingredientInstructions: {
-    my: "ဆီအပါအဝင် ပါဝင်ပစ္စည်း ပမာဏကို ထည့်ပါ။ အစိမ်းကို ချိန်ထားရင် အစိမ်းအမျိုးအစား ရွေးပါ။",
-    en: "Enter the amount of each ingredient, including oil. Choose the raw version if you weighed the ingredient raw.",
-  },
   unavailableFood: {
     my: "စာရင်းမှာ မရှိတော့တဲ့ အစားအစာ",
-    en: "Food no longer in the catalogue",
+    en: "No longer in Foods",
   },
-  reselectFood: { my: "အစားအစာ ပြန်ရွေးပါ။", en: "Choose another food." },
   addIngredient: { my: "ပါဝင်ပစ္စည်း ထည့်မယ်", en: "Add ingredient" },
   addFood: { my: "အစားအစာ ထည့်မယ်", en: "Add food" },
-  recipeYield: { my: "ချက်ပြီး ရရှိတဲ့ ပမာဏ", en: "Recipe yield" },
-  yieldMethod: { my: "တွက်မယ့်ပုံစံ", en: "Measure yield by" },
-  equalServings: { my: "ညီမျှတဲ့ အပိုင်းများ", en: "Equal servings" },
-  cookedWeight: { my: "ချက်ပြီး အလေးချိန်", en: "Cooked weight" },
   totalCookedWeight: {
     my: "ချက်ပြီး စုစုပေါင်း အလေးချိန် (g)",
     en: "Total cooked weight (g)",
@@ -701,38 +591,7 @@ export const messages = {
     my: "သိမ်းထားတာ ဖျက်မလား။ စားသောက်မှတ်တမ်းတွေ ဆက်ရှိပါမယ်။",
     en: "Delete this saved item? Existing diary entries will stay in your diary.",
   },
-  formulaDescription: {
-    my: "အညွှန်းပေါ်က အာဟာရတန်ဖိုး × (တူညီတဲ့ ယူနစ်ကို ပြောင်းထားတဲ့ စားသုံးပမာဏ ÷ အညွှန်းပမာဏ)",
-    en: "Nutrition value on the label × (serving amount converted to the label unit ÷ label reference amount)",
-  },
-  roundingDescription: {
-    my: "အာဟာရဓာတ်တစ်မျိုးစီကို သီးခြားတွက်ပြီး ဒဿမ သုံးနေရာအထိ သိမ်းပါတယ်။",
-    en: "Each nutrient is calculated separately and stored to three decimal places.",
-  },
-  chooseTestFood: {
-    my: "စမ်းတွက်မယ့် အစားအစာ ရွေးမယ်",
-    en: "Choose a food to try the calculator",
-  },
-  viewSource: { my: "အချက်အလက် ရင်းမြစ် ကြည့်မယ်", en: "View source" },
-  revision: { my: "တန်ဖိုးပြင်ဆင်ချက် ·", en: "Data revision ·" },
-  editReference: {
-    my: "အညွှန်းတန်ဖိုးနဲ့ အတိုင်းအတာ ပြင်မယ်",
-    en: "Edit nutrition values and measurements",
-  },
-  decimalDisplay: { my: "ဒဿမ ပြသပုံ", en: "Decimal display" },
-  calorieDecimals: { my: "ကယ်လိုရီ ဒဿမ", en: "Calorie decimal places" },
-  proteinDecimals: { my: "ပရိုတင်း ဒဿမ", en: "Protein decimal places" },
-  displayExample: { my: "ပြမယ့်ပုံစံ ·", en: "Display example ·" },
-  storedGoalDate: {
-    my: "{date} မှစပြီး သတ်မှတ်ထားတဲ့ ပန်းတိုင်",
-    en: "Saved goal effective {date}",
-  },
-  unsavedGoals: {
-    my: "ဒီရက်အတွက် ပန်းတိုင် မသိမ်းရသေးပါ။ ကယ်လိုရီ ပန်းတိုင်ထားချင်ရင် အောက်မှာ ထည့်ပါ။",
-    en: "No saved goal for this date. Enter a calorie target if you want to track one.",
-  },
   dailyGoals: { my: "နေ့စဉ် ပန်းတိုင်", en: "Daily goals" },
-  effectiveDate: { my: "စသတ်မှတ်မယ့် နေ့", en: "Start date" },
   dailyProtein: { my: "တစ်နေ့ ပရိုတင်း (g)", en: "Daily protein (g)" },
   dailyCalories: { my: "တစ်နေ့ ကယ်လိုရီ (kcal)", en: "Daily calories (kcal)" },
   leaveGoalBlank: { my: "မသတ်မှတ်ရင် ကွက်လပ်ထားပါ", en: "Leave blank for no goal" },
@@ -740,8 +599,26 @@ export const messages = {
     my: "ပန်းတိုင်အတွက် သုညထက်ကြီးတဲ့ တန်ဖိုး ထည့်ပါ။",
     en: "Enter a goal greater than zero.",
   },
+  goalLimitError: {
+    my: "ပရိုတင်း ပန်းတိုင်ကို {protein} g အထိ၊ ကယ်လိုရီကို {kcal} kcal အထိပဲ ထားလို့ရပါတယ်။",
+    en: "Protein goals go up to {protein} g and calorie goals up to {kcal} kcal.",
+  },
+  amountLimitError: {
+    my: "တစ်ခါမှတ်ရင် အများဆုံး {max} {unit} အထိပဲ ထည့်လို့ရပါတယ်။",
+    en: "One entry can hold at most {max} {unit}.",
+  },
+  largeEntryConfirm: {
+    my: "သေချာပါသလား။ ဒီတစ်ခုတည်းက {kcal} kcal ရှိပါတယ်။",
+    en: "Are you sure? This entry is {kcal} kcal.",
+  },
+  discardChanges: {
+    my: "ပြင်ထားတာတွေ မသိမ်းရသေးပါ။ မသိမ်းဘဲ ပိတ်မလား။",
+    en: "You have unsaved changes. Discard them?",
+  },
+  discard: { my: "မသိမ်းဘဲ ပိတ်မယ်", en: "Discard" },
+  keepEditing: { my: "ဆက်ပြင်မယ်", en: "Keep editing" },
+  saveAnyway: { my: "ဟုတ်ကဲ့၊ သိမ်းမယ်", en: "Yes, save it" },
   saveGoals: { my: "ပန်းတိုင် သိမ်းမယ်", en: "Save goals" },
-  invalidAmount: { my: "မှန်ကန်တဲ့ ပမာဏ ထည့်ပါ။", en: "Enter a valid amount." },
   close: { my: "ပိတ်မယ်", en: "Close" },
   selectSearch: { my: "ရှာမယ်", en: "Search" },
   selectNoMatches: { my: "ကိုက်ညီတာ မရှိပါ", en: "No matches" },
@@ -813,10 +690,6 @@ export const messages = {
     en: "Your saved entries are safe. Reload the app to continue.",
   },
   reloadApp: { my: "ပြန်ဖွင့်မယ်", en: "Reload" },
-  archiveFoodUsedIn: {
-    my: "ဒီအစားအစာကို {names} မှာ သုံးထားပါတယ်။ ပြန်မထည့်မချင်း အဲဒါတွေကို မှတ်တမ်းထည့်လို့ မရပါ။",
-    en: "This food is used in {names}. They can't be logged until you restore it.",
-  },
   archivedFoods: {
     my: "ဖယ်ထားသော အစားအစာ ({count})",
     en: "Removed foods ({count})",
@@ -824,26 +697,15 @@ export const messages = {
   restoreFood: { my: "ပြန်ထည့်မယ်", en: "Restore" },
   backToApp: { my: "စားမှတ်", en: "SarHmat" },
   helpAndLegal: { my: "အကူအညီနှင့် မူဝါဒများ", en: "Help and legal" },
-  tryCalculator: { my: "စမ်းတွက်ကြည့်မယ်", en: "Try the calculator" },
-  foodSource: { my: "အချက်အလက် ရင်းမြစ်", en: "Nutrition source" },
   userGuide: { my: "အသုံးပြုနည်း လမ်းညွှန်", en: "User guide" },
   createAccountAgreement: {
     my: "အကောင့်ဖွင့်ခြင်းဖြင့် အသက် ၁၃ နှစ်နှင့်အထက် ဖြစ်ကြောင်း အတည်ပြုပြီး အောက်ပါတို့ကို သဘောတူပါသည် -",
     en: "By creating an account, you confirm you are 13 or older and agree to the",
   },
-  noProteinGoal: {
-    my: "ပရိုတင်း ပန်းတိုင် မသတ်မှတ်ရသေးပါ",
-    en: "No protein goal set",
+  plannedLog: {
+    my: "စီစဉ်ထားတာ: {name} · မှတ်မယ်",
+    en: "Planned: {name} · Log it",
   },
-  goalSetupTitle: {
-    my: "သင့်နေ့စဉ် ပန်းတိုင် သတ်မှတ်ပါ",
-    en: "Set your daily goal",
-  },
-  goalSetupDetail: {
-    my: "တိုးတက်မှုကို ကြည့်ဖို့ တစ်နေ့ ပရိုတင်း ပန်းတိုင် ထည့်ပါ။ ကယ်လိုရီ ပန်းတိုင်လည်း ထည့်နိုင်ပြီး ဆက်တင်မှာ အချိန်မရွေး ပြင်နိုင်ပါတယ်။",
-    en: "Add a daily protein target to track your progress. You can add a calorie target too, and change both any time in Settings.",
-  },
-  notNow: { my: "နောက်မှ", en: "Not now" },
   menuItemsInMeal: { my: "ဒီအချိန်အတွက် စီစဉ်ထားတာ", en: "Planned for this meal" },
   menuAddOrReplace: { my: "ထည့်ပုံ", en: "Add or replace" },
   menuAddToMeal: { my: "ထပ်ထည့်မယ်", en: "Add to this meal" },
@@ -852,10 +714,6 @@ export const messages = {
   menuFull: {
     my: "တစ်ကြိမ်စာမှာ အများဆုံး {count} မျိုးပဲ ထည့်လို့ရပါတယ်။ ထပ်ထည့်ချင်ရင် တစ်ခုခု ဖယ်ပါ သို့မဟုတ် အားလုံး အစားထိုးပါ။",
     en: "A meal holds up to {count} items. Remove one or replace the whole meal.",
-  },
-  menuZoneSaving: {
-    my: "သင့်အချိန်ဇုန်ကို သတ်မှတ်နေပါတယ်…",
-    en: "Setting your time zone…",
   },
 } satisfies Record<string, Record<Language, string>>;
 

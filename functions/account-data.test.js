@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getAuth } from "firebase-admin/auth";
+import { Timestamp } from "firebase-admin/firestore";
 import {
   eraseAccount,
   exportAccountPage,
   requestAccountDeletion,
 } from "./account-data.js";
-import { accountRef, deletionRef, setMenuZone } from "./weekly-menu.js";
+import { accountRef, deletionRef, updateMenu } from "./weekly-menu.js";
 
 test(
   "account export reads all pages and deletion erases only the confirmed user and their tokens",
@@ -23,52 +24,50 @@ test(
     const db = owner.firestore;
     const auth = getAuth();
     await auth.createUser({ uid: owner.id });
+    const now = Timestamp.fromMillis(Date.UTC(2026, 11, 1));
     const batch = db.batch();
-    const diary = owner.collection("entries");
-    for (let i = 1; i <= 27; i++) {
+    batch.set(owner, { language: "en", createdAt: now });
+    const logs = owner.collection("logs");
+    for (let i = 1; i <= 205; i++) {
       const id = String(i).padStart(3, "0");
-      batch.set(diary.doc(id), {
-        kind: "entries",
-        id,
-        value: { id, date: "2025-01-01" },
-      });
+      batch.set(logs.doc(id), { date: "2026-12-01", name: "Rice" });
     }
-    const plan = owner.collection("journal").doc("meals~m");
-    batch.set(plan, {
-      kind: "meals",
-      id: "m",
-      writeId: "w",
-      partCount: 1,
-      value: { id: "m", items: [] },
-    });
-    batch.set(owner.collection("journal").doc("part~meals~m~1"), {
-      writeId: "w",
-      items: [{ foodId: "f" }],
-    });
+    const meal = owner.collection("savedMeals").doc("m");
+    batch.set(meal, { name: "Breakfast", items: [{ foodId: "f" }] });
+    batch.set(owner.collection("settings").doc("ai"), { ownKey: "sealed" });
     const token = db.collection("menuOAuthTokens").doc();
     const grant = db.collection("oauthGrants").doc();
     const otherToken = db.collection("menuOAuthTokens").doc();
     batch.set(token, { uid: owner.id });
     batch.set(grant, { uid: owner.id });
     batch.set(otherToken, { uid: other.id });
-    const nested = owner
-      .collection("weeklyMenus")
-      .doc("2026-01-01")
-      .collection("receipts")
-      .doc("receipt");
-    batch.set(nested, { digest: "test" });
     await batch.commit();
-    const templates = await exportAccountPage(owner.id, { section: "journal" });
-    assert.deepEqual(templates.records[0].value.items, [{ foodId: "f" }]);
-    const first = await exportAccountPage(owner.id, { section: "entries" });
-    assert.equal(first.records.length, 25);
+
+    const profile = await exportAccountPage(owner.id, { section: "profile" });
+    assert.deepEqual(profile.records[0].value, {
+      language: "en",
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    const meals = await exportAccountPage(owner.id, { section: "savedMeals" });
+    assert.deepEqual(meals.records[0].value.items, [{ foodId: "f" }]);
+    const ai = await exportAccountPage(owner.id, { section: "settings" });
+    assert.deepEqual(ai.records[0].value, {
+      ownGeminiKey: true,
+      serverAccess: false,
+    });
+    const first = await exportAccountPage(owner.id, { section: "logs" });
+    assert.equal(first.records.length, 200);
     const last = await exportAccountPage(owner.id, {
-      section: "entries",
+      section: "logs",
       after: first.after,
       readTime: first.readTime,
     });
-    assert.equal(last.records.length, 2);
+    assert.equal(last.records.length, 5);
     assert.equal(last.after, null);
+    await assert.rejects(exportAccountPage(owner.id, { section: "journal" }), {
+      code: "invalid-argument",
+    });
+
     await assert.rejects(
       requestAccountDeletion({ uid: owner.id, token: { auth_time: 0 } }),
       { code: "failed-precondition" },
@@ -77,12 +76,18 @@ test(
       uid: owner.id,
       token: { auth_time: Math.floor(Date.now() / 1000) },
     });
-    await assert.rejects(setMenuZone(owner.id, { timeZone: "Asia/Bangkok" }), {
-      code: "failed-precondition",
-    });
+    const clear = { date: "2026-11-30", meal: "lunch", op: "clear" };
+    await assert.rejects(
+      updateMenu(owner.id, {
+        weekStart: "2026-11-30",
+        expectedRevision: 0,
+        changes: [clear],
+      }),
+      { code: "failed-precondition" },
+    );
     await eraseAccount(owner.id);
     await eraseAccount(owner.id);
-    for (const ref of [token, grant, nested, plan, diary.doc("001")])
+    for (const ref of [token, grant, owner, meal, logs.doc("001")])
       assert.equal((await ref.get()).exists, false);
     assert.ok((await deletionRef(owner.id).get()).get("completedAt"));
     assert.equal((await otherToken.get()).exists, true);

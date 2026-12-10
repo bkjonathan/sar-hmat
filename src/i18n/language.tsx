@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -15,6 +16,7 @@ import {
   type Language,
   type Message,
   messages,
+  pageTitles,
 } from "./messages";
 
 const storageKey = "sarhmat-language";
@@ -35,6 +37,11 @@ const LanguageContext = createContext<{
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(defaultLanguage);
   const metadata = appMetadata[language];
+  // The guide and legal pages name themselves in the tab, even before hydration.
+  const page = pageTitles[usePathname()?.replace(/\/$/, "") ?? ""];
+  const title = page
+    ? `${page[language]} · ${metadata.shortTitle}`
+    : metadata.title;
 
   useEffect(() => {
     const saved = storedLanguage();
@@ -56,7 +63,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   return (
     <LanguageContext value={{ language, setLanguage: changeLanguage }}>
-      <title>{metadata.title}</title>
+      <title>{title}</title>
       <meta name="description" content={metadata.description} />
       <meta name="apple-mobile-web-app-title" content={metadata.shortTitle} />
       <link rel="manifest" href={metadata.manifest} />
@@ -75,9 +82,26 @@ export function useLanguage() {
       : text;
   }
 
-  function foodName(food: { name: string; english?: string }) {
-    return language === "en" && food.english ? food.english : food.name;
+  function foodName(food: { name: string; nameEn?: string; english?: string }) {
+    const english = food.nameEn || food.english;
+    return language === "en" && english ? english : food.name;
   }
 
-  return { language, setLanguage, t, foodName, labels: labels[language] };
+  /** "g" and "ml" as symbols; household units as words. */
+  function unitName(unit: keyof (typeof labels)["en"]["units"]) {
+    return unit === "g" || unit === "kg" || unit === "ml"
+      ? unit
+      : unit === "l"
+        ? "L"
+        : labels[language].units[unit];
+  }
+
+  return {
+    language,
+    setLanguage,
+    t,
+    foodName,
+    unitName,
+    labels: labels[language],
+  };
 }

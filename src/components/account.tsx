@@ -2,12 +2,9 @@
 
 import {
   type Auth,
-  browserLocalPersistence,
-  browserSessionPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -18,21 +15,23 @@ import {
   clearIndexedDbPersistence,
   type Firestore,
   terminate,
+  waitForPendingWrites,
 } from "firebase/firestore";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { firebaseAuth, googleProvider, journalDatabase } from "@/data/firebase";
-import { preparationKey, probePersistentStorage } from "@/data/offline";
-import { clearWriteRecovery } from "@/data/write-recovery";
+import {
+  appDatabase,
+  firebaseAuth,
+  googleProvider,
+  UnsyncedChanges,
+} from "@/data/firebase";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
-import { Journal } from "./journal";
+import { App } from "./app";
 import { LanguageSwitch } from "./language-switch";
 import { LegalLinks } from "./legal-page";
-import { InstallButton } from "./pwa";
+import { InstallButton, usePwa } from "./pwa";
 import { Brand, Icon } from "./ui";
-
-const trustKey = "sarhmat-trusted-account";
 
 function GoogleMark() {
   return (
@@ -57,76 +56,125 @@ function GoogleMark() {
   );
 }
 
+// Set before a reload when the session ended without the person signing out.
+const sessionEndedKey = "sarhmat-session-ended";
+// Kept on this device after sign-out: not account data.
+const deviceKeys = new Set([
+  "sarhmat-language",
+  "sarhmat-install-suggestion-shown",
+]);
+
+/** Firestore's offline copy is still on this device. */
+async function hasOfflineCopy() {
+  try {
+    return (await indexedDB.databases()).some((db) =>
+      db.name?.startsWith("firestore/"),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Removes the signed-out account's offline copy and app settings. */
+async function clearDevice(database: Firestore) {
+  try {
+    await terminate(database);
+    await clearIndexedDbPersistence(database);
+  } catch {
+    // A second tab may still have the cache open. Its auth listener also signs out.
+  }
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("sarhmat-") && !deviceKeys.has(key))
+        localStorage.removeItem(key);
+  } catch {
+    // Storage may be unavailable; the Firestore copy is already gone.
+  }
+}
+
 export function Account() {
   const { t } = useLanguage();
   const [auth, setAuth] = useState<Auth>();
   const [user, setUser] = useState<User | null>();
-  const [trusted, setTrusted] = useState(false);
-  const [persistence, setPersistenceState] = useState(false);
   const [available, setAvailable] = useState<boolean>();
   const [database, setDatabase] = useState<Firestore>();
   const [closing, setClosing] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const interactive = useRef(false);
+  // True while this page signs out on purpose.
+  const leaving = useRef(false);
 
   useEffect(() => {
+    // Set when this load follows a clean-up reload, which then never repeats.
+    let cleaned = false;
+    try {
+      cleaned = sessionStorage.getItem(sessionEndedKey) === "yes";
+      sessionStorage.removeItem(sessionEndedKey);
+    } catch {
+      // Without storage the message is skipped.
+    }
+    setSessionEnded(cleaned);
     const service = firebaseAuth();
     setAvailable(Boolean(service));
     if (!service) return;
     setAuth(service);
+    let previous: User | null | undefined;
     return onAuthStateChanged(service, (account) => {
+      const was = previous;
+      previous = account;
       if (interactive.current) return;
-      let persistent = false;
-      try {
-        persistent = Boolean(
-          account && localStorage.getItem(trustKey) === account.uid,
-        );
-      } catch {
-        /* Storage is unavailable. */
+      if (account || leaving.current) {
+        setUser(account);
+        return;
       }
-      setTrusted(persistent);
-      setUser(account);
+      // Signed out without choosing to, here or in another tab, or the cache
+      // of an earlier session was left behind: clear this device first.
+      void (async () => {
+        if (!was && (cleaned || !(await hasOfflineCopy()))) {
+          setUser(null);
+          return;
+        }
+        setClosing(true);
+        await clearDevice(appDatabase(service.app));
+        try {
+          sessionStorage.setItem(sessionEndedKey, "yes");
+        } catch {
+          // The reload still signs in fresh.
+        }
+        window.location.reload();
+      })();
     });
   }, []);
 
   useEffect(() => {
-    if (!user || !auth || closing) return;
-    let active = true;
-    void (trusted ? probePersistentStorage() : Promise.resolve(false)).then(
-      (persistent) => {
-        if (!active) return;
-        setPersistenceState(persistent);
-        setDatabase(journalDatabase(auth.app, persistent));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [auth, user, trusted, closing]);
+    if (user && auth && !closing) setDatabase(appDatabase(auth.app));
+  }, [auth, user, closing]);
 
-  async function endSession() {
+  /**
+   * Sends queued writes, then signs out and clears this device's copy. Throws
+   * UnsyncedChanges if writes are still waiting after a few seconds, unless
+   * `force` says the person accepted losing them.
+   */
+  async function endSession(force = false) {
     if (!auth) return;
+    if (database && !force) {
+      const synced = await Promise.race([
+        waitForPendingWrites(database).then(() => true),
+        new Promise<boolean>((done) => setTimeout(() => done(false), 8000)),
+      ]);
+      if (!synced) throw new UnsyncedChanges();
+    }
+    leaving.current = true;
     setClosing(true);
     try {
       await signOut(auth);
     } catch (error) {
+      leaving.current = false;
       setClosing(false);
       throw error;
     }
-    try {
-      localStorage.removeItem(trustKey);
-      if (user) {
-        localStorage.removeItem(preparationKey(user.uid));
-        clearWriteRecovery(user.uid);
-      }
-      if (database) {
-        await terminate(database);
-        if (trusted) await clearIndexedDbPersistence(database);
-      }
-    } catch {
-      // A second tab may still have the cache open. Its auth listener also signs out.
-    } finally {
-      window.location.reload();
-    }
+    if (database) await clearDevice(database);
+    window.location.reload();
   }
 
   if (available === false)
@@ -154,26 +202,26 @@ export function Account() {
     );
   if (user && database)
     return (
-      <Journal
+      <App
         key={user.uid}
         database={database}
         user={user}
-        trusted={trusted}
-        persistent={persistence}
         onSignOut={endSession}
       />
     );
   return (
     <AccountFrame>
+      {sessionEnded && (
+        <p className="callout" role="alert">
+          {t("sessionEnded")}
+        </p>
+      )}
       <SignIn
         auth={auth}
         onWorking={(value) => {
           interactive.current = value;
         }}
-        onSignedIn={(account, trust) => {
-          setTrusted(trust);
-          setUser(account);
-        }}
+        onSignedIn={setUser}
       />
     </AccountFrame>
   );
@@ -181,8 +229,23 @@ export function Account() {
 
 function AccountFrame({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
+  const { shell } = usePwa();
   return (
     <main className="account-frame">
+      {(shell.update || shell.replaced) && (
+        <div className="callout update-callout account-update">
+          <p>{t("updateReady")}</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() =>
+              shell.replaced ? window.location.reload() : shell.applyUpdate()
+            }
+          >
+            {t("updateNow")}
+          </button>
+        </div>
+      )}
       <div className="account-card">
         <header className="account-header">
           <Brand />
@@ -207,14 +270,13 @@ function SignIn({
 }: {
   auth: Auth;
   onWorking: (value: boolean) => void;
-  onSignedIn: (account: User, trusted: boolean) => void;
+  onSignedIn: (account: User) => void;
 }) {
   const { t } = useLanguage();
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [trust, setTrust] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<Message>();
   const [reset, setReset] = useState(false);
@@ -232,19 +294,8 @@ function SignIn({
     onWorking(true);
     setError(undefined);
     try {
-      await setPersistence(
-        auth,
-        trust ? browserLocalPersistence : browserSessionPersistence,
-      );
       const credential = await signIn();
-      let enabled = trust;
-      try {
-        if (trust) localStorage.setItem(trustKey, credential.user.uid);
-        else localStorage.removeItem(trustKey);
-      } catch {
-        enabled = false;
-      }
-      onSignedIn(credential.user, enabled);
+      onSignedIn(credential.user);
     } catch (cause) {
       const code =
         typeof cause === "object" && cause !== null && "code" in cause
@@ -262,6 +313,20 @@ function SignIn({
   }
 
   function submit() {
+    const address = email.trim();
+    const invalid: Message | undefined = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+      address,
+    )
+      ? "emailInvalid"
+      : !password
+        ? "passwordRequired"
+        : creating && password.length < 6
+          ? "passwordTooShort"
+          : undefined;
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     return authenticate(
       () =>
         (creating
@@ -295,6 +360,8 @@ function SignIn({
   return (
     <form
       className="account-form"
+      // The app shows its own bilingual errors instead of the browser's.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -338,14 +405,6 @@ function SignIn({
           </button>
         </span>
       </div>
-      <label className="checkbox">
-        <span>{t("trustDevice")}</span>
-        <input
-          type="checkbox"
-          checked={trust}
-          onChange={(event) => setTrust(event.target.checked)}
-        />
-      </label>
       {!creating && (
         <button
           className="link-button"

@@ -1,35 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { type HistoryMetric, historySummary } from "@/domain/history";
-import {
-  type DatedGoal,
-  type DiaryEntry,
-  dateParts,
-  diaryDateLabel,
-} from "@/domain/journal";
-import { type Display, displayNumber } from "@/domain/nutrition";
+import { dateParts, diaryDateLabel } from "@/domain/dates";
+import { type TrendMetric, trends } from "@/domain/diary";
+import type { Log, Profile } from "@/domain/model";
+import { displayNumber } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { Segmented } from "./ui";
 
-export function History({
-  entries,
+/** Protein and calorie trends for the 7 or 30 days ending on `date`. */
+export function Trends({
+  logs,
   goals,
   date,
-  display,
-  selectDate,
+  onDate,
 }: {
-  entries: readonly DiaryEntry[];
-  goals: readonly DatedGoal[];
+  /** Logs of at least the 30 days ending on `date`. */
+  logs: readonly Log[];
+  goals: Profile["goals"];
   date: string;
-  display: Display;
-  selectDate: (date: string) => void;
+  onDate: (date: string) => void;
 }) {
   const { language, t } = useLanguage();
   const [length, setLength] = useState<7 | 30>(7);
-  const [metric, setMetric] = useState<HistoryMetric>("protein");
-  const summary = historySummary(entries, goals, date, length);
-  const target = summary.days[summary.days.length - 1].goal[metric];
+  const [metric, setMetric] = useState<TrendMetric>("protein");
+  const summary = trends(logs, goals, date, length);
+  const target = goals[metric];
   const max = Math.max(
     1,
     target ?? 0,
@@ -62,13 +58,13 @@ export function History({
         <div data-tone="accent">
           <dt>{t("averageProtein")}</dt>
           <dd>
-            {displayNumber(summary.protein, display.protein)} <small>g</small>
+            {displayNumber(summary.protein)} <small>g</small>
           </dd>
         </div>
         <div data-tone="orange">
           <dt>{t("averageCalories")}</dt>
           <dd>
-            {displayNumber(summary.kcal, display.kcal)} <small>kcal</small>
+            {displayNumber(summary.kcal)} <small>kcal</small>
           </dd>
         </div>
         <div data-tone="green">
@@ -94,7 +90,7 @@ export function History({
         <div className="history-plot">
           <div className="history-axis" aria-hidden="true">
             <span>
-              {displayNumber(max, display[metric])} {unit}
+              {displayNumber(max)} {unit}
             </span>
             <span>0</span>
           </div>
@@ -111,9 +107,8 @@ export function History({
               const value =
                 amount === null
                   ? t(day.logged ? "historyUnknown" : "historyEmptyDay")
-                  : `${displayNumber(amount, display[metric])} ${unit}`;
+                  : `${displayNumber(amount)} ${unit}`;
               const label = `${diaryDateLabel(day.date, language)} · ${value}`;
-              const goal = day.goal[metric];
               return (
                 <button
                   key={day.date}
@@ -122,11 +117,11 @@ export function History({
                   aria-label={label}
                   aria-current={day.date === date ? "date" : undefined}
                   data-met={
-                    amount !== null && goal !== null && amount >= goal
+                    amount !== null && target !== null && amount >= target
                       ? true
                       : undefined
                   }
-                  onClick={() => selectDate(day.date)}
+                  onClick={() => onDate(day.date)}
                 >
                   {amount !== null && (
                     <span

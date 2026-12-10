@@ -4,7 +4,6 @@
 #   npm run deploy                     # check, build and deploy to the "production" alias
 #   npm run deploy -- --setup          # first time: create missing secrets and connector config
 #   npm run deploy -- --dry-run        # validate everything without changing production
-#   npm run deploy -- --backups        # also enable PITR, delete protection and daily backups
 #   npm run deploy -- --project staging --yes
 #
 # Every check that can fail runs before anything is deployed, so a failure
@@ -15,9 +14,7 @@ cd "$(dirname "$0")/.."
 project=production
 dry_run=false
 setup=false
-backups=false
 assume_yes=false
-migration=auto
 
 bold=$(printf '\033[1m')
 red=$(printf '\033[31m')
@@ -31,7 +28,7 @@ fail() {
   printf '\n%s✗ %s%s\n' "$red" "$1" "$reset" >&2
   exit 1
 }
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -46,9 +43,7 @@ while [ $# -gt 0 ]; do
       ;;
     --dry-run) dry_run=true && shift ;;
     --setup) setup=true && shift ;;
-    --backups) backups=true && shift ;;
     --yes | -y) assume_yes=true && shift ;;
-    --skip-migration) migration=skip && shift ;;
     -h | --help) usage && exit 0 ;;
     *) fail "Unknown option: $1 (see --help)" ;;
   esac
@@ -199,21 +194,6 @@ else
     fail "Stopped. Rerun with --setup to configure the connector."
 fi
 
-step "Data migration credentials"
-if [ "$migration" = auto ]; then
-  if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] ||
-    [ -f "$HOME/.config/gcloud/application_default_credentials.json" ]; then
-    migration=run
-    ok "Application Default Credentials found; the idempotent migration will run"
-  else
-    migration=skip
-    warn "No Application Default Credentials; skipping the one-time v2 data migration."
-    warn "It only matters for accounts created before the v2 release."
-  fi
-else
-  warn "Migration skipped (--skip-migration)"
-fi
-
 step "Source tree"
 branch=$(git rev-parse --abbrev-ref HEAD)
 commit=$(git rev-parse --short HEAD)
@@ -263,17 +243,10 @@ if ! "$dry_run"; then
 fi
 
 step "Functions, Firestore rules and indexes"
+# --force: without a terminal, Firebase refuses to delete functions that are no
+# longer in the source or to deploy one with a retry policy (eraseDeletedAccount).
 # shellcheck disable=SC2086
-fb deploy --only functions:singapore,firestore:rules,firestore:indexes $flags
-
-if [ "$migration" = run ]; then
-  step "Data migration"
-  if "$dry_run"; then
-    node functions/migrate-journal.js "$project_id" --dry-run
-  else
-    node functions/migrate-journal.js "$project_id" --apply
-  fi
-fi
+fb deploy --only functions:singapore,firestore:rules,firestore:indexes --force $flags
 
 step "Hosting"
 # shellcheck disable=SC2086
@@ -299,12 +272,6 @@ if [ "$code" = 200 ]; then
   ok "Chat connector is configured"
 else
   warn "Chat connector metadata → $code (503 means it is switched off)"
-fi
-
-if "$backups"; then
-  step "Backups"
-  sh scripts/enable-backups.sh "$project_id" ||
-    warn "Backup setup reported an error; a daily schedule may already exist."
 fi
 
 printf '\n%sDeployed %s (%s) to %s.%s\n' "$green" "$commit" "$branch" "$origin" "$reset"

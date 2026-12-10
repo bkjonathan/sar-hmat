@@ -1,0 +1,7 @@
+# The app, guide and legal pages may be indexed; the chat-connector endpoints may not.
+User-agent: *
+Disallow: /authorize
+Disallow: /token
+Disallow: /revoke
+Disallow: /mcp
+Disallow: /menu-consent

@@ -1,13 +1,18 @@
 import { FirebaseError } from "firebase/app";
-import type { Food, Nutrients } from "@/domain/nutrition";
+import type { Nutrients } from "@/domain/model";
+import type { Unit } from "@/domain/nutrition";
 import type { Language, Message } from "@/i18n/messages";
 
 import { callFunction } from "./call-function";
 
-type FoodSuggestion = Pick<
-  Food,
-  "name" | "english" | "preparation" | "reference" | "nutrients" | "portions"
-> & { gramsPerMl: number | null };
+/** Nutrients are per 100 g or 100 ml; portions are in the same metric unit. */
+type FoodSuggestion = {
+  name: string;
+  english: string;
+  reference: { amount: number; unit: "g" | "ml" };
+  nutrients: Nutrients;
+  portions: Partial<Record<Unit, { amount: number; unit: "g" | "ml" }>>;
+};
 
 export type RecipeBreakdown = {
   notes: string;

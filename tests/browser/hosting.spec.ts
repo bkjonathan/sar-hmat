@@ -9,7 +9,7 @@ test("Firebase Hosting exposes the static shell, manifest and update worker", as
   page,
   request,
 }) => {
-  const shell = await page.goto("/#calculations/rice-cooked");
+  const shell = await page.goto("/");
   expect(shell?.ok()).toBe(true);
   await expect(page.locator("html")).toHaveAttribute("lang", "my");
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(

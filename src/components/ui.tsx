@@ -2,14 +2,19 @@
 
 import Image from "next/image";
 import {
+  createContext,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { Nutrients } from "@/domain/model";
+import { displayNumber } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 
 const paths = {
@@ -17,6 +22,8 @@ const paths = {
   eyeOff:
     "M3 3l18 18M10.5 5.1 12 5c6.3 0 10 7 10 7a19 19 0 0 1-3 3.8M6 6.5A22 22 0 0 0 2 12s3.7 7 10 7c1.6 0 3.2-.5 4.6-1.3",
   today: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M9 20v-6h6v6",
+  diary: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M9 20v-6h6v6",
+  menu: "M3 5h18v15H3z M3 10h18 M8 3v4 M16 3v4 M9 10v10 M15 10v10",
   foods: "M5 3v7a3 3 0 0 0 6 0V3 M8 3v18 M18 3c-2 2-3 5-3 9h4 M19 3v18",
   week: "M3 5h18v15H3z M3 10h18 M8 3v4 M16 3v4 M9 10v10 M15 10v10",
   history: "M4 7h16v13H4z M4 10h16 M8 4v5 M16 4v5 M8 14h2 M14 14h2 M8 17h2",
@@ -82,7 +89,7 @@ export function Icon({ name }: { name: IconName }) {
 export function Brand() {
   const { language, t } = useLanguage();
   return (
-    <a className="brand" href="#today" aria-label={t("brandHome")}>
+    <a className="brand" href="#diary" aria-label={t("brandHome")}>
       <Image
         src="/app-icon-192.png"
         width={48}
@@ -98,22 +105,48 @@ export function Brand() {
   );
 }
 
+const UnsavedContext = createContext<((unsaved: boolean) => void) | null>(null);
+
+/**
+ * Tells the surrounding Panel whether this form differs from how it opened,
+ * so closing it with Esc or ✕ asks first. `state` is everything the form edits.
+ */
+export function useUnsaved(state: unknown) {
+  const report = useContext(UnsavedContext);
+  const current = JSON.stringify(state);
+  const [first] = useState(current);
+  const unsaved = current !== first;
+  // Layout effects commit with the keystroke, so an Esc right after typing
+  // already sees the change.
+  useLayoutEffect(() => {
+    report?.(unsaved);
+  }, [report, unsaved]);
+  useLayoutEffect(() => () => report?.(false), [report]);
+}
+
 export function Panel({
   title,
   open = true,
   className,
+  unsaved: unsavedProp = false,
   onClose,
   children,
 }: {
   title: string;
   open?: boolean;
   className?: string;
+  /** Ask before Esc or ✕ closes it. Forms inside can also use useUnsaved. */
+  unsaved?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [reported, setReported] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const unsaved = unsavedProp || reported;
+  const requestClose = () => (unsaved ? setAsking(true) : onClose());
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
@@ -143,7 +176,16 @@ export function Panel({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
+      }}
+      onKeyDown={(event) => {
+        // Chrome may skip a preventable "cancel" without recent user input,
+        // so with unsaved changes Esc is handled before it becomes one.
+        if (event.key !== "Escape" || event.defaultPrevented || !unsaved)
+          return;
+        event.preventDefault();
+        if (asking) setAsking(false);
+        else requestClose();
       }}
     >
       <header className="panel-header">
@@ -153,12 +195,31 @@ export function Panel({
           type="button"
           className="icon-button"
           aria-label={t("close")}
-          onClick={onClose}
+          onClick={requestClose}
         >
           <Icon name="close" />
         </button>
       </header>
-      {children}
+      {asking && (
+        <div className="callout stack discard-confirm" role="alert">
+          <p>{t("discardChanges")}</p>
+          <div className="actions">
+            <button className="danger" type="button" onClick={onClose}>
+              {t("discard")}
+            </button>
+            <button
+              className="secondary"
+              type="button"
+              // biome-ignore lint/a11y/noAutofocus: The safe choice takes focus so Enter or a second Esc keeps the draft.
+              autoFocus
+              onClick={() => setAsking(false)}
+            >
+              {t("keepEditing")}
+            </button>
+          </div>
+        </div>
+      )}
+      <UnsavedContext value={setReported}>{children}</UnsavedContext>
     </dialog>
   );
 }
@@ -649,5 +710,20 @@ export function Select<T extends string | number>({
       )}
       {open && host && createPortal(list, host)}
     </div>
+  );
+}
+
+/** "120 kcal · 8 g protein", with a dash for an unknown value. */
+export function Nutrition({
+  value,
+}: {
+  value: Pick<Nutrients, "kcal" | "protein">;
+}) {
+  const { t } = useLanguage();
+  return (
+    <span className="macro">
+      {displayNumber(value.kcal)} kcal · {displayNumber(value.protein)}{" "}
+      {t("gramsProtein")}
+    </span>
   );
 }

@@ -26,7 +26,6 @@ import {
 } from "./menu-oauth.js";
 import { recipeNutrition } from "./recipe-nutrition.js";
 import { usdaResults } from "./usda.js";
-import { setMenuZone, updateMenu } from "./weekly-menu.js";
 
 setGlobalOptions({ region: "asia-southeast1" });
 
@@ -303,19 +302,16 @@ export const reportClientError = onCall({ maxInstances: 1 }, (request) => {
 });
 
 export const getMenuConnectionStatus = accountCallable(menuConnectionStatus);
-export const exportJournalPage = accountCallable(exportAccountPage);
-export const deleteJournalAccount = onCall({ maxInstances: 3 }, (request) => {
+export const exportAccount = accountCallable(exportAccountPage);
+export const deleteAccount = onCall({ maxInstances: 3 }, (request) => {
   if (!request.auth)
     throw new HttpsError("unauthenticated", "Sign in to delete your account.");
   return requestAccountDeletion(request.auth);
 });
-export const eraseJournalAccount = onDocumentCreated(
+export const eraseDeletedAccount = onDocumentCreated(
   { document: "accountDeletions/{uid}", retry: true, timeoutSeconds: 540 },
   (event) => eraseAccount(event.params.uid),
 );
-
-export const updateWeekMenu = accountCallable(updateMenu);
-export const setPlanningZone = accountCallable(setMenuZone);
 
 export const disconnectMenuClient = accountCallable((uid, input) =>
   disconnectMenu(uid, input?.clientId),
@@ -368,5 +364,3 @@ export const searchUsdaFoods = onCall(
     }
   },
 );
-
-export { retainCatalogueWrite, retainDiaryWrite } from "./journal-retention.js";

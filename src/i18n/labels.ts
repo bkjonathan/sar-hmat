@@ -1,11 +1,10 @@
-import type { Meal } from "@/domain/journal";
-import type { Preparation, Source, Unit } from "@/domain/nutrition";
-import { type Language, type Message, messages } from "./messages";
+import type { Meal, Source } from "@/domain/model";
+import type { Unit } from "@/domain/nutrition";
+import type { Language } from "./messages";
 
 type Labels = {
   meals: Record<Meal, string>;
   units: Record<Unit, string>;
-  preparations: Record<Preparation, string>;
   sources: Record<Source["kind"], string>;
 };
 
@@ -30,16 +29,11 @@ export const labels = {
       tbsp: "စားပွဲတင်ဇွန်း",
       cup: "ခွက်",
     },
-    preparations: {
-      raw: "အစိမ်း",
-      cooked: "ချက်ပြီး",
-      packaged: "အသင့်ထုပ်ပိုး",
-    },
     sources: {
-      composition: "အစားအစာ အာဟာရဇယား",
+      usda: "USDA FoodData Central",
       label: "ထုတ်ကုန်အညွှန်း",
-      estimate: "ကိုယ်တိုင် ခန့်မှန်းချက်",
-      recipe: "အိမ်ချက်နည်း",
+      ai: "AI ခန့်မှန်းချက်",
+      manual: "ကိုယ်တိုင် ထည့်ထား",
     },
   },
   en: {
@@ -62,39 +56,11 @@ export const labels = {
       tbsp: "Tablespoon",
       cup: "Cup",
     },
-    preparations: {
-      raw: "Raw",
-      cooked: "Cooked",
-      packaged: "Packaged",
-    },
     sources: {
-      composition: "Food composition database",
+      usda: "USDA FoodData Central",
       label: "Product label",
-      estimate: "Personal estimate",
-      recipe: "Recipe",
+      ai: "AI estimate",
+      manual: "Entered by you",
     },
   },
 } satisfies Record<Language, Labels>;
-
-export function sourceDetailText(source: Source, t: (key: Message) => string) {
-  const { detail, kind } = source;
-  if (
-    detail === kind ||
-    detail === labels.en.sources[kind] ||
-    detail === labels.my.sources[kind]
-  )
-    return "";
-  const codes = {
-    "recipe-computed": "recipeSourceDetail",
-    "food-ai": "foodAiSource",
-    "recipe-ai": "recipeAiSource",
-  } as const;
-  for (const [code, key] of Object.entries(codes)) {
-    if (
-      detail === code ||
-      Object.values(messages[key]).some((value) => value === detail)
-    )
-      return t(key);
-  }
-  return detail;
-}

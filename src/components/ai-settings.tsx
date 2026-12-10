@@ -1,6 +1,5 @@
 "use client";
 
-import { FirebaseError } from "firebase/app";
 import type { Firestore } from "firebase/firestore";
 import { useState } from "react";
 import { useAccountDocument } from "@/data/account-document";
@@ -71,13 +70,17 @@ export function AiSettings({
   }
 
   function pinError(cause: unknown) {
-    if (!(cause instanceof FirebaseError)) return undefined;
-    const details = (cause as FirebaseError & { details?: unknown }).details as
-      | { remaining?: number; lockedUntil?: number }
-      | undefined;
-    if (cause.message === "wrong-pin")
+    // Read the code, not the class: a second copy of the SDK in another chunk
+    // would fail instanceof and fall back to a generic message.
+    if (typeof cause !== "object" || cause === null) return undefined;
+    const { code, message, details } = cause as {
+      code?: unknown;
+      message?: unknown;
+      details?: { remaining?: number; lockedUntil?: number };
+    };
+    if (code === "functions/permission-denied" && message === "wrong-pin")
       return t("wrongPin", { count: String(details?.remaining ?? 0) });
-    if (cause.message === "pin-locked")
+    if (message === "pin-locked")
       return t("pinLocked", {
         time: new Date(details?.lockedUntil ?? Date.now()).toLocaleTimeString(
           [],
@@ -109,6 +112,7 @@ export function AiSettings({
         </output>
         <form
           className="row zone-row"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             void run("saveGeminiApiKey", { apiKey: apiKey.trim() }, () =>
@@ -169,6 +173,7 @@ export function AiSettings({
         ) : (
           <form
             className="row zone-row"
+            noValidate
             onSubmit={(event) => {
               event.preventDefault();
               void run("connectServerGemini", { pin }, () => setPin(""));

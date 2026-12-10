@@ -2,38 +2,69 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export const preparationKey = (uid: string) =>
-  `sarhmat-offline-prepared:${uid}`;
+// When this page last reloaded for an update, so a worker that keeps failing
+// to take over cannot reload the page over and over.
+const reloadKey = "sarhmat-update-reload";
+const reloadPause = 60_000;
+
+/** True when a reload would lose nothing: no open sheet and no field in use. */
+function idle() {
+  if (document.querySelector("dialog[open]")) return false;
+  const focused = document.activeElement;
+  return !(
+    focused instanceof HTMLElement &&
+    focused.matches("input, textarea, select, [contenteditable='true']")
+  );
+}
+
+function reloadedRecently() {
+  try {
+    return (
+      Date.now() - Number(sessionStorage.getItem(reloadKey) ?? 0) < reloadPause
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function useOfflineShell() {
-  const [status, setStatus] = useState<"waiting" | "ready" | "error">(
-    "waiting",
-  );
   const [update, setUpdate] = useState(false);
   // Another window activated a new worker; this page still runs the old code.
   const [replaced, setReplaced] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const latest = useRef<ServiceWorkerRegistration>(undefined);
   const requested = useRef(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry triggers a new registration attempt.
+  /** Activates the waiting version now and reloads this page into it. */
+  function applyUpdate() {
+    const waiting = latest.current?.waiting;
+    if (!waiting || requested.current) return;
+    requested.current = true;
+    try {
+      sessionStorage.setItem(reloadKey, String(Date.now()));
+    } catch {
+      // The reload still happens; only the loop guard is lost.
+    }
+    waiting.postMessage({ type: "skip-waiting" });
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: applyUpdate only reads refs.
   useEffect(() => {
     if (
       process.env.NODE_ENV !== "production" ||
       !("serviceWorker" in navigator)
-    ) {
-      setStatus("error");
+    )
       return;
-    }
     const workers = navigator.serviceWorker;
     let active = true;
     let registration: ServiceWorkerRegistration | undefined;
     let installing: ServiceWorker | null | undefined;
     const showState = () => {
       if (!active) return;
-      if (workers.controller && registration?.active) setStatus("ready");
-      else if (installing?.state === "redundant") setStatus("error");
-      setUpdate(Boolean(workers.controller && registration?.waiting));
+      const waiting = Boolean(workers.controller && registration?.waiting);
+      setUpdate(waiting);
+      // Take a new version straight away unless that could drop a draft;
+      // otherwise the app offers "Update now".
+      if (waiting && idle() && !reloadedRecently()) applyUpdate();
     };
     const watch = () => {
       installing?.removeEventListener("statechange", showState);
@@ -50,8 +81,12 @@ export function useOfflineShell() {
       showState();
     };
     workers.addEventListener("controllerchange", onControllerChange);
-    const update = () => {
+    const check = () => {
       if (navigator.onLine) void registration?.update().catch(() => {});
+      showState();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
     };
     void workers
       .getRegistration("/")
@@ -66,61 +101,22 @@ export function useOfflineShell() {
         latest.current = result;
         registration.addEventListener("updatefound", watch);
         watch();
-        update();
+        check();
       })
       .catch(() => {
-        if (active) setStatus("error");
+        // Without a worker the app still runs online.
       });
-    window.addEventListener("online", update);
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
-      window.removeEventListener("online", update);
+      window.removeEventListener("online", check);
+      document.removeEventListener("visibilitychange", onVisible);
       registration?.removeEventListener("updatefound", watch);
       installing?.removeEventListener("statechange", showState);
       workers.removeEventListener("controllerchange", onControllerChange);
     };
-  }, [attempt]);
+  }, []);
 
-  return {
-    status,
-    update,
-    replaced,
-    /** Activates the waiting version now and reloads this page into it. */
-    applyUpdate: () => {
-      const waiting = latest.current?.waiting;
-      if (!waiting) return;
-      requested.current = true;
-      waiting.postMessage({ type: "skip-waiting" });
-    },
-    retry: () => {
-      setStatus("waiting");
-      setAttempt((value) => value + 1);
-    },
-  };
-}
-
-export function probePersistentStorage(): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
-    try {
-      const request = indexedDB.open("sarhmat-storage-check", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("check");
-      request.onerror = () => resolve(false);
-      request.onblocked = () => resolve(false);
-      request.onsuccess = () => {
-        const database = request.result;
-        const transaction = database.transaction("check", "readwrite");
-        transaction.objectStore("check").put(true, "writable");
-        transaction.oncomplete = () => {
-          database.close();
-          resolve(true);
-        };
-        transaction.onabort = () => {
-          database.close();
-          resolve(false);
-        };
-      };
-    } catch {
-      resolve(false);
-    }
-  });
+  return { update, replaced, applyUpdate };
 }

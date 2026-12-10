@@ -3,7 +3,6 @@ import type { Language } from "@/i18n/messages";
 // Keep these in step with what the code actually does. Change `updated` and
 // tell existing users in the app when a change is material.
 export const legalContact = "thomasstudio.bkk@gmail.com";
-export const legalUpdated = "2026-12-03";
 export const minimumAge = 13;
 
 export type LegalSection = { heading: string; body: string[] };
@@ -24,7 +23,7 @@ export const legalDocuments: Record<
   privacy: {
     en: {
       title: "Privacy Policy",
-      updated: "Last updated 5 December 2026",
+      updated: "Last updated 10 December 2026",
       intro:
         "SarHmat is a food diary. This policy explains what we collect, why, who processes it, and the choices you have. “We” means the operator of SarHmat.",
       sections: [
@@ -32,7 +31,7 @@ export const legalDocuments: Record<
           heading: "What we collect",
           body: [
             "Account: your email address. Firebase Authentication handles your password; we never see it. If you sign in with Google, Google shares your email address, name and profile picture, and Firebase Authentication stores them with your account. We do not receive your Google password or access to other Google data.",
-            "Diary: the foods, recipes, saved meals, diary entries, goals, display and language preferences, weekly menus and planning time zone that you enter.",
+            "Diary: the foods, recipes, saved meals, diary entries, goals, language, time zone and menu preferences, and weekly menus that you enter.",
             "AI settings: your Gemini API key if you add one, stored encrypted, with its last four characters shown to you; whether you connected with an access PIN; and a daily count of AI requests made with the access PIN.",
             "Chat connections: if you connect ChatGPT or Claude, the client name, permissions you approved, expiry time and hashed access tokens.",
             "Crash reports: if the app fails while you are signed in, the error message, technical stack trace, the screen you were on and your account ID.",
@@ -42,7 +41,7 @@ export const legalDocuments: Record<
         {
           heading: "On your device",
           body: [
-            "If you mark a device as your personal device, the app keeps a copy of your diary there so it works offline, plus unsent changes until they sync. Your language choice is kept in browser storage. During ChatGPT or Claude sign-in, one cookie links your browser to that request for up to 10 minutes. We do not use advertising or analytics cookies.",
+            "The app keeps a copy of your diary on each device where you sign in, so it works offline, plus unsent changes until they sync. Signing out clears that copy. Your language choice is kept in browser storage. During ChatGPT or Claude sign-in, one cookie links your browser to that request for up to 10 minutes. We do not use advertising or analytics cookies.",
           ],
         },
         {
@@ -69,7 +68,7 @@ export const legalDocuments: Record<
         {
           heading: "How long we keep it",
           body: [
-            "We keep your data until you delete it. Deleted diary records are removed within about 30 days. Deleting your account erases your diary, menus, settings, saved Gemini key and chat connections. A deletion marker without your data is kept for 31 days to block late writes. Backup copies expire within 14 days. Crash reports and service logs follow Google Cloud’s log retention, normally 30 days.",
+            "We keep your data until you delete it. When you delete an entry, saved meal or menu, it is removed straight away. When you remove a food from Foods, we keep it hidden instead, so the recipes and saved meals that use it keep their nutrition; you can restore it from Foods, and the JSON export marks it as archived. To erase a removed food, delete your account or email us. Deleting your account erases your diary, menus, settings, saved Gemini key and chat connections. A deletion marker without your data is kept for 31 days to block late writes. Crash reports and service logs follow Google Cloud’s log retention, normally 30 days.",
           ],
         },
         {
@@ -100,7 +99,7 @@ export const legalDocuments: Record<
     },
     my: {
       title: "ကိုယ်ရေးအချက်အလက် မူဝါဒ",
-      updated: "နောက်ဆုံးပြင်ဆင်သည့်ရက် ၂၀၂၆ ဒီဇင်ဘာ ၅",
+      updated: "နောက်ဆုံးပြင်ဆင်သည့်ရက် ၂၀၂၆ ဒီဇင်ဘာ ၁၀",
       intro:
         "စားမှတ် (SarHmat) သည် အစားအသောက် မှတ်တမ်းအက်ပ် ဖြစ်ပါသည်။ ကျွန်ုပ်တို့ ဘာတွေ စုဆောင်းသလဲ၊ ဘာကြောင့်လဲ၊ ဘယ်သူတွေ လုပ်ဆောင်သလဲ၊ သင် ဘာတွေ ရွေးချယ်နိုင်သလဲ ဆိုတာကို ဒီမူဝါဒမှာ ရှင်းပြထားပါတယ်။ အင်္ဂလိပ်ဘာသာ မူကို အတည်ယူပါသည်။",
       sections: [
@@ -108,7 +107,7 @@ export const legalDocuments: Record<
           heading: "စုဆောင်းသော အချက်အလက်",
           body: [
             "အကောင့် - သင့်အီးမေးလ်လိပ်စာ။ စကားဝှက်ကို Firebase Authentication က ကိုင်တွယ်ပြီး ကျွန်ုပ်တို့ မမြင်ရပါ။ Google ဖြင့် ဝင်ပါက Google က သင့်အီးမေးလ်၊ အမည်နှင့် ပရိုဖိုင်ပုံကို မျှဝေပြီး Firebase Authentication က သင့်အကောင့်နှင့်အတူ သိမ်းပါသည်။ သင့် Google စကားဝှက် သို့မဟုတ် အခြား Google အချက်အလက်များကို ကျွန်ုပ်တို့ မရရှိပါ။",
-            "မှတ်တမ်း - သင်ထည့်သော အစားအစာ၊ ချက်နည်း၊ သိမ်းထားသော အစားအစာစုံ၊ နေ့စဉ်မှတ်တမ်း၊ ပန်းတိုင်၊ ပြသမှုနှင့် ဘာသာစကား ရွေးချယ်မှု၊ အပတ်စဉ် စားစဉ်နှင့် အချိန်ဇုန်။",
+            "မှတ်တမ်း - သင်ထည့်သော အစားအစာ၊ ချက်နည်း၊ သိမ်းထားသော အစားအစာစုံ၊ နေ့စဉ်မှတ်တမ်း၊ ပန်းတိုင်၊ ဘာသာစကား၊ အချိန်ဇုန်နှင့် စားစဉ် ရွေးချယ်မှု၊ အပတ်စဉ် စားစဉ်။",
             "AI ဆက်တင် - သင်ထည့်ပါက Gemini API key (စာဝှက်ထားပြီး နောက်ဆုံး စာလုံး ၄ လုံးသာ ပြသည်)၊ ဝင်ခွင့် PIN ဖြင့် ချိတ်ထားခြင်း ရှိ/မရှိ၊ PIN ဖြင့် တစ်နေ့ AI သုံးသည့် အကြိမ်ရေ။",
             "Chat ချိတ်ဆက်မှု - ChatGPT သို့မဟုတ် Claude ကို ချိတ်ပါက client အမည်၊ သင်ခွင့်ပြုသော ခွင့်ပြုချက်များ၊ သက်တမ်းကုန်ချိန်နှင့် hash လုပ်ထားသော token များ။",
             "ပျက်ယွင်းမှု အစီရင်ခံစာ - အကောင့်ဝင်ထားစဉ် အက်ပ် ပျက်ပါက error စာ၊ နည်းပညာဆိုင်ရာ stack trace၊ ဖွင့်ထားသော စာမျက်နှာနှင့် အကောင့် ID။",
@@ -118,7 +117,7 @@ export const legalDocuments: Record<
         {
           heading: "သင့်စက်ပေါ်တွင်",
           body: [
-            "ကိုယ်ပိုင်စက်အဖြစ် သတ်မှတ်ပါက အင်တာနက်မရှိဘဲ သုံးနိုင်ရန် မှတ်တမ်းမိတ္တူနှင့် မပို့ရသေးသော ပြင်ဆင်ချက်များကို ထိုစက်ပေါ်တွင် သိမ်းပါသည်။ ဘာသာစကား ရွေးချယ်မှုကို browser storage တွင် သိမ်းပါသည်။ ChatGPT သို့မဟုတ် Claude ချိတ်ဆက်စဉ် cookie တစ်ခုကို ၁၀ မိနစ်အထိ သုံးပါသည်။ ကြော်ငြာ သို့မဟုတ် analytics cookie မသုံးပါ။",
+            "အင်တာနက်မရှိဘဲ သုံးနိုင်ရန် အကောင့်ဝင်ထားသော စက်တိုင်းတွင် မှတ်တမ်းမိတ္တူနှင့် မပို့ရသေးသော ပြင်ဆင်ချက်များကို သိမ်းပါသည်။ အကောင့်ထွက်ပါက ထိုမိတ္တူကို ဖျက်ပါသည်။ ဘာသာစကား ရွေးချယ်မှုကို browser storage တွင် သိမ်းပါသည်။ ChatGPT သို့မဟုတ် Claude ချိတ်ဆက်စဉ် cookie တစ်ခုကို ၁၀ မိနစ်အထိ သုံးပါသည်။ ကြော်ငြာ သို့မဟုတ် analytics cookie မသုံးပါ။",
           ],
         },
         {
@@ -145,7 +144,7 @@ export const legalDocuments: Record<
         {
           heading: "သိမ်းဆည်းထားသည့်ကာလ",
           body: [
-            "သင်မဖျက်မချင်း သိမ်းထားပါသည်။ ဖျက်လိုက်သော မှတ်တမ်းများကို ရက် ၃၀ ခန့်အတွင်း ဖယ်ရှားပါသည်။ အကောင့်ဖျက်ပါက မှတ်တမ်း၊ စားစဉ်၊ ဆက်တင်၊ Gemini key နှင့် chat ချိတ်ဆက်မှုများ အားလုံး ပျက်ပါသည်။ နောက်ကျရောက်သော ပြင်ဆင်ချက်များကို တားရန် သင့်ဒေတာမပါသော မှတ်သားချက်ကို ရက် ၃၁ ရက် ထားပါသည်။ Backup မိတ္တူများ ရက် ၁၄ ရက်အတွင်း ကုန်ဆုံးပါသည်။ Log များသည် ပုံမှန်အားဖြင့် ရက် ၃၀ ကြာပါသည်။",
+            "သင်မဖျက်မချင်း သိမ်းထားပါသည်။ မှတ်တမ်း၊ အတွဲ သို့မဟုတ် စားစဉ်ကို ဖျက်ပါက ချက်ချင်း ဖယ်ရှားပါသည်။ အစားအစာစာရင်းက ဖယ်လိုက်သော အစားအစာကိုမူ ၎င်းကို သုံးထားသော ချက်နည်းနှင့် အတွဲများ၏ အာဟာရ မပျောက်စေရန် ဝှက်ပြီး ဆက်သိမ်းထားပါသည်။ အစားအစာစာရင်းမှ ပြန်ထည့်နိုင်ပြီး JSON ထုတ်ယူမှုတွင် archived ဟု မှတ်သားထားပါသည်။ အပြီးဖျက်လိုပါက အကောင့်ဖျက်ပါ သို့မဟုတ် အီးမေးလ် ပို့ပါ။ အကောင့်ဖျက်ပါက မှတ်တမ်း၊ စားစဉ်၊ ဆက်တင်၊ Gemini key နှင့် chat ချိတ်ဆက်မှုများ အားလုံး ပျက်ပါသည်။ နောက်ကျရောက်သော ပြင်ဆင်ချက်များကို တားရန် သင့်ဒေတာမပါသော မှတ်သားချက်ကို ရက် ၃၁ ရက် ထားပါသည်။ Log များသည် ပုံမှန်အားဖြင့် ရက် ၃၀ ကြာပါသည်။",
           ],
         },
         {
