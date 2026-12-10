@@ -63,6 +63,11 @@ assert.ok(egg);
 const { id: _eggId, ...eggData } = egg;
 const eggDoc = { ...eggData, ...stamps };
 
+/** The UTC calendar date this many days from now. */
+function dayFromNow(days: number) {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 function log(overrides: Partial<Log> = {}): Log {
   return {
     id: crypto.randomUUID(),
@@ -174,8 +179,17 @@ test("logs, saved meals, weeks and the profile are checked", async () => {
     log({ unit: "handful" as Log["unit"] }),
     log({ amount: 0 }),
     log({ name: "" }),
+    log({ date: "2026-02-31" }),
+    log({ date: dayFromNow(3) }),
   ])
     await assert.rejects(save(db, uid, "logs", [data]));
+  // Up to a day ahead is allowed for time zones ahead of UTC.
+  await assert.doesNotReject(
+    save(db, uid, "logs", [log({ date: dayFromNow(0) })]),
+  );
+  await assert.doesNotReject(
+    save(db, uid, "logs", [log({ date: dayFromNow(1) })]),
+  );
 
   const meal: SavedMeal = {
     id: "m",

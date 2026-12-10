@@ -25,7 +25,7 @@ import type { Message } from "@/i18n/messages";
 import { App } from "./app";
 import { LanguageSwitch } from "./language-switch";
 import { LegalLinks } from "./legal-page";
-import { InstallButton } from "./pwa";
+import { InstallButton, usePwa } from "./pwa";
 import { Brand, Icon } from "./ui";
 
 function GoogleMark() {
@@ -145,8 +145,23 @@ export function Account() {
 
 function AccountFrame({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
+  const { shell } = usePwa();
   return (
     <main className="account-frame">
+      {(shell.update || shell.replaced) && (
+        <div className="callout update-callout account-update">
+          <p>{t("updateReady")}</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() =>
+              shell.replaced ? window.location.reload() : shell.applyUpdate()
+            }
+          >
+            {t("updateNow")}
+          </button>
+        </div>
+      )}
       <div className="account-card">
         <header className="account-header">
           <Brand />

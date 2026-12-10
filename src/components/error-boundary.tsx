@@ -16,6 +16,19 @@ export class ErrorBoundary extends Component<
     return { failed: true };
   }
 
+  // A link may have caused the crash. Going somewhere else tries again.
+  retry = () => {
+    if (this.state.failed) this.setState({ failed: false });
+  };
+
+  componentDidMount() {
+    window.addEventListener("hashchange", this.retry);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("hashchange", this.retry);
+  }
+
   componentDidCatch(error: Error, info: ErrorInfo) {
     if (this.reported) return;
     this.reported = true;
@@ -50,7 +63,15 @@ function CrashScreen() {
         <button
           type="button"
           className="primary"
-          onClick={() => window.location.reload()}
+          onClick={() => {
+            // Reload on Today, so a bad link cannot crash the app again.
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${window.location.search}#today`,
+            );
+            window.location.reload();
+          }}
         >
           {t("reloadApp")}
         </button>

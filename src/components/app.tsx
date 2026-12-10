@@ -16,7 +16,13 @@ import {
   watchProfile,
   watchWeek,
 } from "@/data/repo";
-import { addDays, diaryDateLabel, localDate, weekOf } from "@/domain/dates";
+import {
+  addDays,
+  diaryDateLabel,
+  localDate,
+  routeDate,
+  weekOf,
+} from "@/domain/dates";
 import { recentFoodIds, repeatLogs } from "@/domain/diary";
 import type {
   Food,
@@ -59,9 +65,6 @@ type Sheet =
   | { kind: "recipe"; food?: Food }
   | { kind: "savedMeal"; meal?: SavedMeal };
 
-const isDate = (value?: string): value is string =>
-  !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
-
 function readRoute(): Route | null {
   const [name, detail] = window.location.hash.slice(1).split("/");
   if (name === "main-content") return null;
@@ -70,9 +73,14 @@ function readRoute(): Route | null {
   if (name === "foods") return { tab: "foods", segment };
   if (name === "menu" || name === "week") return { tab: "menu", segment };
   if (name === "settings") return { tab: "settings", segment };
-  if ((name === "history" || name === "diary") && isDate(detail))
-    return { tab: "history", segment, date: detail };
-  if (name === "history") return { tab: "history", segment };
+  if (name === "history" || name === "diary") {
+    // A typed or old link may hold an impossible or future date: show the
+    // nearest real day instead, without adding a history entry.
+    const date = routeDate(detail, localDate());
+    if (date && date !== detail)
+      window.history.replaceState(null, "", `#history/${date}`);
+    return { tab: "history", segment, date };
+  }
   return { tab: "today", segment };
 }
 

@@ -3,6 +3,29 @@ import { addDays, weekOf } from "../../functions/menu-calendar.js";
 
 export { addDays, weekOf };
 
+/** True for a real "YYYY-MM-DD" calendar date, such as not 2026-02-31. */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+}
+
+/**
+ * The day a "#history/<date>" link asks for: undefined when no date is given,
+ * today for an invalid date, and never later than today.
+ */
+export function routeDate(
+  value: string | undefined,
+  today: string,
+): string | undefined {
+  if (!value) return undefined;
+  if (!isCalendarDate(value)) return today;
+  return value > today ? today : value;
+}
+
 export function localDate(date = new Date()): string {
   return [
     date.getFullYear(),
