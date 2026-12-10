@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { addDays, todayInZone, weekOf } from "./menu-calendar.js";
+import { confirmMinutes, confirmToken } from "./menu-confirm.js";
 import {
   createRecipe,
   createSavedMeal,
@@ -187,59 +188,66 @@ export function menuTools({ uid, permissions }, writesEnabled) {
     templateResult,
     (input) => searchTemplates(uid, input),
   );
-  if (writesEnabled)
-    register(
-      "update_week_menu",
-      "menu:write",
-      'Show the dated changes and save only after the user confirms. Each meal holds up to 4 items: add appends one; set replaces the whole meal, or one item when given its index; remove deletes the item at index; clear empties the meal; swap exchanges two meals. Indexes refer to the items as last read. Items are a dish {kind:"dish", name}, a food {kind:"food", foodId, amount, unit} or a saved meal {kind:"savedMeal", mealId}. On aborted, the week changed (perhaps by an earlier timed-out call): read it again and review the changes before retrying.',
-      updateSchema,
-      weekResult,
-      (input) => updateMenu(uid, input),
-    );
-  if (writesEnabled) {
-    // Creating only adds a document, but a repeat would add another.
-    const adding = { destructiveHint: false, idempotentHint: false };
-    register(
-      "create_recipe",
-      "menu:write",
-      "Show the recipe (names, each ingredient with its amount, cooked weight, servings) and save only after the user confirms. Ingredients are the user’s ingredient foods from find_menu_templates, each {foodId, amount, unit} in a unit that has a weight (g, kg, ml, l, or a household unit the food lists). Give cookedGrams (the finished batch’s weight) and servings when known; with servings the recipe can be planned per serving. Nutrition is worked out from the ingredients. Returns the new foodId, which update_week_menu and create_saved_meal accept. A name already in use is refused: use that recipe instead.",
-      recipeSchema,
-      z.object({
-        foodId: z.string(),
-        name: z.string(),
-        nameEn: z.string(),
-        per: z.object({ amount: z.number(), unit: z.string() }),
-        nutrients: z.record(z.string(), z.number().nullable()),
-        units: z.array(z.string()),
-        ingredients: z.array(
-          z.object({ foodId: z.string(), name: z.string(), grams: z.number() }),
-        ),
-      }),
-      (input) => createRecipe(uid, input),
-      adding,
-    );
-    register(
-      "create_saved_meal",
-      "menu:write",
-      'Show the saved meal (names and each food with its amount) and save only after the user confirms. A saved meal is a list of up to 30 of the user’s foods or recipes, each {foodId, amount, unit} in one of the units find_menu_templates lists for it; it cannot hold free-text dishes or other saved meals. Returns the new mealId, which update_week_menu accepts as {kind:"savedMeal", mealId}. A name already in use is refused: use that saved meal instead.',
-      savedMealSchema,
-      z.object({
-        mealId: z.string(),
-        name: z.string(),
-        nameEn: z.string(),
-        items: z.array(
-          z.object({
-            foodId: z.string(),
-            amount: z.number(),
-            unit: z.string(),
-            name: z.string(),
-          }),
-        ),
-      }),
-      (input) => createSavedMeal(uid, input),
-      adding,
-    );
-  }
+  if (!writesEnabled) return server;
+  const twoStep = `Saving takes two calls. First call without confirmToken: nothing is saved; the result (status "preview") shows what would be saved and gives a confirmToken. Show that preview to the user and ask them to confirm. Only after they say yes, call again with the same arguments plus that confirmToken (status "saved"). A token works once, for ${confirmMinutes} minutes, and only for the same arguments; if the user changes anything, preview again.`;
+  const withToken = (schema) => schema.extend({ confirmToken });
+  const stepResult = (shape) =>
+    z.object({
+      status: z.enum(["preview", "saved"]),
+      confirmToken: z.string().optional(),
+      expiresAt: z.string().optional(),
+      ...shape,
+    });
+  register(
+    "update_week_menu",
+    "menu:write",
+    `${twoStep} Each meal holds up to 4 items: add appends one; set replaces the whole meal, or one item when given its index; remove deletes the item at index; clear empties the meal; swap exchanges two meals. Indexes refer to the items as last read. Items are a dish {kind:"dish", name}, a food {kind:"food", foodId, amount, unit} or a saved meal {kind:"savedMeal", mealId}. A preview's days show the week as it would be. On aborted, the week changed (perhaps by an earlier timed-out call): read it again and review the changes before retrying.`,
+    withToken(updateSchema),
+    stepResult(weekResult.shape),
+    ({ confirmToken: token, ...input }) => updateMenu(uid, input, token),
+  );
+  // Creating only adds a document, but a repeat would add another.
+  const adding = { destructiveHint: false, idempotentHint: false };
+  register(
+    "create_recipe",
+    "menu:write",
+    `${twoStep} Ingredients are the user’s ingredient foods from find_menu_templates, each {foodId, amount, unit} in a unit that has a weight (g, kg, ml, l, or a household unit the food lists). Give cookedGrams (the finished batch’s weight) and servings when known; with servings the recipe can be planned per serving. Nutrition is worked out from the ingredients and shown in the preview. Once saved, the result gives the new foodId, which update_week_menu and create_saved_meal accept. A name already in use is refused: use that recipe instead.`,
+    withToken(recipeSchema),
+    stepResult({
+      foodId: z.string().optional(),
+      name: z.string(),
+      nameEn: z.string(),
+      per: z.object({ amount: z.number(), unit: z.string() }),
+      nutrients: z.record(z.string(), z.number().nullable()),
+      units: z.array(z.string()),
+      ingredients: z.array(
+        z.object({ foodId: z.string(), name: z.string(), grams: z.number() }),
+      ),
+    }),
+    ({ confirmToken: token, ...input }) => createRecipe(uid, input, token),
+    adding,
+  );
+  register(
+    "create_saved_meal",
+    "menu:write",
+    `${twoStep} A saved meal is a list of up to 30 of the user’s foods or recipes, each {foodId, amount, unit} in one of the units find_menu_templates lists for it; it cannot hold free-text dishes or other saved meals. Once saved, the result gives the new mealId, which update_week_menu accepts as {kind:"savedMeal", mealId}. A name already in use is refused: use that saved meal instead.`,
+    withToken(savedMealSchema),
+    stepResult({
+      mealId: z.string().optional(),
+      name: z.string(),
+      nameEn: z.string(),
+      items: z.array(
+        z.object({
+          foodId: z.string(),
+          amount: z.number(),
+          unit: z.string(),
+          name: z.string(),
+        }),
+      ),
+    }),
+    ({ confirmToken: token, ...input }) => createSavedMeal(uid, input, token),
+    adding,
+  );
   return server;
 }
 

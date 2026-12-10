@@ -4,12 +4,8 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
-import {
-  accountRef,
-  assertAccountActive,
-  foodUnits,
-  units,
-} from "./weekly-menu.js";
+import { previewOrSave } from "./menu-confirm.js";
+import { foodUnits, units } from "./weekly-menu.js";
 
 const nutrientKeys = ["kcal", "protein", "carbs", "fat", "fiber"];
 const maxParts = 30;
@@ -141,106 +137,123 @@ async function assertNewName(transaction, collection, what, wanted) {
     );
 }
 
-/** Saves a recipe from ingredient foods; returns the new food. */
-export async function createRecipe(uid, input) {
+/** Previews or saves a recipe made from ingredient foods. */
+export async function createRecipe(uid, input, token) {
   const recipe = parse(recipeSchema, input, "recipe");
-  const owner = accountRef(uid);
-  const foods = owner.collection("foods");
-  const ref = foods.doc();
-  return owner.firestore.runTransaction(async (transaction) => {
-    await assertAccountActive(uid, transaction);
-    await assertNewName(transaction, foods, "recipe or food", recipe.name);
-    const found = await foodsFor(transaction, owner, recipe.ingredients);
-    const rows = recipe.ingredients.map(({ foodId, amount, unit }) => {
-      const food = found.get(foodId);
-      if (food.type !== "ingredient")
-        throw new HttpsError(
-          "invalid-argument",
-          `${food.name} is a recipe. Recipes are made from ingredients only.`,
-        );
-      const size = unitSize(food, unit);
-      const weighed = foodUnits(food).filter((u) => unitSize(food, u));
-      if (size === null)
-        throw new HttpsError(
-          "invalid-argument",
-          weighed.length
-            ? `Give ${food.name} in one of: ${weighed.join(", ")}.`
-            : `${food.name} has no weight, so it cannot go in a recipe. Ask the user to add one in the app.`,
-        );
-      const grams = round(amount * size);
-      return { food, foodId, grams, nutrients: nutrientsIn(food, grams) };
-    });
-    const made = {};
-    if (recipe.cookedGrams) made.grams = recipe.cookedGrams;
-    if (recipe.servings) made.servings = recipe.servings;
-    const values = recipeValues(rows, made);
-    const doc = {
-      name: recipe.name,
-      nameEn: recipe.nameEn,
-      type: "recipe",
-      ...values,
-      source: { kind: "manual" },
-      ingredients: rows.map(({ foodId, grams }) => ({ foodId, grams })),
-      yield: made,
-      archived: false,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-    transaction.create(ref, doc);
-    return {
-      foodId: ref.id,
-      name: doc.name,
-      nameEn: doc.nameEn,
-      per: doc.per,
-      nutrients: doc.nutrients,
-      units: foodUnits(doc),
-      ingredients: rows.map(({ food, foodId, grams }) => ({
-        foodId,
-        name: food.name,
-        grams,
-      })),
-    };
-  });
+  return previewOrSave(
+    uid,
+    "create_recipe",
+    recipe,
+    token,
+    async (owner, transaction) => {
+      const foods = owner.collection("foods");
+      await assertNewName(transaction, foods, "recipe or food", recipe.name);
+      const found = await foodsFor(transaction, owner, recipe.ingredients);
+      const rows = recipe.ingredients.map(({ foodId, amount, unit }) => {
+        const food = found.get(foodId);
+        if (food.type !== "ingredient")
+          throw new HttpsError(
+            "invalid-argument",
+            `${food.name} is a recipe. Recipes are made from ingredients only.`,
+          );
+        const size = unitSize(food, unit);
+        const weighed = foodUnits(food).filter((u) => unitSize(food, u));
+        if (size === null)
+          throw new HttpsError(
+            "invalid-argument",
+            weighed.length
+              ? `Give ${food.name} in one of: ${weighed.join(", ")}.`
+              : `${food.name} has no weight, so it cannot go in a recipe. Ask the user to add one in the app.`,
+          );
+        const grams = round(amount * size);
+        return { food, foodId, grams, nutrients: nutrientsIn(food, grams) };
+      });
+      const made = {};
+      if (recipe.cookedGrams) made.grams = recipe.cookedGrams;
+      if (recipe.servings) made.servings = recipe.servings;
+      const doc = {
+        name: recipe.name,
+        nameEn: recipe.nameEn,
+        type: "recipe",
+        ...recipeValues(rows, made),
+        source: { kind: "manual" },
+        ingredients: rows.map(({ foodId, grams }) => ({ foodId, grams })),
+        yield: made,
+        archived: false,
+      };
+      return {
+        summary: {
+          name: doc.name,
+          nameEn: doc.nameEn,
+          per: doc.per,
+          nutrients: doc.nutrients,
+          units: foodUnits(doc),
+          ingredients: rows.map(({ food, foodId, grams }) => ({
+            foodId,
+            name: food.name,
+            grams,
+          })),
+        },
+        save() {
+          const ref = foods.doc();
+          transaction.create(ref, {
+            ...doc,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return { foodId: ref.id };
+        },
+      };
+    },
+  );
 }
 
-/** Saves a meal of food portions; returns the new saved meal. */
-export async function createSavedMeal(uid, input) {
+/** Previews or saves a meal of food portions. */
+export async function createSavedMeal(uid, input, token) {
   const meal = parse(savedMealSchema, input, "saved meal");
-  const owner = accountRef(uid);
-  const savedMeals = owner.collection("savedMeals");
-  const ref = savedMeals.doc();
-  return owner.firestore.runTransaction(async (transaction) => {
-    await assertAccountActive(uid, transaction);
-    await assertNewName(transaction, savedMeals, "saved meal", meal.name);
-    const found = await foodsFor(transaction, owner, meal.items);
-    for (const { foodId, amount, unit } of meal.items) {
-      const food = found.get(foodId);
-      if (!foodUnits(food).includes(unit))
-        throw new HttpsError(
-          "invalid-argument",
-          `Give ${food.name} in one of: ${foodUnits(food).join(", ")}.`,
-        );
-      if (amount > amountLimit(unit))
-        throw new HttpsError(
-          "invalid-argument",
-          `At most ${amountLimit(unit)} ${unit} of one food.`,
-        );
-    }
-    transaction.create(ref, {
-      name: meal.name,
-      nameEn: meal.nameEn,
-      items: meal.items,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return {
-      mealId: ref.id,
-      name: meal.name,
-      nameEn: meal.nameEn,
-      items: meal.items.map((item) => ({
-        ...item,
-        name: found.get(item.foodId).name,
-      })),
-    };
-  });
+  return previewOrSave(
+    uid,
+    "create_saved_meal",
+    meal,
+    token,
+    async (owner, transaction) => {
+      const savedMeals = owner.collection("savedMeals");
+      await assertNewName(transaction, savedMeals, "saved meal", meal.name);
+      const found = await foodsFor(transaction, owner, meal.items);
+      for (const { foodId, amount, unit } of meal.items) {
+        const food = found.get(foodId);
+        if (!foodUnits(food).includes(unit))
+          throw new HttpsError(
+            "invalid-argument",
+            `Give ${food.name} in one of: ${foodUnits(food).join(", ")}.`,
+          );
+        if (amount > amountLimit(unit))
+          throw new HttpsError(
+            "invalid-argument",
+            `At most ${amountLimit(unit)} ${unit} of one food.`,
+          );
+      }
+      return {
+        summary: {
+          name: meal.name,
+          nameEn: meal.nameEn,
+          items: meal.items.map((item) => ({
+            ...item,
+            name: found.get(item.foodId).name,
+          })),
+        },
+        save() {
+          const ref = savedMeals.doc();
+          transaction.create(ref, {
+            name: meal.name,
+            nameEn: meal.nameEn,
+            items: meal.items,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return { mealId: ref.id };
+        },
+      };
+    },
+  );
 }
