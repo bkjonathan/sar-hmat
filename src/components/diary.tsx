@@ -306,7 +306,12 @@ export function GoalSetup({
     >
       <h2 id="goal-setup-heading">{t("goalSetupTitle")}</h2>
       <p className="muted">{t("goalSetupDetail")}</p>
-      <GoalForm bare goals={{ protein: null, kcal: null }} onSave={onSave} />
+      <GoalForm
+        bare
+        requireProtein
+        goals={{ protein: null, kcal: null }}
+        onSave={onSave}
+      />
       <button type="button" className="link-button" onClick={onSkip}>
         {t("notNow")}
       </button>

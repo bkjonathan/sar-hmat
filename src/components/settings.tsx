@@ -96,11 +96,14 @@ export function StarterPack({
 export function GoalForm({
   goals,
   bare = false,
+  requireProtein = false,
   onSave,
 }: {
   goals: Profile["goals"];
   /** Without its own card, inside another one. */
   bare?: boolean;
+  /** Save stays off until a protein goal is entered. */
+  requireProtein?: boolean;
   onSave: (goals: Profile["goals"]) => void;
 }) {
   const { t } = useLanguage();
@@ -166,7 +169,11 @@ export function GoalForm({
         </p>
       )}
       {saved && <output className="muted">{t("goalsSaved")}</output>}
-      <button className="primary block" type="submit">
+      <button
+        className="primary block"
+        type="submit"
+        disabled={requireProtein && !protein.trim()}
+      >
         {t("saveGoals")}
       </button>
     </form>

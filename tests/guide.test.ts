@@ -62,3 +62,22 @@ test("button names quoted in the guide match the app's wording", () => {
   ])
     assert.ok(english.has(name), name);
 });
+
+test("tab titles match the guide and legal pages", async () => {
+  const { pageTitles } = await import("../src/i18n/messages.ts");
+  const { legalDocuments } = await import("../src/legal/documents.ts");
+  for (const language of ["my", "en"] as const) {
+    assert.equal(
+      pageTitles["/guide"][language],
+      guideDocuments[language].title,
+    );
+    assert.equal(
+      pageTitles["/privacy"][language],
+      legalDocuments.privacy[language].title,
+    );
+    assert.equal(
+      pageTitles["/terms"][language],
+      legalDocuments.terms[language].title,
+    );
+  }
+});

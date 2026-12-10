@@ -1411,6 +1411,16 @@ summary {
   height: 2.5rem;
   background: var(--tint);
 }
+/* Touch screens get 44 px targets for the meal + and the History toggles. */
+@media (pointer: coarse) {
+  .meal header .icon-button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .history-controls .segmented > :is(button, a) {
+    min-height: 2.75rem;
+  }
+}
 .meal-icon {
   width: 2.35rem;
   height: 2.35rem;

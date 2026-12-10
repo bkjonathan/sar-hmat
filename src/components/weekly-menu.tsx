@@ -570,6 +570,7 @@ function SlotEditor({
     >
       <form
         className="panel-body stack"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           save();
@@ -745,6 +746,13 @@ function SlotEditor({
             )}
           </>
         )}
+        {tried &&
+          ((swapping && !target) ||
+            (!swapping && kind === "dish" && !name.trim())) && (
+            <p role="alert" className="error">
+              {t("fieldRequired")}
+            </p>
+          )}
         <button type="submit" className="primary block">
           {t("save")}
         </button>

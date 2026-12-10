@@ -123,6 +123,7 @@ export function AccountTools({
         {confirming ? (
           <form
             className="row stack delete-confirm"
+            noValidate
             onSubmit={(event) => {
               event.preventDefault();
               if (busy || disabled) return;

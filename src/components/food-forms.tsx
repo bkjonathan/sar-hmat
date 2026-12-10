@@ -17,7 +17,9 @@ import type {
   Source,
 } from "@/domain/model";
 import {
+  displayNumber,
   householdUnits,
+  macroMismatch,
   nutrientKeys,
   nutrientsFor,
   parseAmount,
@@ -77,6 +79,8 @@ function FormFrame({
   return (
     <form
       className="panel-form"
+      // The app shows its own bilingual errors instead of the browser's.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         onSave();
@@ -264,6 +268,8 @@ export function IngredientForm({
   const [suggested, setSuggested] = useState(false);
   const [error, setError] = useState<Message>();
   useUnsaved({ name, nameEn, amount, unit, values, portions, source });
+  const typedNutrients = parseNutrients(values);
+  const estimate = typedNutrients && macroMismatch(typedNutrients);
   const metric = unit === "ml" ? "ml" : "g";
   const free = householdUnits.filter(
     (key) => !portions.some(([used]) => used === key),
@@ -450,6 +456,14 @@ export function IngredientForm({
           </label>
         ))}
       </div>
+      {typedNutrients && estimate !== null && estimate !== undefined && (
+        <p className="callout muted">
+          {t("macroMismatch", {
+            estimate: displayNumber(estimate),
+            kcal: displayNumber(typedNutrients.kcal),
+          })}
+        </p>
+      )}
       <section className="subsection stack">
         <h3>{t("householdMeasurements")}</h3>
         {portions.map(([key, grams], index) => (

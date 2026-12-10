@@ -58,6 +58,20 @@ export function amountLimit(unit: Unit): number {
   return metricLimits[unit] ?? 1000;
 }
 
+/**
+ * The kcal that protein, carbs and fat suggest (4, 4 and 9 kcal per gram)
+ * when the declared kcal is off by more than 20% and more than 50 kcal;
+ * otherwise null, also when any value is unknown.
+ */
+export function macroMismatch(n: model.Nutrients): number | null {
+  const { kcal, protein, carbs, fat } = n;
+  if (kcal === null || protein === null || carbs === null || fat === null)
+    return null;
+  const estimate = 4 * protein + 4 * carbs + 9 * fat;
+  const gap = Math.abs(kcal - estimate);
+  return gap > 50 && gap > 0.2 * Math.max(kcal, estimate) ? estimate : null;
+}
+
 /** An entry above this many kcal asks before it is saved. */
 export const largeEntryKcal = 5000;
 

@@ -4,6 +4,7 @@ import {
   amountLimit,
   displayNumber,
   goalLimits,
+  macroMismatch,
   parseAmount,
   sumNutrients,
 } from "../src/domain/nutrition.ts";
@@ -45,4 +46,16 @@ test("one entry holds at most 100 kg or 1,000 of a household unit", () => {
   for (const unit of ["serving", "piece", "slice", "cup"] as const)
     assert.equal(amountLimit(unit), 1000);
   assert.deepEqual(goalLimits, { protein: 500, kcal: 10_000 });
+});
+
+test("declared kcal that disagree with the macros are flagged", () => {
+  const food = { kcal: 200, protein: 50, carbs: 20, fat: 5, fiber: null };
+  assert.equal(macroMismatch(food), 325);
+  // Within 20% or 50 kcal is fine, and so is anything unknown.
+  assert.equal(macroMismatch({ ...food, kcal: 300 }), null);
+  assert.equal(
+    macroMismatch({ ...food, kcal: 30, protein: 1, carbs: 2, fat: 0 }),
+    null,
+  );
+  assert.equal(macroMismatch({ ...food, fat: null }), null);
 });

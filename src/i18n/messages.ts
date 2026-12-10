@@ -16,6 +16,16 @@ export const appMetadata = {
   },
 } satisfies Record<Language, Record<string, string>>;
 
+/** Tab titles of the pages beside the app; tests keep them in step with the pages. */
+export const pageTitles: Record<string, Record<Language, string>> = {
+  "/guide": {
+    my: "စားမှတ် အသုံးပြုနည်း လမ်းညွှန်",
+    en: "SarHmat user guide",
+  },
+  "/privacy": { my: "ကိုယ်ရေးအချက်အလက် မူဝါဒ", en: "Privacy Policy" },
+  "/terms": { my: "အသုံးပြုမှု စည်းမျဉ်းများ", en: "Terms of Use" },
+};
+
 export const messages = {
   proteinGoal: { my: "ပရိုတင်း ပန်းတိုင်", en: "Protein goal" },
   noProteinGoal: {
@@ -146,7 +156,7 @@ export const messages = {
   plannedDay: { my: "တစ်နေ့တာ စားစဉ်စုစုပေါင်း", en: "Planned day total" },
   hideBreakfast: { my: "မနက်စာ အကွက်ကို ဖျောက်ထားမယ်", en: "Hide breakfast slots" },
   nameMy: { my: "အမည် (မြန်မာ)", en: "Name (Burmese)" },
-  perServing: { my: "တစ်နပ်စာ", en: "Per serving" },
+  perServing: { my: "တစ်ပွဲစာ", en: "Per serving" },
   perQuantity: { my: "{amount} {unit} လျှင်", en: "Per {amount} {unit}" },
   meals: { my: "အစားအစာအတွဲများ", en: "Meals" },
   recipes: { my: "ချက်နည်းများ", en: "Recipes" },
@@ -503,6 +513,20 @@ export const messages = {
     en: "The browser couldn’t start installation. Use the steps above to install it manually.",
   },
   account: { my: "အကောင့်", en: "Account" },
+  fieldRequired: { my: "ဒီအကွက်ကို ဖြည့်ပါ။", en: "Fill in this field." },
+  emailInvalid: {
+    my: "အီးမေးလ်လိပ်စာ မှန်မှန် ထည့်ပါ။ ဥပမာ name@example.com",
+    en: "Enter an email address, such as name@example.com.",
+  },
+  passwordRequired: { my: "စကားဝှက် ထည့်ပါ။", en: "Enter your password." },
+  passwordTooShort: {
+    my: "စကားဝှက်ကို အနည်းဆုံး စာလုံး ၆ လုံး ထည့်ပါ။",
+    en: "Use at least 6 characters for your password.",
+  },
+  macroMismatch: {
+    my: "ပရိုတင်း၊ ကာဗိုဟိုက်ဒရိတ်နဲ့ အဆီကို ပေါင်းရင် {estimate} kcal ခန့် ဖြစ်ပြီး ထည့်ထားတဲ့ ကယ်လိုရီက {kcal} kcal ပါ။ ကိန်းဂဏန်းတွေ ပြန်စစ်ကြည့်ပါ။",
+    en: "Protein, carbs and fat add up to about {estimate} kcal, but calories say {kcal} kcal. Check the numbers.",
+  },
   signOutConfirm: {
     my: "ဒီစက်မှာ အကောင့်ထွက်မလား။ မှတ်တမ်းတွေက အကောင့်ထဲမှာ ဆက်ရှိပါမယ်။",
     en: "Sign out on this device? Your diary stays in your account.",

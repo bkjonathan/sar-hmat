@@ -313,6 +313,20 @@ function SignIn({
   }
 
   function submit() {
+    const address = email.trim();
+    const invalid: Message | undefined = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+      address,
+    )
+      ? "emailInvalid"
+      : !password
+        ? "passwordRequired"
+        : creating && password.length < 6
+          ? "passwordTooShort"
+          : undefined;
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     return authenticate(
       () =>
         (creating
@@ -346,6 +360,8 @@ function SignIn({
   return (
     <form
       className="account-form"
+      // The app shows its own bilingual errors instead of the browser's.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
