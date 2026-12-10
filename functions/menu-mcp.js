@@ -4,6 +4,12 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { addDays, todayInZone, weekOf } from "./menu-calendar.js";
 import {
+  createRecipe,
+  createSavedMeal,
+  recipeSchema,
+  savedMealSchema,
+} from "./menu-templates.js";
+import {
   accountRef,
   allItems,
   describeDays,
@@ -126,6 +132,7 @@ export function menuTools({ uid, permissions }, writesEnabled) {
     inputSchema,
     outputSchema,
     handler,
+    hints = {},
   ) {
     if (!permissions.includes(scope)) return;
     const writing = scope === "menu:write";
@@ -140,6 +147,7 @@ export function menuTools({ uid, permissions }, writesEnabled) {
           destructiveHint: writing,
           idempotentHint: true,
           openWorldHint: false,
+          ...hints,
         },
       },
       async (input) => {
@@ -188,6 +196,50 @@ export function menuTools({ uid, permissions }, writesEnabled) {
       weekResult,
       (input) => updateMenu(uid, input),
     );
+  if (writesEnabled) {
+    // Creating only adds a document, but a repeat would add another.
+    const adding = { destructiveHint: false, idempotentHint: false };
+    register(
+      "create_recipe",
+      "menu:write",
+      "Show the recipe (names, each ingredient with its amount, cooked weight, servings) and save only after the user confirms. Ingredients are the user’s ingredient foods from find_menu_templates, each {foodId, amount, unit} in a unit that has a weight (g, kg, ml, l, or a household unit the food lists). Give cookedGrams (the finished batch’s weight) and servings when known; with servings the recipe can be planned per serving. Nutrition is worked out from the ingredients. Returns the new foodId, which update_week_menu and create_saved_meal accept. A name already in use is refused: use that recipe instead.",
+      recipeSchema,
+      z.object({
+        foodId: z.string(),
+        name: z.string(),
+        nameEn: z.string(),
+        per: z.object({ amount: z.number(), unit: z.string() }),
+        nutrients: z.record(z.string(), z.number().nullable()),
+        units: z.array(z.string()),
+        ingredients: z.array(
+          z.object({ foodId: z.string(), name: z.string(), grams: z.number() }),
+        ),
+      }),
+      (input) => createRecipe(uid, input),
+      adding,
+    );
+    register(
+      "create_saved_meal",
+      "menu:write",
+      'Show the saved meal (names and each food with its amount) and save only after the user confirms. A saved meal is a list of up to 30 of the user’s foods or recipes, each {foodId, amount, unit} in one of the units find_menu_templates lists for it; it cannot hold free-text dishes or other saved meals. Returns the new mealId, which update_week_menu accepts as {kind:"savedMeal", mealId}. A name already in use is refused: use that saved meal instead.',
+      savedMealSchema,
+      z.object({
+        mealId: z.string(),
+        name: z.string(),
+        nameEn: z.string(),
+        items: z.array(
+          z.object({
+            foodId: z.string(),
+            amount: z.number(),
+            unit: z.string(),
+            name: z.string(),
+          }),
+        ),
+      }),
+      (input) => createSavedMeal(uid, input),
+      adding,
+    );
+  }
   return server;
 }
 

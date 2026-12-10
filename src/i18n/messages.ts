@@ -184,8 +184,8 @@ export const messages = {
     en: "Read foods, recipes and saved meals",
   },
   menuWritePermission: {
-    my: "စားစဉ်ကို ပြင်ဆင်သိမ်းဆည်းရန်",
-    en: "Change weekly menus",
+    my: "စားစဉ်ကို ပြင်ဆင်ရန်နဲ့ ချက်နည်း၊ သိမ်းထားတဲ့ အတွဲ အသစ်ထည့်ရန်",
+    en: "Change weekly menus and add recipes and saved meals",
   },
   menuAllow: { my: "ခွင့်ပြုမယ်", en: "Allow access" },
   menuReadOnly: { my: "ကြည့်ဖို့ပဲ ခွင့်ပြုမယ်", en: "Allow read access only" },

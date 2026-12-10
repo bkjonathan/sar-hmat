@@ -1,0 +1,246 @@
+// Recipes and saved meals made from chat. Documents match what the app's
+// RecipeForm and SavedMealForm save (see src/domain/model.ts), so the app
+// shows and edits them like any other.
+import { FieldValue } from "firebase-admin/firestore";
+import { HttpsError } from "firebase-functions/v2/https";
+import { z } from "zod";
+import {
+  accountRef,
+  assertAccountActive,
+  foodUnits,
+  units,
+} from "./weekly-menu.js";
+
+const nutrientKeys = ["kcal", "protein", "carbs", "fat", "fiber"];
+const maxParts = 30;
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
+const name = z.string().trim().min(1).max(160);
+const nameEn = z.string().trim().max(160).default("");
+const amount = z.number().positive().max(1000000);
+const portion = z.strictObject({ foodId: id, amount, unit: z.enum(units) });
+const parts = z.array(portion).min(1).max(maxParts);
+
+export const recipeSchema = z.strictObject({
+  name,
+  nameEn,
+  ingredients: parts,
+  cookedGrams: amount.optional(),
+  servings: amount.optional(),
+});
+export const savedMealSchema = z.strictObject({
+  name,
+  nameEn,
+  items: parts,
+});
+
+const metric = { g: 1, kg: 1000, ml: 1, l: 1000 };
+
+/** Grams (or ml) in one unit of the food, or null when it does not convert. */
+function unitSize(food, unit) {
+  if (unit in metric)
+    return (unit === "g" || unit === "kg") === (food.per?.unit !== "ml")
+      ? metric[unit]
+      : null;
+  const size = food.portions?.[unit];
+  return typeof size === "number" && size > 0 ? size : null;
+}
+
+const unknown = () => Object.fromEntries(nutrientKeys.map((k) => [k, null]));
+const round = (value) => Number(value.toFixed(3));
+
+/** The food's nutrients in this many grams (or ml). Matches nutrientsFor. */
+function nutrientsIn(food, grams) {
+  const base = unitSize(food, food.per.unit);
+  if (base === null || !(food.per.amount > 0)) return unknown();
+  const factor = grams / (food.per.amount * base);
+  return Object.fromEntries(
+    nutrientKeys.map((key) => {
+      const value = food.nutrients?.[key];
+      return [key, typeof value === "number" ? round(value * factor) : null];
+    }),
+  );
+}
+
+/**
+ * The basis, nutrients and portions of a recipe. Matches recipeValues in
+ * src/domain/nutrition.ts.
+ */
+export function recipeValues(rows, made) {
+  const nutrients = Object.fromEntries(
+    nutrientKeys.map((key) => {
+      let total = 0;
+      for (const row of rows) {
+        const value = row.nutrients[key];
+        if (value === null) return [key, null];
+        total += value;
+      }
+      return [key, round(total)];
+    }),
+  );
+  const { grams, servings } = made;
+  if (grams)
+    return {
+      per: { amount: grams, unit: "g" },
+      nutrients,
+      portions: servings ? { serving: grams / servings } : {},
+    };
+  if (servings)
+    return {
+      per: { amount: servings, unit: "serving" },
+      nutrients,
+      portions: {},
+    };
+  const raw = rows.reduce((sum, row) => sum + row.grams, 0);
+  return { per: { amount: raw, unit: "g" }, nutrients, portions: {} };
+}
+
+/** The most one diary entry holds; a saved meal is logged as entries. */
+function amountLimit(unit) {
+  return unit === "g" || unit === "ml"
+    ? 100000
+    : unit === "kg" || unit === "l"
+      ? 100
+      : 1000;
+}
+
+function parse(schema, input, what) {
+  const result = schema.safeParse(input);
+  if (!result.success)
+    throw new HttpsError("invalid-argument", `Invalid ${what}.`);
+  return result.data;
+}
+
+/** The active foods the portions name, keyed by ID. */
+async function foodsFor(transaction, owner, portions) {
+  const ids = [...new Set(portions.map((p) => p.foodId))];
+  const snaps = await transaction.getAll(
+    ...ids.map((foodId) => owner.collection("foods").doc(foodId)),
+  );
+  const found = new Map();
+  for (const snap of snaps) {
+    if (!snap.exists || snap.get("archived"))
+      throw new HttpsError(
+        "failed-precondition",
+        `Food ${snap.id} is missing or archived. Choose one from find_menu_templates.`,
+      );
+    found.set(snap.id, snap.data());
+  }
+  return found;
+}
+
+/** Refuses a second active template with the same name, e.g. a retried call. */
+async function assertNewName(transaction, collection, what, wanted) {
+  const same = await transaction.get(
+    collection.where("name", "==", wanted).limit(5),
+  );
+  const existing = same.docs.find((doc) => !doc.get("archived"));
+  if (existing)
+    throw new HttpsError(
+      "already-exists",
+      `A ${what} named “${wanted}” already exists (id ${existing.id}). Use it, or ask the user for another name.`,
+    );
+}
+
+/** Saves a recipe from ingredient foods; returns the new food. */
+export async function createRecipe(uid, input) {
+  const recipe = parse(recipeSchema, input, "recipe");
+  const owner = accountRef(uid);
+  const foods = owner.collection("foods");
+  const ref = foods.doc();
+  return owner.firestore.runTransaction(async (transaction) => {
+    await assertAccountActive(uid, transaction);
+    await assertNewName(transaction, foods, "recipe or food", recipe.name);
+    const found = await foodsFor(transaction, owner, recipe.ingredients);
+    const rows = recipe.ingredients.map(({ foodId, amount, unit }) => {
+      const food = found.get(foodId);
+      if (food.type !== "ingredient")
+        throw new HttpsError(
+          "invalid-argument",
+          `${food.name} is a recipe. Recipes are made from ingredients only.`,
+        );
+      const size = unitSize(food, unit);
+      const weighed = foodUnits(food).filter((u) => unitSize(food, u));
+      if (size === null)
+        throw new HttpsError(
+          "invalid-argument",
+          weighed.length
+            ? `Give ${food.name} in one of: ${weighed.join(", ")}.`
+            : `${food.name} has no weight, so it cannot go in a recipe. Ask the user to add one in the app.`,
+        );
+      const grams = round(amount * size);
+      return { food, foodId, grams, nutrients: nutrientsIn(food, grams) };
+    });
+    const made = {};
+    if (recipe.cookedGrams) made.grams = recipe.cookedGrams;
+    if (recipe.servings) made.servings = recipe.servings;
+    const values = recipeValues(rows, made);
+    const doc = {
+      name: recipe.name,
+      nameEn: recipe.nameEn,
+      type: "recipe",
+      ...values,
+      source: { kind: "manual" },
+      ingredients: rows.map(({ foodId, grams }) => ({ foodId, grams })),
+      yield: made,
+      archived: false,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    transaction.create(ref, doc);
+    return {
+      foodId: ref.id,
+      name: doc.name,
+      nameEn: doc.nameEn,
+      per: doc.per,
+      nutrients: doc.nutrients,
+      units: foodUnits(doc),
+      ingredients: rows.map(({ food, foodId, grams }) => ({
+        foodId,
+        name: food.name,
+        grams,
+      })),
+    };
+  });
+}
+
+/** Saves a meal of food portions; returns the new saved meal. */
+export async function createSavedMeal(uid, input) {
+  const meal = parse(savedMealSchema, input, "saved meal");
+  const owner = accountRef(uid);
+  const savedMeals = owner.collection("savedMeals");
+  const ref = savedMeals.doc();
+  return owner.firestore.runTransaction(async (transaction) => {
+    await assertAccountActive(uid, transaction);
+    await assertNewName(transaction, savedMeals, "saved meal", meal.name);
+    const found = await foodsFor(transaction, owner, meal.items);
+    for (const { foodId, amount, unit } of meal.items) {
+      const food = found.get(foodId);
+      if (!foodUnits(food).includes(unit))
+        throw new HttpsError(
+          "invalid-argument",
+          `Give ${food.name} in one of: ${foodUnits(food).join(", ")}.`,
+        );
+      if (amount > amountLimit(unit))
+        throw new HttpsError(
+          "invalid-argument",
+          `At most ${amountLimit(unit)} ${unit} of one food.`,
+        );
+    }
+    transaction.create(ref, {
+      name: meal.name,
+      nameEn: meal.nameEn,
+      items: meal.items,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return {
+      mealId: ref.id,
+      name: meal.name,
+      nameEn: meal.nameEn,
+      items: meal.items.map((item) => ({
+        ...item,
+        name: found.get(item.foodId).name,
+      })),
+    };
+  });
+}
