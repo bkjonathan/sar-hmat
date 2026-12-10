@@ -2471,6 +2471,13 @@ summary {
 .panel-body .select-trigger {
   background-color: var(--surface);
 }
+/* Safari won't scroll a fieldset, so a div scrolls and the fieldset only groups. */
+.form-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .panel-form {
   display: flex;
   flex-direction: column;

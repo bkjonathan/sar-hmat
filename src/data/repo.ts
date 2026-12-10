@@ -157,7 +157,9 @@ export function watchProfile(
     (snapshot) => {
       const { id: _id, ...profile } = read<Profile & { id: string }>(snapshot);
       onData(
-        snapshot.exists() ? profile : defaultProfile(),
+        snapshot.exists()
+          ? { ...defaultProfile(), ...profile }
+          : defaultProfile(),
         !snapshot.exists() && !snapshot.metadata.fromCache,
       );
     },
@@ -171,6 +173,22 @@ export function saveProfile(
   profile: Profile,
 ): Promise<void> {
   return setDoc(profileRef(db, uid), stored(profile));
+}
+
+/**
+ * Changes only these profile fields. Two quick changes, such as goals and then
+ * the language, never undo each other the way two whole-profile saves could.
+ */
+export function patchProfile(
+  db: Firestore,
+  uid: string,
+  changes: Partial<Omit<Profile, "createdAt" | "updatedAt">>,
+): Promise<void> {
+  return setDoc(
+    profileRef(db, uid),
+    { ...(plain(changes) as object), updatedAt: serverTimestamp() },
+    { merge: true },
+  );
 }
 
 /** The week starting on this Monday. An unsaved week has no days. */

@@ -282,7 +282,8 @@ export function Settings({
   user: User;
   profile: Profile;
   offline: boolean;
-  onProfile: (profile: Profile) => void;
+  /** Saves only the fields that changed. */
+  onProfile: (changes: Partial<Profile>) => void;
   onStarterPack: () => void;
   onSignOut: () => Promise<void>;
 }) {
@@ -316,7 +317,7 @@ export function Settings({
             <LanguageSwitch
               onChange={(language) => {
                 setLanguage(language);
-                onProfile({ ...profile, language });
+                onProfile({ language });
               }}
             />
           </div>
@@ -326,7 +327,7 @@ export function Settings({
       <Group title={t("dailyGoals")}>
         <GoalForm
           goals={profile.goals}
-          onSave={(goals) => onProfile({ ...profile, goals })}
+          onSave={(goals) => onProfile({ goals })}
         />
       </Group>
       <Group title={t("aiSettings")}>
@@ -343,7 +344,7 @@ export function Settings({
               type="checkbox"
               checked={profile.hideBreakfast}
               onChange={(event) =>
-                onProfile({ ...profile, hideBreakfast: event.target.checked })
+                onProfile({ hideBreakfast: event.target.checked })
               }
             />
           </label>
@@ -357,7 +358,7 @@ export function Settings({
               label={t("menuZone")}
               value={profile.timeZone}
               options={zones.map((zone) => ({ value: zone, label: zone }))}
-              onChange={(timeZone) => onProfile({ ...profile, timeZone })}
+              onChange={(timeZone) => onProfile({ timeZone })}
             />
           </div>
         </div>

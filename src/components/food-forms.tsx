@@ -82,15 +82,17 @@ function FormFrame({
         onSave();
       }}
     >
-      <fieldset className="panel-body stack" disabled={busy}>
-        {children}
-        {error && (
-          <p className="error" role="alert">
-            {t(error)}
-          </p>
-        )}
-        {remove}
-      </fieldset>
+      <div className="panel-body">
+        <fieldset className="stack form-fields" disabled={busy}>
+          {children}
+          {error && (
+            <p className="error" role="alert">
+              {t(error)}
+            </p>
+          )}
+          {remove}
+        </fieldset>
+      </div>
       <footer className="panel-footer actions">
         <button className="primary" type="submit" disabled={busy}>
           {t("save")}

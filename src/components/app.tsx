@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addStarterPack,
   defaultProfile,
+  patchProfile,
   remove,
   save,
   saveProfile,
@@ -373,8 +374,8 @@ export function App({
     });
   }
 
-  function updateProfile(next: Profile) {
-    write(saveProfile(db, uid, next));
+  function updateProfile(changes: Partial<Profile>) {
+    write(patchProfile(db, uid, changes));
   }
 
   function starterPack() {
@@ -555,7 +556,7 @@ export function App({
           profile.goals.kcal === null &&
           !goalSkipped && (
             <GoalSetup
-              onSave={(goals) => updateProfile({ ...profile, goals })}
+              onSave={(goals) => updateProfile({ goals })}
               onSkip={() => {
                 localStorage.setItem(goalSkipKey, "yes");
                 setGoalSkipped(true);
