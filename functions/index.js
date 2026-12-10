@@ -25,7 +25,7 @@ import {
   menuConnectionStatus,
 } from "./menu-oauth.js";
 import { recipeNutrition } from "./recipe-nutrition.js";
-import { usdaResults } from "./usda.js";
+import { searchUsda } from "./usda.js";
 
 setGlobalOptions({ region: "asia-southeast1" });
 
@@ -316,9 +316,12 @@ export const eraseDeletedAccount = onDocumentCreated(
 export const disconnectMenuClient = accountCallable((uid, input) =>
   disconnectMenu(uid, input?.clientId),
 );
+// Secrets bound to a function reach it as environment variables too, which is
+// how the connector's USDA tools read this one.
+const usdaKey = defineSecret("USDA_API_KEY");
 let connector;
 export const weeklyMenuMcp = onRequest(
-  { maxInstances: 3, timeoutSeconds: 30 },
+  { secrets: [usdaKey], maxInstances: 3, timeoutSeconds: 30 },
   (req, res) => {
     connector ??= connectorApp({
       origin: process.env.MENU_PUBLIC_ORIGIN,
@@ -330,7 +333,6 @@ export const weeklyMenuMcp = onRequest(
   },
 );
 
-const usdaKey = defineSecret("USDA_API_KEY");
 export const searchUsdaFoods = onCall(
   { secrets: [usdaKey], timeoutSeconds: 20, maxInstances: 3 },
   async (request) => {
@@ -340,25 +342,7 @@ export const searchUsdaFoods = onCall(
     if (!query.success)
       throw new HttpsError("invalid-argument", "Enter a food name.");
     try {
-      const response = await fetch(
-        "https://api.nal.usda.gov/fdc/v1/foods/search",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Api-Key": usdaKey.value(),
-          },
-          body: JSON.stringify({
-            query: query.data,
-            dataType: ["Foundation", "SR Legacy", "Survey (FNDDS)"],
-            pageSize: 20,
-          }),
-          signal: AbortSignal.timeout(12000),
-        },
-      );
-      if (!response.ok) throw new Error("Search unavailable");
-      const { foods } = await response.json();
-      return usdaResults(foods);
+      return await searchUsda(query.data, usdaKey.value());
     } catch {
       throw new HttpsError("unavailable", "USDA search is unavailable.");
     }

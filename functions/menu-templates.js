@@ -1,10 +1,11 @@
-// Recipes and saved meals made from chat. Documents match what the app's
-// RecipeForm and SavedMealForm save (see src/domain/model.ts), so the app
-// shows and edits them like any other.
+// Ingredients, recipes and saved meals made from chat. Documents match what
+// the app's FoodForm, RecipeForm and SavedMealForm save (see
+// src/domain/model.ts), so the app shows and edits them like any other.
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { previewOrSave } from "./menu-confirm.js";
+import { usdaFood } from "./usda.js";
 import { foodUnits, units } from "./weekly-menu.js";
 
 const nutrientKeys = ["kcal", "protein", "carbs", "fat", "fiber"];
@@ -27,6 +28,30 @@ export const savedMealSchema = z.strictObject({
   name,
   nameEn,
   items: parts,
+});
+
+const householdUnits = [
+  "serving",
+  "piece",
+  "slice",
+  "bottle",
+  "tsp",
+  "tbsp",
+  "cup",
+];
+// null means unknown, which differs from zero.
+const nutrientValue = z.number().min(0).max(1000000).nullable();
+export const ingredientSchema = z.strictObject({
+  name,
+  nameEn,
+  fdcId: z.int().positive().max(1e9).optional(),
+  estimate: z
+    .strictObject({
+      measuredIn: z.enum(["g", "ml"]).default("g"),
+      ...Object.fromEntries(nutrientKeys.map((key) => [key, nutrientValue])),
+    })
+    .optional(),
+  portions: z.partialRecord(z.enum(householdUnits), amount).default({}),
 });
 
 const metric = { g: 1, kg: 1000, ml: 1, l: 1000 };
@@ -252,6 +277,113 @@ export async function createSavedMeal(uid, input, token) {
             updatedAt: FieldValue.serverTimestamp(),
           });
           return { mealId: ref.id };
+        },
+      };
+    },
+  );
+}
+
+/** Nutrients per 100 g (or ml) that cannot be real, such as 150 g of protein. */
+function impossible(nutrients) {
+  const grams = ["protein", "carbs", "fat", "fiber"].reduce(
+    (sum, key) => sum + (nutrients[key] ?? 0),
+    0,
+  );
+  return grams > 100 || (nutrients.kcal ?? 0) > 950;
+}
+
+/**
+ * Previews or saves an ingredient. With fdcId the nutrients come from USDA
+ * FoodData Central, read here so the caller cannot alter them; otherwise
+ * they are the caller's estimate and the food is marked as AI-made.
+ */
+export async function createIngredient(
+  uid,
+  input,
+  token,
+  usdaKey = process.env.USDA_API_KEY,
+) {
+  const ingredient = parse(ingredientSchema, input, "ingredient");
+  if ((ingredient.fdcId === undefined) === (ingredient.estimate === undefined))
+    throw new HttpsError(
+      "invalid-argument",
+      "Give either fdcId from search_usda_foods or estimate, not both.",
+    );
+  let per = { amount: 100, unit: "g" };
+  let nutrients;
+  let source;
+  let nameEn = ingredient.nameEn;
+  if (ingredient.fdcId !== undefined) {
+    let food;
+    try {
+      if (!usdaKey) throw new Error("No USDA key");
+      food = await usdaFood(ingredient.fdcId, usdaKey);
+    } catch {
+      throw new HttpsError("unavailable", "USDA is unavailable. Try again.");
+    }
+    if (!food)
+      throw new HttpsError(
+        "not-found",
+        "USDA has no nutrition for that fdcId. Choose one from search_usda_foods.",
+      );
+    nutrients = Object.fromEntries(nutrientKeys.map((key) => [key, food[key]]));
+    source = {
+      kind: "usda",
+      detail:
+        `USDA FoodData Central · ${food.dataType ?? "FDC"} · ${food.fdcId}`.slice(
+          0,
+          240,
+        ),
+      url: `https://fdc.nal.usda.gov/food-details/${food.fdcId}/nutrients`,
+    };
+    nameEn ||= food.description.slice(0, 160);
+  } else {
+    const { measuredIn, ...estimate } = ingredient.estimate;
+    per = { amount: 100, unit: measuredIn };
+    nutrients = estimate;
+    if (impossible(nutrients))
+      throw new HttpsError(
+        "invalid-argument",
+        `These values cannot be per 100 ${measuredIn}. Check the estimate.`,
+      );
+    source = { kind: "ai" };
+  }
+  return previewOrSave(
+    uid,
+    "create_ingredient",
+    ingredient,
+    token,
+    async (owner, transaction) => {
+      const foods = owner.collection("foods");
+      await assertNewName(transaction, foods, "food", ingredient.name);
+      const doc = {
+        name: ingredient.name,
+        nameEn,
+        type: "ingredient",
+        per,
+        nutrients,
+        portions: ingredient.portions,
+        source,
+        archived: false,
+      };
+      return {
+        summary: {
+          name: doc.name,
+          nameEn: doc.nameEn,
+          per,
+          nutrients,
+          portions: doc.portions,
+          source,
+          units: foodUnits(doc),
+        },
+        save() {
+          const ref = foods.doc();
+          transaction.create(ref, {
+            ...doc,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return { foodId: ref.id };
         },
       };
     },

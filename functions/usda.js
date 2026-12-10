@@ -31,3 +31,45 @@ export function usdaResults(foods) {
         ];
   });
 }
+
+const usdaApi = "https://api.nal.usda.gov/fdc/v1";
+const dataTypes = ["Foundation", "SR Legacy", "Survey (FNDDS)"];
+
+/** Foods matching the query, per 100 g. Throws when USDA cannot answer. */
+export async function searchUsda(query, key, pageSize = 20) {
+  const response = await fetch(`${usdaApi}/foods/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": key },
+    body: JSON.stringify({ query, dataType: dataTypes, pageSize }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error("Search unavailable");
+  const { foods } = await response.json();
+  return usdaResults(foods ?? []);
+}
+
+/**
+ * One food by FDC ID, per 100 g, or null when USDA has no such food or no
+ * kcal or protein for it. The details endpoint nests each nutrient's ID.
+ */
+export async function usdaFood(fdcId, key) {
+  const response = await fetch(`${usdaApi}/food/${fdcId}`, {
+    headers: { "X-Api-Key": key },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Lookup unavailable");
+  const food = await response.json();
+  const [result] = usdaResults([
+    {
+      fdcId: food.fdcId,
+      description: food.description,
+      foodNutrients: (food.foodNutrients ?? []).map((row) => ({
+        nutrientId: row.nutrient?.id,
+        unitName: row.nutrient?.unitName,
+        value: row.amount,
+      })),
+    },
+  ]);
+  return result ? { ...result, dataType: food.dataType } : null;
+}

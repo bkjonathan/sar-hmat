@@ -5,11 +5,14 @@ import { z } from "zod";
 import { addDays, todayInZone, weekOf } from "./menu-calendar.js";
 import { confirmMinutes, confirmToken } from "./menu-confirm.js";
 import {
+  createIngredient,
   createRecipe,
   createSavedMeal,
+  ingredientSchema,
   recipeSchema,
   savedMealSchema,
 } from "./menu-templates.js";
+import { searchUsda } from "./usda.js";
 import {
   accountRef,
   allItems,
@@ -188,6 +191,35 @@ export function menuTools({ uid, permissions }, writesEnabled) {
     templateResult,
     (input) => searchTemplates(uid, input),
   );
+  register(
+    "search_usda_foods",
+    "templates:read",
+    "Search USDA FoodData Central for a food’s nutrition, in English (e.g. “garlic, raw”, “fish sauce”). Values are per 100 g; null means unknown. Use the fdcId of the best match with create_ingredient. Prefer plain, raw or simply cooked entries over branded or mixed dishes. Burmese foods are usually missing; then estimate instead.",
+    z.object({ query: z.string().trim().min(1).max(160) }),
+    z.object({
+      matches: z.array(
+        z.object({
+          fdcId: z.number(),
+          description: z.string(),
+          kcal: z.number().nullable(),
+          protein: z.number().nullable(),
+          carbs: z.number().nullable(),
+          fat: z.number().nullable(),
+          fiber: z.number().nullable(),
+        }),
+      ),
+    }),
+    async ({ query }) => {
+      try {
+        if (!process.env.USDA_API_KEY) throw new Error("No USDA key");
+        return {
+          matches: await searchUsda(query, process.env.USDA_API_KEY, 10),
+        };
+      } catch {
+        throw new HttpsError("unavailable", "USDA search is unavailable.");
+      }
+    },
+  );
   if (!writesEnabled) return server;
   const twoStep = `Saving takes two calls. First call without confirmToken: nothing is saved; the result (status "preview") shows what would be saved and gives a confirmToken. Show that preview to the user and ask them to confirm. Only after they say yes, call again with the same arguments plus that confirmToken (status "saved"). A token works once, for ${confirmMinutes} minutes, and only for the same arguments; if the user changes anything, preview again.`;
   const withToken = (schema) => schema.extend({ confirmToken });
@@ -225,6 +257,28 @@ export function menuTools({ uid, permissions }, writesEnabled) {
       ),
     }),
     ({ confirmToken: token, ...input }) => createRecipe(uid, input, token),
+    adding,
+  );
+  register(
+    "create_ingredient",
+    "menu:write",
+    `${twoStep} Adds a new ingredient to the user’s foods; check find_menu_templates first so you do not add one they already have. name is the Burmese name, nameEn the English one. Give fdcId from search_usda_foods whenever USDA has the food: its nutrients are then read from USDA, per 100 g. Only when USDA has no fitting entry, give estimate instead: your best values per 100 g (or 100 ml for a liquid, measuredIn "ml"), null for any you cannot estimate; say in the preview that they are estimates. portions gives the grams (or ml) in household units, e.g. {"cup": 240, "tbsp": 15}, so the food can be planned and used in recipes in those units. Once saved, the result gives the new foodId for create_recipe, create_saved_meal and update_week_menu.`,
+    withToken(ingredientSchema),
+    stepResult({
+      foodId: z.string().optional(),
+      name: z.string(),
+      nameEn: z.string(),
+      per: z.object({ amount: z.number(), unit: z.string() }),
+      nutrients: z.record(z.string(), z.number().nullable()),
+      portions: z.record(z.string(), z.number()),
+      source: z.object({
+        kind: z.string(),
+        detail: z.string().optional(),
+        url: z.string().optional(),
+      }),
+      units: z.array(z.string()),
+    }),
+    ({ confirmToken: token, ...input }) => createIngredient(uid, input, token),
     adding,
   );
   register(

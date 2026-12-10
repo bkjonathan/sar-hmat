@@ -8,7 +8,7 @@
     "node": "24"
   },
   "scripts": {
-    "test": "node --test ai-access.test.js weekly-menu.test.js menu-oauth.test.js account-data.test.js menu-templates.test.js"
+    "test": "node --test ai-access.test.js weekly-menu.test.js menu-oauth.test.js account-data.test.js menu-templates.test.js menu-ingredients.test.js"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
