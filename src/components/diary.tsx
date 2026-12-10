@@ -6,6 +6,7 @@ import {
   type Food,
   type Log,
   type Meal,
+  type MenuItem,
   meals,
   type Profile,
 } from "@/domain/model";
@@ -13,6 +14,7 @@ import { displayNumber, sumNutrients } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import { GoalForm } from "./settings";
 import { Icon, type IconName, Nutrition } from "./ui";
+import type { Planned } from "./weekly-menu";
 
 export const mealIcons: Record<Meal, IconName> = {
   breakfast: "sun",
@@ -163,6 +165,8 @@ export function Diary({
   earlier,
   foods,
   hideBreakfast,
+  planned,
+  onLogPlanned,
   onAdd,
   onEdit,
   onRepeat,
@@ -174,6 +178,9 @@ export function Diary({
   earlier: readonly Log[];
   foods: readonly Food[];
   hideBreakfast: boolean;
+  /** What the weekly menu plans for each meal, shown while a meal is empty. */
+  planned?: (meal: Meal) => Planned[];
+  onLogPlanned: (meal: Meal, item: MenuItem) => void;
   onAdd: (meal: Meal) => void;
   onEdit: (log: Log) => void;
   onRepeat: (meal: Meal, source: Log[]) => void;
@@ -195,6 +202,7 @@ export function Diary({
           .sort(byCreation);
         if (hideBreakfast && meal === "breakfast" && !items.length) return null;
         const repeat = items.length ? null : previousMeal(earlier, date, meal);
+        const plan = items.length ? [] : (planned?.(meal) ?? []);
         const total = sumNutrients(items.map((item) => item.nutrients));
         return (
           <section className="meal" key={meal} data-meal={meal}>
@@ -221,6 +229,20 @@ export function Diary({
                 <Icon name="plus" />
               </button>
             </header>
+            {plan.map((each, index) => (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: A meal may plan the same item twice; the order is fixed.
+                key={index}
+                type="button"
+                className="repeat-meal planned-meal"
+                onClick={() => onLogPlanned(meal, each.item)}
+              >
+                <Icon name="menu" />
+                {t("plannedLog", {
+                  name: each.detail ? `${each.name} ${each.detail}` : each.name,
+                })}
+              </button>
+            ))}
             {repeat && (
               <button
                 type="button"

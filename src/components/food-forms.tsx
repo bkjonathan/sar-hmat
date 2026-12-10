@@ -229,6 +229,7 @@ function FoodSelect({
 
 export function IngredientForm({
   food,
+  name: startName,
   ai,
   offline,
   onSave,
@@ -236,6 +237,8 @@ export function IngredientForm({
   remove,
 }: {
   food?: Food;
+  /** The name a new food starts with, such as a planned dish's. */
+  name?: string;
   ai: AiState;
   offline: boolean;
   onSave: (food: Food) => void;
@@ -243,7 +246,7 @@ export function IngredientForm({
   remove?: ReactNode;
 }) {
   const { t, labels } = useLanguage();
-  const [name, setName] = useState(food?.name ?? "");
+  const [name, setName] = useState(food?.name ?? startName ?? "");
   const [nameEn, setNameEn] = useState(food?.nameEn ?? "");
   const [amount, setAmount] = useState(String(food?.per.amount ?? 100));
   const [unit, setUnit] = useState<BaseUnit>(food?.per.unit ?? "g");

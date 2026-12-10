@@ -678,6 +678,10 @@ export const messages = {
     my: "အကောင့်ဖွင့်ခြင်းဖြင့် အသက် ၁၃ နှစ်နှင့်အထက် ဖြစ်ကြောင်း အတည်ပြုပြီး အောက်ပါတို့ကို သဘောတူပါသည် -",
     en: "By creating an account, you confirm you are 13 or older and agree to the",
   },
+  plannedLog: {
+    my: "စီစဉ်ထားတာ: {name} · မှတ်မယ်",
+    en: "Planned: {name} · Log it",
+  },
   menuItemsInMeal: { my: "ဒီအချိန်အတွက် စီစဉ်ထားတာ", en: "Planned for this meal" },
   menuAddOrReplace: { my: "ထည့်ပုံ", en: "Add or replace" },
   menuAddToMeal: { my: "ထပ်ထည့်မယ်", en: "Add to this meal" },

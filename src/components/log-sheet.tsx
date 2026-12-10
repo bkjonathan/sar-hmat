@@ -6,6 +6,7 @@ import {
   type Food,
   type Log,
   type Meal,
+  type MenuItem,
   meals,
   type Nutrients,
   type SavedMeal,
@@ -25,6 +26,7 @@ import { useLanguage } from "@/i18n/language";
 import { type AiState, IngredientForm } from "./food-forms";
 import { foodLook } from "./foods";
 import { Icon, type IconName, Nutrition, Panel, Select } from "./ui";
+import type { Planned } from "./weekly-menu";
 
 export type LogDraft = {
   date: string;
@@ -38,19 +40,22 @@ export type LogDraft = {
   savedMeal?: SavedMeal;
   /** Start the search with this text, such as a planned dish's name. */
   query?: string;
+  /** Start with a new food of this name, such as a planned dish's. */
+  newFood?: string;
 };
 
 type Step =
   | { kind: "pick" }
   | { kind: "food"; food?: Food }
   | { kind: "saved"; saved: SavedMeal }
-  | { kind: "newFood" };
+  | { kind: "newFood"; name?: string };
 
 export function LogSheet({
   draft,
   foods,
   savedMeals,
   recentIds,
+  planned = [],
   ai,
   offline,
   onSave,
@@ -63,6 +68,8 @@ export function LogSheet({
   foods: readonly Food[];
   savedMeals: readonly SavedMeal[];
   recentIds: readonly string[];
+  /** What the weekly menu plans for this meal. */
+  planned?: readonly Planned[];
   ai: AiState;
   offline: boolean;
   onSave: (logs: Log[], previous?: Log) => void;
@@ -80,7 +87,9 @@ export function LogSheet({
       ? { kind: "food", food: start }
       : draft.savedMeal
         ? { kind: "saved", saved: draft.savedMeal }
-        : { kind: "pick" },
+        : draft.newFood
+          ? { kind: "newFood", name: draft.newFood }
+          : { kind: "pick" },
   );
   const [meal, setMeal] = useState(draft.meal);
   const [query, setQuery] = useState(draft.query ?? "");
@@ -93,8 +102,8 @@ export function LogSheet({
   // The person changed the amount, unit or meal, so closing should ask.
   const [edited, setEdited] = useState(false);
 
-  function choose(food: Food) {
-    const portion = defaultPortion(food);
+  function choose(food: Food, planned?: { amount: number; unit: Unit }) {
+    const portion = planned ?? defaultPortion(food);
     setAmount(String(portion.amount));
     setUnit(portion.unit);
     setTried(false);
@@ -121,6 +130,7 @@ export function LogSheet({
     return (
       <Panel title={t("newFood")} onClose={onClose}>
         <IngredientForm
+          name={step.name}
           ai={ai}
           offline={offline}
           onCancel={() => setStep({ kind: "pick" })}
@@ -176,6 +186,19 @@ export function LogSheet({
           },
         ];
     const shown = groups.filter((group) => group.items.length);
+    const pickPlanned = (item: MenuItem) => {
+      if (item.kind === "dish") {
+        setStep({ kind: "newFood", name: item.name });
+        return;
+      }
+      if (item.kind === "food") {
+        const food = foods.find((each) => each.id === item.foodId);
+        if (food) choose(food, { amount: item.amount, unit: item.unit });
+        return;
+      }
+      const saved = savedMeals.find((each) => each.id === item.mealId);
+      if (saved) setStep({ kind: "saved", saved });
+    };
     return (
       <Panel title={t("logFood")} onClose={onClose}>
         <div className="panel-body stack log-pick">
@@ -191,6 +214,32 @@ export function LogSheet({
               />
             </span>
           </label>
+          {!text && planned.length > 0 && (
+            <section className="stack">
+              <h3 className="group-title">{t("menuItemsInMeal")}</h3>
+              <ul className="item-list list">
+                {planned.map((each, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: A meal may plan the same item twice; the order is fixed.
+                  <li key={index}>
+                    <button
+                      type="button"
+                      className="list-button"
+                      onClick={() => pickPlanned(each.item)}
+                    >
+                      <span className="row-icon" data-tone="purple">
+                        <Icon name="menu" />
+                      </span>
+                      <span className="row-label">
+                        {each.name}
+                        {each.detail && <small> · {each.detail}</small>}
+                      </span>
+                      <Icon name="chevron" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {shown.map((group) => (
             <section key={group.title} className="stack">
               <h3 className="group-title">{group.title}</h3>
@@ -234,7 +283,9 @@ export function LogSheet({
           <button
             className="secondary"
             type="button"
-            onClick={() => setStep({ kind: "newFood" })}
+            onClick={() =>
+              setStep({ kind: "newFood", name: query.trim() || undefined })
+            }
           >
             <Icon name="plus" />
             {t("addNewFood")}

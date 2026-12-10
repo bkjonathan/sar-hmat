@@ -23,7 +23,12 @@ import {
   routeDate,
   weekOf,
 } from "@/domain/dates";
-import { recentFoodIds, repeatLogs } from "@/domain/diary";
+import {
+  logFor,
+  recentFoodIds,
+  repeatLogs,
+  savedMealLogs,
+} from "@/domain/diary";
 import type {
   Food,
   Log,
@@ -53,7 +58,12 @@ import { usePwa } from "./pwa";
 import { Settings, StarterPack } from "./settings";
 import { type Notice, Toast } from "./toast";
 import { Brand, Icon, Panel } from "./ui";
-import { type MenuChange, WeeklyMenu } from "./weekly-menu";
+import {
+  type MenuChange,
+  type Planned,
+  usePlanned,
+  WeeklyMenu,
+} from "./weekly-menu";
 
 const tabs = ["today", "foods", "history", "menu", "settings"] as const;
 type Tab = (typeof tabs)[number];
@@ -148,7 +158,11 @@ export function App({
       ? (route.date ?? (today && addDays(today, -1)))
       : today;
   const [menuWeek, setMenuWeek] = useState<string>();
-  const weekStart = menuWeek ?? (today && weekOf(today));
+  // The menu shows the week chosen there; Today shows this week's plan.
+  const weekStart =
+    route.tab === "menu"
+      ? (menuWeek ?? (today && weekOf(today)))
+      : today && weekOf(today);
 
   const foodState = useLive<Food[]>(`foods/${uid}`, (ok, fail) =>
     watchList(db, uid, "foods", ok, fail),
@@ -174,6 +188,12 @@ export function App({
   const saved = profileState?.value?.profile;
   const windowLogs = windowState?.value ?? [];
   const dayLogs = windowLogs.filter((log) => log.date === date);
+  const resolvePlanned = usePlanned(foods, savedMeals);
+  /** What the menu plans for this meal, leaving out deleted foods. */
+  const plannedFor = (day: string, meal: Meal): Planned[] =>
+    (weekState?.value?.days[day]?.[meal] ?? [])
+      .map(resolvePlanned)
+      .filter((planned) => !planned.missing);
   // Until the profile is first saved, keep the language chosen at sign-in.
   const profile: Profile =
     saved && saved.createdAt !== undefined
@@ -383,6 +403,31 @@ export function App({
     });
   }
 
+  /** One tap on Today: logs a planned food or saved meal as planned. */
+  function logPlannedNow(meal: Meal, item: MenuItem) {
+    if (item.kind === "dish") {
+      // No nutrition yet: start a new food with the dish's name.
+      setSheet({ kind: "log", draft: { date, meal, newFood: item.name } });
+      return;
+    }
+    const food =
+      item.kind === "food" && foods.find((each) => each.id === item.foodId);
+    const saved =
+      item.kind === "savedMeal" &&
+      savedMeals.find((each) => each.id === item.mealId);
+    const entry =
+      food && item.kind === "food"
+        ? logFor(food, item.amount, item.unit, date, meal)
+        : null;
+    const logs = entry
+      ? [entry]
+      : saved
+        ? savedMealLogs(saved, foods, date, meal)
+        : [];
+    if (logs.length) saveLogs(logs);
+    else logPlanned(date, meal, item);
+  }
+
   function updateProfile(changes: Partial<Profile>) {
     write(patchProfile(db, uid, changes));
   }
@@ -582,6 +627,12 @@ export function App({
               earlier={windowLogs}
               foods={foods}
               hideBreakfast={profile.hideBreakfast}
+              planned={
+                route.tab === "today"
+                  ? (meal: Meal) => plannedFor(date, meal)
+                  : undefined
+              }
+              onLogPlanned={logPlannedNow}
               onAdd={(meal: Meal) =>
                 setSheet({ kind: "log", draft: { date, meal } })
               }
@@ -648,6 +699,7 @@ export function App({
           foods={foods}
           savedMeals={savedMeals}
           recentIds={recentFoodIds(windowLogs)}
+          planned={plannedFor(sheet.draft.date, sheet.draft.meal)}
           ai={ai}
           offline={!online}
           onSave={saveLogs}

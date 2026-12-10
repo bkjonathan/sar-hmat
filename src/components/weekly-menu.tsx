@@ -33,7 +33,7 @@ import { Icon, Nutrition, Panel, Segmented, Select } from "./ui";
 export type MenuChange = Change<MenuItem>;
 type Slot = { date: string; meal: Meal };
 /** A planned item with what the menu shows for it. */
-type Planned = {
+export type Planned = {
   item: MenuItem;
   name: string;
   /** The amount, for a planned food. */
@@ -52,7 +52,10 @@ const unknown: Nutrients = {
 };
 const singleDay = "(max-width: 720px)";
 
-function usePlanned(foods: readonly Food[], savedMeals: readonly SavedMeal[]) {
+export function usePlanned(
+  foods: readonly Food[],
+  savedMeals: readonly SavedMeal[],
+) {
   const { foodName, t, unitName } = useLanguage();
   const amountOf = (food: Food, amount: number, unit: Unit) =>
     nutrientsFor(food, amount, unit) ?? unknown;
