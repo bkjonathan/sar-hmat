@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -115,10 +116,12 @@ export function useUnsaved(state: unknown) {
   const current = JSON.stringify(state);
   const [first] = useState(current);
   const unsaved = current !== first;
-  useEffect(() => {
+  // Layout effects commit with the keystroke, so an Esc right after typing
+  // already sees the change.
+  useLayoutEffect(() => {
     report?.(unsaved);
   }, [report, unsaved]);
-  useEffect(() => () => report?.(false), [report]);
+  useLayoutEffect(() => () => report?.(false), [report]);
 }
 
 export function Panel({
@@ -174,6 +177,15 @@ export function Panel({
       onCancel={(event) => {
         event.preventDefault();
         requestClose();
+      }}
+      onKeyDown={(event) => {
+        // Chrome may skip a preventable "cancel" without recent user input,
+        // so with unsaved changes Esc is handled before it becomes one.
+        if (event.key !== "Escape" || event.defaultPrevented || !unsaved)
+          return;
+        event.preventDefault();
+        if (asking) setAsking(false);
+        else requestClose();
       }}
     >
       <header className="panel-header">
