@@ -23,7 +23,7 @@ export const legalDocuments: Record<
   privacy: {
     en: {
       title: "Privacy Policy",
-      updated: "Last updated 6 December 2026",
+      updated: "Last updated 10 December 2026",
       intro:
         "SarHmat is a food diary. This policy explains what we collect, why, who processes it, and the choices you have. “We” means the operator of SarHmat.",
       sections: [
@@ -68,7 +68,7 @@ export const legalDocuments: Record<
         {
           heading: "How long we keep it",
           body: [
-            "We keep your data until you delete it. When you delete an entry, food, saved meal or menu, it is removed straight away. Deleting your account erases your diary, menus, settings, saved Gemini key and chat connections. A deletion marker without your data is kept for 31 days to block late writes. Crash reports and service logs follow Google Cloud’s log retention, normally 30 days.",
+            "We keep your data until you delete it. When you delete an entry, saved meal or menu, it is removed straight away. When you remove a food from Foods, we keep it hidden instead, so the recipes and saved meals that use it keep their nutrition; you can restore it from Foods, and the JSON export marks it as archived. To erase a removed food, delete your account or email us. Deleting your account erases your diary, menus, settings, saved Gemini key and chat connections. A deletion marker without your data is kept for 31 days to block late writes. Crash reports and service logs follow Google Cloud’s log retention, normally 30 days.",
           ],
         },
         {
@@ -99,7 +99,7 @@ export const legalDocuments: Record<
     },
     my: {
       title: "ကိုယ်ရေးအချက်အလက် မူဝါဒ",
-      updated: "နောက်ဆုံးပြင်ဆင်သည့်ရက် ၂၀၂၆ ဒီဇင်ဘာ ၆",
+      updated: "နောက်ဆုံးပြင်ဆင်သည့်ရက် ၂၀၂၆ ဒီဇင်ဘာ ၁၀",
       intro:
         "စားမှတ် (SarHmat) သည် အစားအသောက် မှတ်တမ်းအက်ပ် ဖြစ်ပါသည်။ ကျွန်ုပ်တို့ ဘာတွေ စုဆောင်းသလဲ၊ ဘာကြောင့်လဲ၊ ဘယ်သူတွေ လုပ်ဆောင်သလဲ၊ သင် ဘာတွေ ရွေးချယ်နိုင်သလဲ ဆိုတာကို ဒီမူဝါဒမှာ ရှင်းပြထားပါတယ်။ အင်္ဂလိပ်ဘာသာ မူကို အတည်ယူပါသည်။",
       sections: [
@@ -144,7 +144,7 @@ export const legalDocuments: Record<
         {
           heading: "သိမ်းဆည်းထားသည့်ကာလ",
           body: [
-            "သင်မဖျက်မချင်း သိမ်းထားပါသည်။ မှတ်တမ်း၊ အစားအစာ၊ အတွဲ သို့မဟုတ် စားစဉ်ကို ဖျက်ပါက ချက်ချင်း ဖယ်ရှားပါသည်။ အကောင့်ဖျက်ပါက မှတ်တမ်း၊ စားစဉ်၊ ဆက်တင်၊ Gemini key နှင့် chat ချိတ်ဆက်မှုများ အားလုံး ပျက်ပါသည်။ နောက်ကျရောက်သော ပြင်ဆင်ချက်များကို တားရန် သင့်ဒေတာမပါသော မှတ်သားချက်ကို ရက် ၃၁ ရက် ထားပါသည်။ Log များသည် ပုံမှန်အားဖြင့် ရက် ၃၀ ကြာပါသည်။",
+            "သင်မဖျက်မချင်း သိမ်းထားပါသည်။ မှတ်တမ်း၊ အတွဲ သို့မဟုတ် စားစဉ်ကို ဖျက်ပါက ချက်ချင်း ဖယ်ရှားပါသည်။ အစားအစာစာရင်းက ဖယ်လိုက်သော အစားအစာကိုမူ ၎င်းကို သုံးထားသော ချက်နည်းနှင့် အတွဲများ၏ အာဟာရ မပျောက်စေရန် ဝှက်ပြီး ဆက်သိမ်းထားပါသည်။ အစားအစာစာရင်းမှ ပြန်ထည့်နိုင်ပြီး JSON ထုတ်ယူမှုတွင် archived ဟု မှတ်သားထားပါသည်။ အပြီးဖျက်လိုပါက အကောင့်ဖျက်ပါ သို့မဟုတ် အီးမေးလ် ပို့ပါ။ အကောင့်ဖျက်ပါက မှတ်တမ်း၊ စားစဉ်၊ ဆက်တင်၊ Gemini key နှင့် chat ချိတ်ဆက်မှုများ အားလုံး ပျက်ပါသည်။ နောက်ကျရောက်သော ပြင်ဆင်ချက်များကို တားရန် သင့်ဒေတာမပါသော မှတ်သားချက်ကို ရက် ၃၁ ရက် ထားပါသည်။ Log များသည် ပုံမှန်အားဖြင့် ရက် ၃၀ ကြာပါသည်။",
           ],
         },
         {

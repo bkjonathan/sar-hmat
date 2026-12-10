@@ -11,6 +11,9 @@ import {
   type SavedMeal,
 } from "@/domain/model";
 import {
+  amountLimit,
+  displayNumber,
+  largeEntryKcal,
   nutrientKeys,
   nutrientsFor,
   parseAmount,
@@ -85,12 +88,17 @@ export function LogSheet({
   const [amount, setAmount] = useState(first ? String(first.amount) : "");
   const [unit, setUnit] = useState<Unit>(first?.unit ?? "g");
   const [tried, setTried] = useState(false);
+  // Set once the person has seen the large-entry warning for this amount.
+  const [confirmed, setConfirmed] = useState(false);
+  // The person changed the amount, unit or meal, so closing should ask.
+  const [edited, setEdited] = useState(false);
 
   function choose(food: Food) {
     const portion = defaultPortion(food);
     setAmount(String(portion.amount));
     setUnit(portion.unit);
     setTried(false);
+    setEdited(false);
     setStep({ kind: "food", food });
   }
 
@@ -102,7 +110,10 @@ export function LogSheet({
         value,
         label: labels.meals[value],
       }))}
-      onChange={setMeal}
+      onChange={(next) => {
+        setMeal(next);
+        setEdited(true);
+      }}
     />
   );
 
@@ -236,7 +247,7 @@ export function LogSheet({
   if (step.kind === "saved") {
     const logs = savedMealLogs(step.saved, foods, draft.date, meal);
     return (
-      <Panel title={foodName(step.saved)} onClose={onClose}>
+      <Panel title={foodName(step.saved)} unsaved={edited} onClose={onClose}>
         <form
           className="panel-form"
           onSubmit={(event) => {
@@ -290,7 +301,10 @@ export function LogSheet({
 
   // One food: its amount, unit and a live preview.
   const food = step.food;
-  const parsed = parseAmount(amount);
+  const typed = parseAmount(amount);
+  const limit = amountLimit(unit);
+  const tooMuch = typed !== null && typed > limit;
+  const parsed = tooMuch ? null : typed;
   let entry: Log | null = null;
   if (parsed !== null && food)
     entry = logFor(food, parsed, unit, draft.date, meal, previous);
@@ -311,9 +325,13 @@ export function LogSheet({
       nutrients,
     };
   }
+  const kcal = entry?.nutrients.kcal ?? null;
+  const large = kcal !== null && kcal > largeEntryKcal;
+  const asking = large && confirmed;
   return (
     <Panel
       title={previous ? t("editFoodEntry") : t("logFood")}
+      unsaved={edited}
       onClose={onClose}
     >
       <form
@@ -321,7 +339,12 @@ export function LogSheet({
         onSubmit={(event) => {
           event.preventDefault();
           setTried(true);
-          if (entry) onSave([entry], previous);
+          if (!entry) return;
+          if (large && !confirmed) {
+            setConfirmed(true);
+            return;
+          }
+          onSave([entry], previous);
         }}
       >
         <div className="panel-body stack">
@@ -346,7 +369,11 @@ export function LogSheet({
                 // biome-ignore lint/a11y/noAutofocus: The amount is the one thing left to enter.
                 autoFocus
                 value={amount}
-                onChange={(event) => setAmount(event.target.value)}
+                onChange={(event) => {
+                  setAmount(event.target.value);
+                  setConfirmed(false);
+                  setEdited(true);
+                }}
               />
             </label>
             <Select
@@ -356,7 +383,11 @@ export function LogSheet({
                 value,
                 label: labels.units[value],
               }))}
-              onChange={setUnit}
+              onChange={(next) => {
+                setUnit(next);
+                setConfirmed(false);
+                setEdited(true);
+              }}
             />
           </div>
           {entry ? (
@@ -366,14 +397,24 @@ export function LogSheet({
           ) : (
             (tried || amount) && (
               <p role="alert" className="error">
-                {t(parsed === null ? "amountError" : "conversionError")}
+                {tooMuch
+                  ? t("amountLimitError", {
+                      max: limit.toLocaleString("en"),
+                      unit: unitName(unit),
+                    })
+                  : t(parsed === null ? "amountError" : "conversionError")}
               </p>
             )
           )}
+          {asking && (
+            <p role="alert" className="callout" data-tone="error">
+              {t("largeEntryConfirm", { kcal: displayNumber(kcal) })}
+            </p>
+          )}
         </div>
         <footer className="panel-footer actions">
-          <button className="primary" type="submit">
-            {t("saveEntry")}
+          <button className="primary" type="submit" disabled={tooMuch}>
+            {t(asking ? "saveAnyway" : "saveEntry")}
           </button>
           {previous && (
             <button

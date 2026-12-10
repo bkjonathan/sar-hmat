@@ -503,6 +503,19 @@ export const messages = {
     en: "The browser couldn’t start installation. Use the steps above to install it manually.",
   },
   account: { my: "အကောင့်", en: "Account" },
+  signOutConfirm: {
+    my: "ဒီစက်မှာ အကောင့်ထွက်မလား။ မှတ်တမ်းတွေက အကောင့်ထဲမှာ ဆက်ရှိပါမယ်။",
+    en: "Sign out on this device? Your diary stays in your account.",
+  },
+  unsyncedSignOut: {
+    my: "ပြင်ထားတာ တချို့ မပို့ရသေးပါ။ အခု အကောင့်ထွက်ရင် အဲဒါတွေ ပျောက်သွားပါမယ်။",
+    en: "Some changes haven't synced yet and will be lost if you sign out now.",
+  },
+  signOutAnyway: { my: "ဒါပေမဲ့ ထွက်မယ်", en: "Sign out anyway" },
+  sessionEnded: {
+    my: "အကောင့်ဝင်ထားချိန် ကုန်သွားလို့ ဒီစက်ထဲက မိတ္တူကို ဖျက်လိုက်ပါပြီ။ ပြန်ဝင်ပေးပါ။",
+    en: "Your session ended, so this device's copy was cleared. Please sign in again.",
+  },
   signOutWait: {
     my: "ပြင်ဆင်ချက်တွေ သိမ်းပြီးမှ အကောင့်ထွက်ပါ။",
     en: "Wait until your changes are saved before signing out.",
@@ -562,6 +575,25 @@ export const messages = {
     my: "ပန်းတိုင်အတွက် သုညထက်ကြီးတဲ့ တန်ဖိုး ထည့်ပါ။",
     en: "Enter a goal greater than zero.",
   },
+  goalLimitError: {
+    my: "ပရိုတင်း ပန်းတိုင်ကို {protein} g အထိ၊ ကယ်လိုရီကို {kcal} kcal အထိပဲ ထားလို့ရပါတယ်။",
+    en: "Protein goals go up to {protein} g and calorie goals up to {kcal} kcal.",
+  },
+  amountLimitError: {
+    my: "တစ်ခါမှတ်ရင် အများဆုံး {max} {unit} အထိပဲ ထည့်လို့ရပါတယ်။",
+    en: "One entry can hold at most {max} {unit}.",
+  },
+  largeEntryConfirm: {
+    my: "သေချာပါသလား။ ဒီတစ်ခုတည်းက {kcal} kcal ရှိပါတယ်။",
+    en: "Are you sure? This entry is {kcal} kcal.",
+  },
+  discardChanges: {
+    my: "ပြင်ထားတာတွေ မသိမ်းရသေးပါ။ မသိမ်းဘဲ ပိတ်မလား။",
+    en: "You have unsaved changes. Discard them?",
+  },
+  discard: { my: "မသိမ်းဘဲ ပိတ်မယ်", en: "Discard" },
+  keepEditing: { my: "ဆက်ပြင်မယ်", en: "Keep editing" },
+  saveAnyway: { my: "ဟုတ်ကဲ့၊ သိမ်းမယ်", en: "Yes, save it" },
   saveGoals: { my: "ပန်းတိုင် သိမ်းမယ်", en: "Save goals" },
   close: { my: "ပိတ်မယ်", en: "Close" },
   selectSearch: { my: "ရှာမယ်", en: "Search" },

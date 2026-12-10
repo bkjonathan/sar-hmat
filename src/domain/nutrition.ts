@@ -43,6 +43,24 @@ const fractions: Record<string, string> = {
   "⅞": "7/8",
 };
 
+/** The highest daily goals the app accepts. Firestore rules match these. */
+export const goalLimits = { protein: 500, kcal: 10_000 } as const;
+
+const metricLimits: Partial<Record<Unit, number>> = {
+  g: 100_000,
+  ml: 100_000,
+  kg: 100,
+  l: 100,
+};
+
+/** The most one diary entry can hold in this unit (100 kg, or 1,000 pieces). */
+export function amountLimit(unit: Unit): number {
+  return metricLimits[unit] ?? 1000;
+}
+
+/** An entry above this many kcal asks before it is saved. */
+export const largeEntryKcal = 5000;
+
 export function positive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }

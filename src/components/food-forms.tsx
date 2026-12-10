@@ -28,7 +28,7 @@ import {
 } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
-import { Icon, Nutrition, Select } from "./ui";
+import { Icon, Nutrition, Select, useUnsaved } from "./ui";
 import { type UsdaFood, UsdaSearch } from "./usda-search";
 
 export type AiState = "ready" | "setup" | "unknown";
@@ -260,6 +260,7 @@ export function IngredientForm({
   const [suggesting, setSuggesting] = useState(false);
   const [suggested, setSuggested] = useState(false);
   const [error, setError] = useState<Message>();
+  useUnsaved({ name, nameEn, amount, unit, values, portions, source });
   const metric = unit === "ml" ? "ml" : "g";
   const free = householdUnits.filter(
     (key) => !portions.some(([used]) => used === key),
@@ -571,6 +572,7 @@ export function RecipeForm({
   const [working, setWorking] = useState(false);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<Message>();
+  useUnsaved({ name, nameEn, rows, grams, servings, recipeText });
   const used = new Set(rows.map((row) => row.foodId));
   const choices = [...foods, ...added].filter(
     (item) =>
@@ -853,6 +855,7 @@ export function MealForm({
     })),
   );
   const [error, setError] = useState<Message>();
+  useUnsaved({ name, nameEn, rows });
   const used = new Set(rows.map((row) => row.foodId));
   const choices = foods.filter((item) => !item.archived || used.has(item.id));
   const resolved = rows.map((row) => {

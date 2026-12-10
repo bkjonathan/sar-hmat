@@ -78,3 +78,6 @@ export function appDatabase(app: FirebaseApp): Firestore {
   }
   return database;
 }
+
+/** Unsent changes did not reach the server in time; signing out would lose them. */
+export class UnsyncedChanges extends Error {}

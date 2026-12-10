@@ -19,7 +19,12 @@ import {
 } from "firebase/firestore";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { appDatabase, firebaseAuth, googleProvider } from "@/data/firebase";
+import {
+  appDatabase,
+  firebaseAuth,
+  googleProvider,
+  UnsyncedChanges,
+} from "@/data/firebase";
 import { useLanguage } from "@/i18n/language";
 import type { Message } from "@/i18n/messages";
 import { App } from "./app";
@@ -51,6 +56,42 @@ function GoogleMark() {
   );
 }
 
+// Set before a reload when the session ended without the person signing out.
+const sessionEndedKey = "sarhmat-session-ended";
+// Kept on this device after sign-out: not account data.
+const deviceKeys = new Set([
+  "sarhmat-language",
+  "sarhmat-install-suggestion-shown",
+]);
+
+/** Firestore's offline copy is still on this device. */
+async function hasOfflineCopy() {
+  try {
+    return (await indexedDB.databases()).some((db) =>
+      db.name?.startsWith("firestore/"),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Removes the signed-out account's offline copy and app settings. */
+async function clearDevice(database: Firestore) {
+  try {
+    await terminate(database);
+    await clearIndexedDbPersistence(database);
+  } catch {
+    // A second tab may still have the cache open. Its auth listener also signs out.
+  }
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("sarhmat-") && !deviceKeys.has(key))
+        localStorage.removeItem(key);
+  } catch {
+    // Storage may be unavailable; the Firestore copy is already gone.
+  }
+}
+
 export function Account() {
   const { t } = useLanguage();
   const [auth, setAuth] = useState<Auth>();
@@ -58,16 +99,50 @@ export function Account() {
   const [available, setAvailable] = useState<boolean>();
   const [database, setDatabase] = useState<Firestore>();
   const [closing, setClosing] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const interactive = useRef(false);
+  // True while this page signs out on purpose.
+  const leaving = useRef(false);
 
   useEffect(() => {
+    // Set when this load follows a clean-up reload, which then never repeats.
+    let cleaned = false;
+    try {
+      cleaned = sessionStorage.getItem(sessionEndedKey) === "yes";
+      sessionStorage.removeItem(sessionEndedKey);
+    } catch {
+      // Without storage the message is skipped.
+    }
+    setSessionEnded(cleaned);
     const service = firebaseAuth();
     setAvailable(Boolean(service));
     if (!service) return;
     setAuth(service);
+    let previous: User | null | undefined;
     return onAuthStateChanged(service, (account) => {
+      const was = previous;
+      previous = account;
       if (interactive.current) return;
-      setUser(account);
+      if (account || leaving.current) {
+        setUser(account);
+        return;
+      }
+      // Signed out without choosing to, here or in another tab, or the cache
+      // of an earlier session was left behind: clear this device first.
+      void (async () => {
+        if (!was && (cleaned || !(await hasOfflineCopy()))) {
+          setUser(null);
+          return;
+        }
+        setClosing(true);
+        await clearDevice(appDatabase(service.app));
+        try {
+          sessionStorage.setItem(sessionEndedKey, "yes");
+        } catch {
+          // The reload still signs in fresh.
+        }
+        window.location.reload();
+      })();
     });
   }, []);
 
@@ -75,27 +150,31 @@ export function Account() {
     if (user && auth && !closing) setDatabase(appDatabase(auth.app));
   }, [auth, user, closing]);
 
-  // Wait for queued writes, then sign out and clear this device's copy.
-  async function endSession() {
+  /**
+   * Sends queued writes, then signs out and clears this device's copy. Throws
+   * UnsyncedChanges if writes are still waiting after a few seconds, unless
+   * `force` says the person accepted losing them.
+   */
+  async function endSession(force = false) {
     if (!auth) return;
+    if (database && !force) {
+      const synced = await Promise.race([
+        waitForPendingWrites(database).then(() => true),
+        new Promise<boolean>((done) => setTimeout(() => done(false), 8000)),
+      ]);
+      if (!synced) throw new UnsyncedChanges();
+    }
+    leaving.current = true;
     setClosing(true);
     try {
-      if (database) await waitForPendingWrites(database);
       await signOut(auth);
     } catch (error) {
+      leaving.current = false;
       setClosing(false);
       throw error;
     }
-    try {
-      if (database) {
-        await terminate(database);
-        await clearIndexedDbPersistence(database);
-      }
-    } catch {
-      // A second tab may still have the cache open. Its auth listener also signs out.
-    } finally {
-      window.location.reload();
-    }
+    if (database) await clearDevice(database);
+    window.location.reload();
   }
 
   if (available === false)
@@ -132,6 +211,11 @@ export function Account() {
     );
   return (
     <AccountFrame>
+      {sessionEnded && (
+        <p className="callout" role="alert">
+          {t("sessionEnded")}
+        </p>
+      )}
       <SignIn
         auth={auth}
         onWorking={(value) => {

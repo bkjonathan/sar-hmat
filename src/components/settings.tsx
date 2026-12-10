@@ -4,10 +4,12 @@ import type { User } from "firebase/auth";
 import { type Firestore, waitForPendingWrites } from "firebase/firestore";
 import { type ReactNode, useEffect, useState } from "react";
 import { callFunction } from "@/data/call-function";
+import { UnsyncedChanges } from "@/data/firebase";
 import { starterPackSize } from "@/data/repo";
 import type { Profile } from "@/domain/model";
-import { parseAmount } from "@/domain/nutrition";
+import { goalLimits, parseAmount } from "@/domain/nutrition";
 import { useLanguage } from "@/i18n/language";
+import type { Message } from "@/i18n/messages";
 import { AccountTools } from "./account-tools";
 import { AiSettings } from "./ai-settings";
 import { LanguageSwitch } from "./language-switch";
@@ -104,7 +106,7 @@ export function GoalForm({
   const { t } = useLanguage();
   const [protein, setProtein] = useState(goals.protein?.toString() ?? "");
   const [kcal, setKcal] = useState(goals.kcal?.toString() ?? "");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<Message>();
   const [saved, setSaved] = useState(false);
   const parse = (value: string) =>
     value.trim() ? parseAmount(value) : undefined;
@@ -115,11 +117,18 @@ export function GoalForm({
         event.preventDefault();
         const next = { protein: parse(protein), kcal: parse(kcal) };
         if (next.protein === null || next.kcal === null) {
-          setError(true);
+          setError("goalError");
+          return;
+        }
+        if (
+          (next.protein ?? 0) > goalLimits.protein ||
+          (next.kcal ?? 0) > goalLimits.kcal
+        ) {
+          setError("goalLimitError");
           return;
         }
         onSave({ protein: next.protein ?? null, kcal: next.kcal ?? null });
-        setError(false);
+        setError(undefined);
         setSaved(true);
       }}
     >
@@ -150,7 +159,10 @@ export function GoalForm({
       </div>
       {error && (
         <p role="alert" className="error">
-          {t("goalError")}
+          {t(error, {
+            protein: String(goalLimits.protein),
+            kcal: goalLimits.kcal.toLocaleString("en"),
+          })}
         </p>
       )}
       {saved && <output className="muted">{t("goalsSaved")}</output>}
@@ -285,7 +297,8 @@ export function Settings({
   /** Saves only the fields that changed. */
   onProfile: (changes: Partial<Profile>) => void;
   onStarterPack: () => void;
-  onSignOut: () => Promise<void>;
+  /** Pass true to sign out even with changes that have not synced. */
+  onSignOut: (force?: boolean) => Promise<void>;
 }) {
   const { setLanguage, t } = useLanguage();
   const [zones] = useState(() => {
@@ -296,6 +309,16 @@ export function Settings({
     }
   });
   const [signingOut, setSigningOut] = useState(false);
+  // Sign out asks first, and asks again if changes have not synced.
+  const [leaving, setLeaving] = useState<"confirm" | "unsynced">();
+
+  function signOut(force: boolean) {
+    setSigningOut(true);
+    onSignOut(force).catch((cause) => {
+      setSigningOut(false);
+      setLeaving(cause instanceof UnsyncedChanges ? "unsynced" : undefined);
+    });
+  }
   return (
     <div className="settings-layout">
       <section className="card profile-card" aria-label={t("account")}>
@@ -372,24 +395,55 @@ export function Settings({
       <Group title={t("account")}>
         <AccountTools
           user={user}
+          timeZone={profile.timeZone}
           disabled={offline || signingOut}
           finishPending={() => waitForPendingWrites(database)}
-          onDeleted={onSignOut}
+          onDeleted={() => onSignOut(true)}
           signOut={
-            <button
-              type="button"
-              className="row row-button destructive"
-              disabled={offline || signingOut}
-              onClick={() => {
-                setSigningOut(true);
-                void onSignOut().catch(() => setSigningOut(false));
-              }}
-            >
-              <span className="row-icon" data-tone="red">
-                <Icon name="logout" />
-              </span>
-              <span className="row-label">{t("signOut")}</span>
-            </button>
+            leaving ? (
+              <div className="row stack delete-confirm">
+                <p role={leaving === "unsynced" ? "alert" : undefined}>
+                  {t(
+                    leaving === "unsynced"
+                      ? "unsyncedSignOut"
+                      : "signOutConfirm",
+                  )}
+                </p>
+                {signingOut && (
+                  <output className="muted">{t("authWorking")}</output>
+                )}
+                <div className="actions">
+                  <button
+                    className="danger"
+                    type="button"
+                    disabled={offline || signingOut}
+                    onClick={() => signOut(leaving === "unsynced")}
+                  >
+                    {t(leaving === "unsynced" ? "signOutAnyway" : "signOut")}
+                  </button>
+                  <button
+                    className="secondary"
+                    type="button"
+                    disabled={signingOut}
+                    onClick={() => setLeaving(undefined)}
+                  >
+                    {t("cancel")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="row row-button destructive"
+                disabled={offline || signingOut}
+                onClick={() => setLeaving("confirm")}
+              >
+                <span className="row-icon" data-tone="red">
+                  <Icon name="logout" />
+                </span>
+                <span className="row-label">{t("signOut")}</span>
+              </button>
+            )
           }
         />
         {offline && <p className="group-footer">{t("signOutWait")}</p>}

@@ -124,7 +124,8 @@ export function App({
 }: {
   database: Firestore;
   user: User;
-  onSignOut: () => Promise<void>;
+  /** Pass true to sign out even with changes that have not synced. */
+  onSignOut: (force?: boolean) => Promise<void>;
 }) {
   const uid = user.uid;
   const { foodName, labels, language, setLanguage, t } = useLanguage();

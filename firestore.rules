@@ -30,6 +30,10 @@ service cloud.firestore {
       return date(value)
         && timestamp.date(int(parts[0]), int(parts[1]), int(parts[2])) <= request.time + duration.value(1, 'd');
     }
+    // The most one diary entry holds: 100 kg (or litres), or 1,000 of any other unit.
+    function entryLimit(unit) {
+      return unit in ['g', 'ml'] ? 100000 : unit in ['kg', 'l'] ? 100 : 1000;
+    }
     function stamped(data) {
       return data.createdAt is timestamp && data.updatedAt == request.time;
     }
@@ -46,7 +50,9 @@ service cloud.firestore {
       return shape(d, ['language', 'timeZone', 'goals', 'hideBreakfast', 'createdAt', 'updatedAt'], [])
         && d.language in ['my', 'en'] && text(d.timeZone, 1, 100) && d.hideBreakfast is bool
         && d.goals is map && shape(d.goals, ['protein', 'kcal'], [])
-        && optionalAmount(d.goals, 'protein') && optionalAmount(d.goals, 'kcal') && stamped(d);
+        && optionalAmount(d.goals, 'protein') && optionalAmount(d.goals, 'kcal')
+        && (d.goals.protein == null || d.goals.protein <= 500)
+        && (d.goals.kcal == null || d.goals.kcal <= 10000) && stamped(d);
     }
 
     function food(d) {
@@ -80,7 +86,7 @@ service cloud.firestore {
           ['savedMealId'])
         && diaryDate(d.date) && d.meal in ['breakfast', 'lunch', 'dinner', 'snack']
         && (d.foodId == null || text(d.foodId, 1, 100)) && text(d.name, 1, 160)
-        && amount(d.amount) && optionalAmount(d, 'grams') && nutrients(d.nutrients)
+        && amount(d.amount) && d.amount <= entryLimit(d.unit) && optionalAmount(d, 'grams') && nutrients(d.nutrients)
         && d.unit in ['g', 'kg', 'ml', 'l', 'serving', 'piece', 'slice', 'bottle', 'tsp', 'tbsp', 'cup']
         && (!('savedMealId' in d) || text(d.savedMealId, 1, 100)) && stamped(d);
     }

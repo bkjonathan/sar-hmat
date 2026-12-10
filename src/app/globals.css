@@ -2920,6 +2920,9 @@ summary {
   gap: 0.6rem 1rem;
   margin-bottom: 1rem;
 }
+.discard-confirm {
+  margin: 0.75rem 1rem 0;
+}
 .account-frame:has(> .account-update) {
   align-content: center;
 }

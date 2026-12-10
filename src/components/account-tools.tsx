@@ -17,12 +17,15 @@ import { Icon } from "./ui";
 
 export function AccountTools({
   user,
+  timeZone,
   disabled,
   finishPending,
   onDeleted,
   signOut,
 }: {
   user: User;
+  /** The profile's time zone, which dates the export file. */
+  timeZone: string;
   disabled: boolean;
   finishPending: () => Promise<void>;
   onDeleted: () => Promise<void>;
@@ -94,7 +97,7 @@ export function AccountTools({
             onClick={() =>
               void act(async () => {
                 await finishPending();
-                await downloadAccount(user, format);
+                await downloadAccount(user, format, timeZone);
                 setNotice("downloadReady");
               })
             }

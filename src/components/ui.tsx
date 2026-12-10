@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import {
+  createContext,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -102,22 +104,46 @@ export function Brand() {
   );
 }
 
+const UnsavedContext = createContext<((unsaved: boolean) => void) | null>(null);
+
+/**
+ * Tells the surrounding Panel whether this form differs from how it opened,
+ * so closing it with Esc or ✕ asks first. `state` is everything the form edits.
+ */
+export function useUnsaved(state: unknown) {
+  const report = useContext(UnsavedContext);
+  const current = JSON.stringify(state);
+  const [first] = useState(current);
+  const unsaved = current !== first;
+  useEffect(() => {
+    report?.(unsaved);
+  }, [report, unsaved]);
+  useEffect(() => () => report?.(false), [report]);
+}
+
 export function Panel({
   title,
   open = true,
   className,
+  unsaved: unsavedProp = false,
   onClose,
   children,
 }: {
   title: string;
   open?: boolean;
   className?: string;
+  /** Ask before Esc or ✕ closes it. Forms inside can also use useUnsaved. */
+  unsaved?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [reported, setReported] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const unsaved = unsavedProp || reported;
+  const requestClose = () => (unsaved ? setAsking(true) : onClose());
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
@@ -147,7 +173,7 @@ export function Panel({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
       }}
     >
       <header className="panel-header">
@@ -157,12 +183,31 @@ export function Panel({
           type="button"
           className="icon-button"
           aria-label={t("close")}
-          onClick={onClose}
+          onClick={requestClose}
         >
           <Icon name="close" />
         </button>
       </header>
-      {children}
+      {asking && (
+        <div className="callout stack discard-confirm" role="alert">
+          <p>{t("discardChanges")}</p>
+          <div className="actions">
+            <button className="danger" type="button" onClick={onClose}>
+              {t("discard")}
+            </button>
+            <button
+              className="secondary"
+              type="button"
+              // biome-ignore lint/a11y/noAutofocus: The safe choice takes focus so Enter or a second Esc keeps the draft.
+              autoFocus
+              onClick={() => setAsking(false)}
+            >
+              {t("keepEditing")}
+            </button>
+          </div>
+        </div>
+      )}
+      <UnsavedContext value={setReported}>{children}</UnsavedContext>
     </dialog>
   );
 }

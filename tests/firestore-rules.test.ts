@@ -181,6 +181,9 @@ test("logs, saved meals, weeks and the profile are checked", async () => {
     log({ name: "" }),
     log({ date: "2026-02-31" }),
     log({ date: dayFromNow(3) }),
+    log({ amount: 1001, unit: "piece" }),
+    log({ amount: 101, unit: "kg" }),
+    log({ amount: 100_001, unit: "g" }),
   ])
     await assert.rejects(save(db, uid, "logs", [data]));
   // Up to a day ahead is allowed for time zones ahead of UTC.
@@ -189,6 +192,13 @@ test("logs, saved meals, weeks and the profile are checked", async () => {
   );
   await assert.doesNotReject(
     save(db, uid, "logs", [log({ date: dayFromNow(1) })]),
+  );
+  await assert.doesNotReject(
+    save(db, uid, "logs", [
+      log({ amount: 1000, unit: "piece" }),
+      log({ amount: 100_000, unit: "g" }),
+      log({ amount: 100, unit: "kg" }),
+    ]),
   );
 
   const meal: SavedMeal = {
@@ -223,6 +233,15 @@ test("logs, saved meals, weeks and the profile are checked", async () => {
   );
   await assert.rejects(
     saveProfile(db, uid, { ...profile, goals: { protein: -1, kcal: null } }),
+  );
+  await assert.doesNotReject(
+    saveProfile(db, uid, { ...profile, goals: { protein: 500, kcal: 10_000 } }),
+  );
+  await assert.rejects(
+    saveProfile(db, uid, { ...profile, goals: { protein: 501, kcal: null } }),
+  );
+  await assert.rejects(
+    saveProfile(db, uid, { ...profile, goals: { protein: 100, kcal: 10_001 } }),
   );
   await assertFails(deleteDoc(doc(db, `users/${uid}`)));
 });

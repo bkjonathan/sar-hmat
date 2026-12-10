@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  amountLimit,
   displayNumber,
+  goalLimits,
   parseAmount,
   sumNutrients,
 } from "../src/domain/nutrition.ts";
@@ -33,4 +35,14 @@ test("parses Burmese digits, fractions and rejects invalid values", () => {
   ])
     assert.equal(parseAmount(sample), null);
   assert.equal(parseAmount("၀", true), 0);
+});
+
+test("one entry holds at most 100 kg or 1,000 of a household unit", () => {
+  assert.equal(amountLimit("g"), 100_000);
+  assert.equal(amountLimit("ml"), 100_000);
+  assert.equal(amountLimit("kg"), 100);
+  assert.equal(amountLimit("l"), 100);
+  for (const unit of ["serving", "piece", "slice", "cup"] as const)
+    assert.equal(amountLimit(unit), 1000);
+  assert.deepEqual(goalLimits, { protein: 500, kcal: 10_000 });
 });
