@@ -199,11 +199,37 @@ test(
           content: { kind: "savedMeal", mealId: "breakfast" },
         },
       ]);
-      const saved = await writer.callTool({
+      const preview = await writer.callTool({
         name: "update_week_menu",
         arguments: first,
       });
+      assert.equal(preview.structuredContent.status, "preview");
+      assert.equal(preview.structuredContent.revision, 0);
+      assert.deepEqual(
+        preview.structuredContent.days["2026-12-02"].lunch[0],
+        dish,
+      );
+      assert.equal(
+        (await owner.collection("weeks").doc(weekStart).get()).exists,
+        false,
+      );
+      const { confirmToken } = preview.structuredContent;
+      const changed = await writer.callTool({
+        name: "update_week_menu",
+        arguments: { ...request([set]), confirmToken },
+      });
+      assert.match(changed.content[0].text, /^failed-precondition/);
+      const saved = await writer.callTool({
+        name: "update_week_menu",
+        arguments: { ...first, confirmToken },
+      });
+      assert.equal(saved.structuredContent.status, "saved");
       assert.equal(saved.structuredContent.revision, 1);
+      const reused = await writer.callTool({
+        name: "update_week_menu",
+        arguments: { ...request([set], 1), confirmToken },
+      });
+      assert.match(reused.content[0].text, /^failed-precondition/);
       const stored = (
         await owner.collection("weeks").doc(weekStart).get()
       ).data();
@@ -227,8 +253,14 @@ test(
         request([{ ...lunch, op: "swap", with: dinner }], 1),
         request([{ ...dinner, op: "clear" }], 1),
       ];
+      const tokens = await Promise.all(
+        competing.map(async (update) => {
+          const preview = await updateMenu(uid, update);
+          return preview.confirmToken;
+        }),
+      );
       const attempts = await Promise.allSettled(
-        competing.map((update) => updateMenu(uid, update)),
+        competing.map((update, at) => updateMenu(uid, update, tokens[at])),
       );
       assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
       assert.equal(

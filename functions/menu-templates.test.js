@@ -80,6 +80,28 @@ test("recipe and saved meal input is checked", () => {
   );
 });
 
+/** Previews, checks nothing was saved, then saves with the token. */
+async function confirmed(client, name, args, collection) {
+  const before = (await collection.get()).size;
+  const preview = await client.callTool({ name, arguments: args });
+  assert.equal(preview.isError, undefined, preview.content[0].text);
+  assert.equal(preview.structuredContent.status, "preview");
+  assert.equal((await collection.get()).size, before);
+  const { confirmToken } = preview.structuredContent;
+  const saved = await client.callTool({
+    name,
+    arguments: { ...args, confirmToken },
+  });
+  assert.equal(saved.isError, undefined, saved.content[0].text);
+  assert.equal(saved.structuredContent.status, "saved");
+  const again = await client.callTool({
+    name,
+    arguments: { ...args, confirmToken },
+  });
+  assert.match(again.content[0].text, /^failed-precondition/);
+  return saved;
+}
+
 async function clientFor(uid, permissions, writes = true) {
   const server = menuTools({ uid, permissions }, writes);
   const client = new Client({ name: "local-client", version: "1.0" });
@@ -130,9 +152,10 @@ test(
       "menu:write",
     ]);
     try {
-      const made = await writer.callTool({
-        name: "create_recipe",
-        arguments: {
+      const made = await confirmed(
+        writer,
+        "create_recipe",
+        {
           name: "ထမင်းကြော်",
           nameEn: "Fried rice",
           ingredients: [
@@ -142,8 +165,8 @@ test(
           cookedGrams: 300,
           servings: 2,
         },
-      });
-      assert.equal(made.isError, undefined, made.content[0].text);
+        owner.collection("foods"),
+      );
       const { foodId } = made.structuredContent;
       const stored = (await owner.collection("foods").doc(foodId).get()).data();
       assert.equal(stored.type, "recipe");
@@ -180,9 +203,10 @@ test(
           code,
         );
 
-      const meal = await writer.callTool({
-        name: "create_saved_meal",
-        arguments: {
+      const meal = await confirmed(
+        writer,
+        "create_saved_meal",
+        {
           name: "နေ့လည်စာ",
           nameEn: "Lunch",
           items: [
@@ -190,8 +214,8 @@ test(
             { foodId: "rice", amount: 1, unit: "cup" },
           ],
         },
-      });
-      assert.equal(meal.isError, undefined, meal.content[0].text);
+        owner.collection("savedMeals"),
+      );
       const { mealId } = meal.structuredContent;
       const savedMeal = (
         await owner.collection("savedMeals").doc(mealId).get()
@@ -216,9 +240,10 @@ test(
           /^invalid-argument/,
         );
 
-      const planned = await writer.callTool({
-        name: "update_week_menu",
-        arguments: {
+      const planned = await confirmed(
+        writer,
+        "update_week_menu",
+        {
           weekStart: "2026-12-07",
           expectedRevision: 0,
           changes: [
@@ -230,8 +255,8 @@ test(
             },
           ],
         },
-      });
-      assert.equal(planned.isError, undefined, planned.content[0].text);
+        owner.collection("weeks"),
+      );
       assert.equal(
         planned.structuredContent.days["2026-12-08"].lunch[0].nameEn,
         "Lunch",

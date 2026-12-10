@@ -168,19 +168,28 @@ test(
       arguments: {},
     });
     const weekStart = current.structuredContent.weekStart;
+    const change = {
+      weekStart,
+      expectedRevision: 0,
+      changes: [
+        {
+          op: "set",
+          date: weekStart,
+          meal: "lunch",
+          content: { kind: "dish", name: "မုန့်ဟင်းခါး" },
+        },
+      ],
+    };
+    const preview = await toolCall(writer.access_token, "tools/call", {
+      name: "update_week_menu",
+      arguments: change,
+    });
+    assert.equal(preview.structuredContent.status, "preview");
     const write = await toolCall(writer.access_token, "tools/call", {
       name: "update_week_menu",
       arguments: {
-        weekStart,
-        expectedRevision: 0,
-        changes: [
-          {
-            op: "set",
-            date: weekStart,
-            meal: "lunch",
-            content: { kind: "dish", name: "မုန့်ဟင်းခါး" },
-          },
-        ],
+        ...change,
+        confirmToken: preview.structuredContent.confirmToken,
       },
     });
     assert.equal(write.structuredContent.revision, 1);

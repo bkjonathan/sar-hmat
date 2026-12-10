@@ -147,6 +147,7 @@ export async function eraseAccount(uid) {
     menuDatabase().recursiveDelete(accountRef(uid)),
     clearOwnedTokens(uid, "oauthGrants"),
     clearOwnedTokens(uid, "menuOAuthTokens"),
+    clearOwnedTokens(uid, "menuPreviews"),
   ]);
   await ignoreMissing(auth.deleteUser(uid));
   // Keep the fence past every ID token and queued offline write from that account.

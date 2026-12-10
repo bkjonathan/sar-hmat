@@ -3,6 +3,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { weekOf } from "./menu-calendar.js";
+import { previewOrSave } from "./menu-confirm.js";
 import {
   applyChange,
   MenuError,
@@ -215,44 +216,56 @@ export async function assertAccountActive(uid, transaction) {
  * Applies the changes to users/{uid}/weeks/{weekStart} when the week is still
  * at expectedRevision. The app writes the same document directly and raises
  * the revision too, so a stale chat read is refused rather than overwriting.
+ * Without confirmToken nothing is saved: the result is the week as it would
+ * be, with a token that saves exactly these changes (see menu-confirm.js).
  */
-export async function updateMenu(uid, input) {
+export async function updateMenu(uid, input, token) {
   const update = validateUpdate(input);
-  const owner = accountRef(uid);
-  const ref = owner.collection("weeks").doc(update.weekStart);
-  return owner.firestore.runTransaction(async (transaction) => {
-    await assertAccountActive(uid, transaction);
-    const saved = await transaction.get(ref);
-    const revision = saved.get("revision") ?? 0;
-    if (revision !== update.expectedRevision)
-      throw new HttpsError(
-        "aborted",
-        "The week changed. Read it again and review the changes.",
+  return previewOrSave(
+    uid,
+    "update_week_menu",
+    update,
+    token,
+    async (owner, transaction) => {
+      const ref = owner.collection("weeks").doc(update.weekStart);
+      const saved = await transaction.get(ref);
+      const revision = saved.get("revision") ?? 0;
+      if (revision !== update.expectedRevision)
+        throw new HttpsError(
+          "aborted",
+          "The week changed. Read it again and review the changes.",
+        );
+      let days = saved.get("days") ?? {};
+      const added = update.changes.flatMap((change) =>
+        "content" in change ? [change.content] : [],
       );
-    let days = saved.get("days") ?? {};
-    const added = update.changes.flatMap((change) =>
-      "content" in change ? [change.content] : [],
-    );
-    const found = await lookup(owner, [...added, ...allItems(days)], (...r) =>
-      transaction.getAll(...r),
-    );
-    for (const item of added) checkItem(item, found);
-    try {
-      for (const change of update.changes) days = applyChange(days, change);
-    } catch (error) {
-      if (error instanceof MenuError)
-        throw new HttpsError("failed-precondition", error.message);
-      throw error;
-    }
-    transaction.set(ref, {
-      days,
-      revision: revision + 1,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return {
-      weekStart: update.weekStart,
-      revision: revision + 1,
-      days: describeDays(days, found),
-    };
-  });
+      const found = await lookup(owner, [...added, ...allItems(days)], (...r) =>
+        transaction.getAll(...r),
+      );
+      for (const item of added) checkItem(item, found);
+      try {
+        for (const change of update.changes) days = applyChange(days, change);
+      } catch (error) {
+        if (error instanceof MenuError)
+          throw new HttpsError("failed-precondition", error.message);
+        throw error;
+      }
+      return {
+        // A preview shows the week as it would be, still at this revision.
+        summary: {
+          weekStart: update.weekStart,
+          revision,
+          days: describeDays(days, found),
+        },
+        save() {
+          transaction.set(ref, {
+            days,
+            revision: revision + 1,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return { revision: revision + 1 };
+        },
+      };
+    },
+  );
 }
